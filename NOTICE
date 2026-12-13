@@ -1,0 +1,15 @@
+gFM Core
+Copyright 2026 M.Schall IT-Services (https://gofilemaker.de)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software:
+  - Zint (libzint backend) 2.16.0, BSD-3-Clause, https://zint.org.uk
+Details and license texts: plugin/third_party/THIRD_PARTY_NOTICES.txt
+
+The Rust engines (engine/mail, engine/sql) depend on crates under permissive
+licenses (MIT, Apache-2.0, BSD, ISC, Zlib and similar), as recorded in their
+Cargo.lock files.
+
+FileMaker and Claris are trademarks of Claris International Inc. The FileMaker
+Plug-in SDK is not part of this repository.

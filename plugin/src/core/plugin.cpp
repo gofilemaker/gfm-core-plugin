@@ -1,0 +1,281 @@
+// gFM Core – Einstiegspunkt des FileMaker-Plugins und Dispatcher GFM("Modul.Funktion"; …)
+#include <algorithm>
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <new>
+#include <string>
+#include <thread>
+
+#include "core/fmx.h"
+#if defined(_WIN32)
+#include "util/win.h"
+#endif
+
+FMX_ExternCallPtr gFMX_ExternCallPtr = nullptr;
+
+namespace {
+
+constexpr short kFunctionIdGFM = 100;
+// Optionen: ID "GFMC", '1', keine Einstellungen ('n'), 'n', Init/Shutdown ('Y'),
+// Idle ('Y' – Script-Rückrufe von Process.OnData/Core.ScheduleScript), Sitzungs-/Dateiende ('Y'), 'n'.
+constexpr const char* kOptions = "GFMC1nnYYYn";
+constexpr const char* kName = "gFM Core";
+
+fmx::QuadCharUniquePtr plugin_id() { return fmx::QuadCharUniquePtr('G', 'F', 'M', 'C'); }
+
+// Ablaufverfolgung für Abstürze beim Laden: nur mit der Umgebungsvariable GFM_CORE_TRACE=1 (FileMaker aus
+// einer Konsole mit gesetzter Variable starten). Schreibt jeden Aufruf von FileMaker ins Protokoll, Idle nur
+// die ersten 40 Male. Eingeführt in Block 11, Etappe 7 (Absturz von FileMaker Pro 21 beim Kaltstart).
+bool trace_on() {
+    static const bool on = [] {
+        const char* v = std::getenv("GFM_CORE_TRACE");
+        return v && v[0] == '1';
+    }();
+    return on;
+}
+
+std::string thread_tag() {
+    return std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000);
+}
+
+void trace(const std::string& text) {
+    if (!trace_on()) return;
+#if defined(_WIN32)
+    // HeapValidate prüft den ganzen Prozess-Heap (UCRT und FileMaker teilen ihn): zeigt, nach welchem Aufruf
+    // er zuerst beschädigt ist.
+    const bool heapOk = HeapValidate(GetProcessHeap(), 0, nullptr) != 0;
+    gfm::write_log("trace", text + " [t" + thread_tag() + (heapOk ? ", Heap ok]" : ", HEAP BESCHAEDIGT]"));
+#else
+    gfm::write_log("trace", text + " [t" + thread_tag() + "]");
+#endif
+}
+
+FMX_PROC(fmx::errcode) Dispatch(short /*functionId*/, const fmx::ExprEnv& env, const fmx::DataVect& parms,
+                      fmx::Data& result) {
+    std::string name;
+    fmx::ptrtype session = 0;
+    try {
+        session = env.SessionID();
+        if (parms.Size() < 1)
+            throw gfm::Error(gfm::err::MissingParameter, "Funktionsname fehlt");
+        name = gfm::to_utf8(parms.AtAsText(0));
+        trace("GFM " + name);
+        const gfm::FunctionInfo* f = gfm::find_function(name);
+        if (!f)
+            throw gfm::Error(gfm::err::UnknownFunction, "Unbekannte Funktion: " + name,
+                             gfm::json::object({{"hint", gfm::json::quote("GFM ( \"Core.Functions\" ) listet alle Funktionen")}}));
+        name = f->name;
+        gfm::Args args(parms, 1);
+        const int n = static_cast<int>(args.size());
+        if (n < f->minArgs)
+            throw gfm::Error(gfm::err::MissingParameter, "Zu wenige Parameter für " + f->name,
+                             gfm::json::object({{"signature", gfm::json::quote(f->signature)}}));
+        if (f->maxArgs >= 0 && n > f->maxArgs)
+            throw gfm::Error(gfm::err::TooManyParameters, "Zu viele Parameter für " + f->name,
+                             gfm::json::object({{"signature", gfm::json::quote(f->signature)}}));
+        if (("," + f->platforms + ",").find(std::string(",") + gfm::platform_id() + ",") == std::string::npos)
+            throw gfm::Error(gfm::err::NotSupportedOnPlatform, f->name + " gibt es auf dieser Plattform nicht",
+                             gfm::json::object({{"platforms", gfm::json::quote(f->platforms)}}));
+        if (!f->server && !gfm::has_user_interface())
+            throw gfm::Error(gfm::err::NotSupportedOnServer, f->name + " braucht FileMaker Pro mit Benutzeroberfläche");
+        // Core.LastError darf den gespeicherten Fehler nicht vor dem Lesen löschen.
+        if (gfm::utf::to_lower_ascii(f->name) != "core.lasterror") gfm::clear_session(session);
+        gfm::Context ctx{env, args, result, f->name};
+        f->handler(ctx);
+    } catch (const gfm::Error& e) {
+        const std::string j = gfm::error_json(e, name);
+        gfm::set_last_error(session, j);
+        gfm::set_text(result, j);
+    } catch (const std::bad_alloc&) {
+        const std::string j = gfm::error_json(gfm::Error(gfm::err::OutOfMemory, "Nicht genug Speicher"), name);
+        gfm::set_last_error(session, j);
+        try { gfm::set_text(result, j); } catch (...) {}
+    } catch (const std::exception& e) {
+        const std::string j = gfm::error_json(gfm::Error(gfm::err::Internal, e.what()), name);
+        gfm::set_last_error(session, j);
+        try { gfm::set_text(result, j); } catch (...) {}
+    } catch (...) {
+        const std::string j = gfm::error_json(gfm::Error(gfm::err::Internal, "Unbekannter Fehler"), name);
+        gfm::set_last_error(session, j);
+        try { gfm::set_text(result, j); } catch (...) {}
+    }
+    // Fehler werden im Ergebnis gemeldet; FileMaker bekommt immer 0, damit Formeln nicht "?" liefern.
+    return 0;
+}
+
+void do_init(FMX_ExternCallPtr pb) {
+    pb->result = static_cast<FMX_PtrType>(kDoNotEnable);
+    if (pb->extnVersion < k190ExtnVersion) {
+        pb->result = static_cast<FMX_PtrType>(kBadExtnVersion);
+        gfm::write_log("error", "Init: Plugin-API " + std::to_string(int(pb->extnVersion)) + " zu alt (mindestens FileMaker 19)");
+        return;
+    }
+    gfm::Runtime& rt = gfm::runtime();
+    rt.extnVersion = pb->extnVersion;
+    rt.application = pb->parm1;
+    if (pb->parm2) {
+        const auto* s = reinterpret_cast<const FMX_Unichar*>(pb->parm2);
+        std::u16string v;
+        for (size_t i = 0; s[i] != 0 && i < 256; ++i) v += static_cast<char16_t>(s[i]);
+        rt.appVersion = gfm::utf::utf16_to_utf8(v);
+    }
+    try {
+        gfm::register_core_module();
+        trace("Init: core");
+        gfm::register_sql_module();
+        trace("Init: sql");
+        gfm::register_file_module();
+        trace("Init: file");
+        gfm::register_xml_module();
+        trace("Init: xml");
+        gfm::register_system_module();
+        trace("Init: system");
+        gfm::register_ui_module();
+        trace("Init: ui");
+        gfm::register_image_module();
+        trace("Init: image");
+        gfm::register_printer_module();
+        trace("Init: printer");
+        gfm::register_pdf_module();
+        trace("Init: pdf");
+        gfm::register_payment_module();
+        trace("Init: payment");
+        gfm::register_text_module();
+        trace("Init: text");
+        gfm::register_einvoice_module();
+        trace("Init: einvoice");
+        gfm::register_swissqr_module();
+        trace("Init: swissqr");
+        gfm::register_process_module();
+        trace("Init: process");
+        gfm::register_mail_module();
+        trace("Init: mail");
+        gfm::register_mysql_module();
+        trace("Init: mysql");
+#if defined(__APPLE__)
+        gfm::register_pim_module();
+        trace("Init: pim");
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
+        gfm::register_scan_module();
+        trace("Init: scan");
+#endif
+
+        fmx::TextUniquePtr name, prototype, description;
+        name->Assign("GFM", fmx::Text::kEncoding_UTF8);
+        prototype->Assign("GFM ( funktion { ; parameter1 ; ... } )", fmx::Text::kEncoding_UTF8);
+        gfm::assign_utf8(*description, "GFM|gFM Core: ruft eine Modulfunktion auf, z. B. GFM ( \"Core.Version\" )");
+        const fmx::uint32 flags = fmx::ExprEnv::kDisplayInAllDialogs | fmx::ExprEnv::kMacCompatible |
+                                  fmx::ExprEnv::kWinCompatible | fmx::ExprEnv::kServerCompatible;
+        const fmx::errcode e = fmx::ExprEnv::RegisterExternalFunctionEx(
+            *plugin_id(), kFunctionIdGFM, *name, *prototype, *description, 1, -1, flags, Dispatch);
+        if (e == 0) pb->result = static_cast<FMX_PtrType>(kCurrentExtnVersion);
+        gfm::write_log(e == 0 ? "info" : "error",
+                       std::string("Init ") + gfm::kVersion + ": host=" + std::to_string(int(pb->parm1)) +
+                           " app=\"" + rt.appVersion + "\" extn=" + std::to_string(int(pb->extnVersion)) +
+                           " RegisterExternalFunctionEx=" + std::to_string(int(e)));
+    } catch (const std::exception& ex) {
+        pb->result = static_cast<FMX_PtrType>(kDoNotEnable);
+        gfm::write_log("error", std::string("Init fehlgeschlagen: ") + ex.what());
+    } catch (...) {
+        pb->result = static_cast<FMX_PtrType>(kDoNotEnable);
+        gfm::write_log("error", "Init fehlgeschlagen: unbekannte Ausnahme");
+    }
+}
+
+void do_shutdown() {
+    try {
+        gfm::mail_shutdown();
+    } catch (...) {
+    }
+    try {
+        gfm::mysql_shutdown();
+    } catch (...) {
+    }
+#if defined(__APPLE__) || defined(_WIN32)
+    try {
+        gfm::scan_shutdown();
+    } catch (...) {
+    }
+#endif
+    try {
+        gfm::ui_shutdown();
+    } catch (...) {
+    }
+    try {
+        gfm::process_release_session(0);
+    } catch (...) {
+    }
+    try {
+        fmx::ExprEnv::UnRegisterExternalFunction(*plugin_id(), kFunctionIdGFM);
+    } catch (...) {
+    }
+}
+
+void do_get_string(FMX_ExternCallPtr pb) {
+    const char* s = nullptr;
+    switch (pb->parm1) {
+        case kFMXT_NameStr: s = kName; break;
+        case kFMXT_AppConfigStr: s = "gFM Core – Plugin für gFM-Business"; break;
+        case kFMXT_OptionsStr: s = kOptions; break;
+        case kFMXT_HelpURLStr: s = ""; break;
+        default: s = ""; break;
+    }
+    try {
+        fmx::TextUniquePtr t;
+        gfm::assign_utf8(*t, s);
+        auto* out = reinterpret_cast<FMX_Unichar*>(pb->result);
+        const fmx::uint32 max = static_cast<fmx::uint32>(pb->parm3);
+        if (!out || max == 0) return;
+        const fmx::uint32 n = std::min<fmx::uint32>(t->GetSize(), max - 1);
+        if (n) t->GetUnicode(reinterpret_cast<fmx::uint16*>(out), 0, n);
+        out[n] = 0;
+    } catch (...) {
+    }
+}
+
+}  // namespace
+
+bool gfm::trace_enabled() noexcept { return trace_on(); }
+
+// FMX_ENTRYPT ist bei GCC/Clang leer; mit -fvisibility=hidden (Linux, Windows) wäre der Einstieg sonst
+// unsichtbar. Windows exportiert zusätzlich über die .def-Datei aus tools/build-cross.sh.
+#if defined(__GNUC__)
+__attribute__((visibility("default")))
+#endif
+void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
+    gFMX_ExternCallPtr = pb;
+    static std::atomic<int> idleTraced{0};
+    const bool traced = trace_on() && (pb->whichCall != kFMXT_Idle || idleTraced.fetch_add(1) < 40);
+    if (traced)
+        trace("Aufruf " + std::to_string(int(pb->whichCall)) + " p1=" + std::to_string(int(pb->parm1)) +
+              " p2=" + std::to_string(static_cast<unsigned long long>(pb->parm2)) +
+              " p3=" + std::to_string(static_cast<unsigned long long>(pb->parm3)) + " unsafe=" + std::to_string(int(pb->unsafeCalls)));
+    switch (pb->whichCall) {
+        case kFMXT_Init: do_init(pb); break;
+        case kFMXT_Shutdown: do_shutdown(); break;
+        case kFMXT_GetString: do_get_string(pb); break;
+        case kFMXT_Idle:
+            if (!pb->unsafeCalls) {
+                try {
+                    gfm::mail_on_idle();
+                    gfm::mysql_on_idle();
+                    gfm::process_on_idle(pb->parm1);
+                    gfm::sql_on_idle(pb->parm1);
+                } catch (...) {
+                }
+            }
+            break;
+        case kFMXT_SessionShutdown:
+            gfm::clear_session(static_cast<fmx::ptrtype>(pb->parm2));
+            try {
+                gfm::process_release_session(static_cast<fmx::ptrtype>(pb->parm2));
+            } catch (...) {
+            }
+            break;
+        default: break;
+    }
+    if (traced) trace("Ende " + std::to_string(int(pb->whichCall)));
+}

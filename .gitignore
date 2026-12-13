@@ -1,0 +1,17 @@
+# Build output and local working folders
+build/
+_local/
+deps/
+dist/
+engine/*/target/
+
+# Plug-in binaries and FileMaker files are never committed
+*.fmplugin
+*.fmx
+*.fmx64
+*.fmp12
+
+# System and editors
+.DS_Store
+.idea/
+.vscode/

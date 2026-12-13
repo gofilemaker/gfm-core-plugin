@@ -1,0 +1,31 @@
+// Versionsressource für gFM Core unter Windows. FileMaker zeigt in Get ( InstalledFMPlugins )
+// die FILEVERSION; tools/build-cross.sh ersetzt die Platzhalter aus plugin/VERSION.
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @MAJOR@,@MINOR@,@PATCH@,0
+ PRODUCTVERSION @MAJOR@,@MINOR@,@PATCH@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040704b0"
+        BEGIN
+            VALUE "CompanyName", "gFM-Business"
+            VALUE "FileDescription", "gFM Core Plug-in for FileMaker"
+            VALUE "FileVersion", "@VERSION@"
+            VALUE "InternalName", "GFMC"
+            VALUE "OriginalFilename", "gFM Core.fmx64"
+            VALUE "ProductName", "gFM Core"
+            VALUE "ProductVersion", "@VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x407, 1200
+    END
+END
