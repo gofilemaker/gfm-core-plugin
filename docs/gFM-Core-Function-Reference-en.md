@@ -2692,10 +2692,10 @@ Empty text.
 #### Example
 
 ```fm
-GFM ( "Core.Log" ; "info" ; "Invoice export started – 12 receipts, 1.234,50 €" ) & "[leer]"
+IsEmpty ( GFM ( "Core.Log" ; "info" ; "Invoice export started – 12 receipts, 1.234,50 €" ) )
 ```
 
-Result: `[leer]`
+Result: `1`
 
 An unknown level:
 
@@ -9108,10 +9108,10 @@ No errors of its own.
 #### Example
 
 ```fm
-GFM ( "Progress.Hide" ) & "[leer]"
+IsEmpty ( GFM ( "Progress.Hide" ) )
 ```
 
-Result: `[leer]`
+Result: `1`
 
 #### Notes
 
@@ -9148,10 +9148,10 @@ No errors of its own.
 #### Example
 
 ```fm
-GFM ( "Progress.SetBottomText" ; "Step 2" ) & "[leer]"
+IsEmpty ( GFM ( "Progress.SetBottomText" ; "Step 2" ) )
 ```
 
-Result: `[leer]`
+Result: `1`
 
 #### Notes
 
@@ -9516,10 +9516,10 @@ No errors of its own.
 #### Example
 
 ```fm
-GFM ( "Progress.Update" ) & "[leer]"
+IsEmpty ( GFM ( "Progress.Update" ) )
 ```
 
-Result: `[leer]`
+Result: `1`
 
 #### Notes
 
@@ -11024,10 +11024,10 @@ The value as text; empty if the variable is not set.
 #### Example
 
 ```fm
-GFM ( "System.Env" ; "GFM_GIBTS_NICHT" ) & "[leer]"
+IsEmpty ( GFM ( "System.Env" ; "GFM_GIBTS_NICHT" ) )
 ```
 
-Result: `[leer]`
+Result: `1`
 
 Home folder on macOS:
 
