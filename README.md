@@ -11,7 +11,7 @@ GFM ( "PDF.ToPDFA" ; Invoices::PDF )      // PDF → PDF/A-3b
 
 Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code":"FILE_NOT_FOUND","num":2001,"message":"…"}}`, so scripts can check `gfmError.code`.
 
-> **Status: pre-release 0.14.7.** Tested and confirmed with FileMaker Pro 26 on macOS and FileMaker Pro 21 on Windows 10 (x64). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. Signing and notarization of the packages (Developer ID, Authenticode) are still being set up.
+> **Status: pre-release 0.14.7.** Tested and confirmed with FileMaker Pro 26 on macOS and FileMaker Pro 21 on Windows 10 (x64). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
@@ -53,7 +53,7 @@ Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code"
 
 ## Documentation
 
-The handbook – introduction, installation, security, practical recipes and the complete function reference with examples and error codes – is being published on gofilemaker.de, in German and as machine translations in nine more languages, online and as PDF:
+The handbook – introduction, installation, security, practical recipes and the complete function reference with examples and error codes – is published on gofilemaker.de, in German and as machine translations in nine more languages, online and as PDF:
 
 **https://gofilemaker.de/plugins/gfm-core/dokumentation/**
 
@@ -61,7 +61,7 @@ The documentation sources will move into this repository.
 
 ## Installation
 
-Packages for macOS and Windows will be published under [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases) and on gofilemaker.de. Install them like any FileMaker plug-in (by hand or with the script step *Install Plug-In File*), then check with `GFM ( "Core.Version" )`.
+Download the package for your platform from [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases): macOS (Apple silicon and Intel, notarized), Windows x64 (not signed yet) and Linux x64/arm64 for FileMaker Server (built, not tested yet). Each release lists the SHA-256 checksums of its packages in `SHA256SUMS`. Install them like any FileMaker plug-in (by hand or with the script step *Install Plug-In File*), then check with `GFM ( "Core.Version" )`.
 
 ## Building
 
@@ -98,7 +98,7 @@ gFM Core was developed for the ERP software gFM-Business, to replace several com
 
 ## Kurz auf Deutsch
 
-gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz erscheint auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF. Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
+gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
 
 ## License
 
