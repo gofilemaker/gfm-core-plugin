@@ -57,6 +57,8 @@ The handbook – introduction, installation, security, practical recipes and the
 
 **https://gofilemaker.de/plugins/gfm-core/dokumentation/**
 
+For AI agents and coding assistants, the complete function reference is also available as a single Markdown file in English – all functions with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls: [docs/gFM-Core-Function-Reference-en.md](docs/gFM-Core-Function-Reference-en.md)
+
 The documentation sources will move into this repository.
 
 ## Installation
