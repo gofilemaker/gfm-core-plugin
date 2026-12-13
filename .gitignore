@@ -5,11 +5,12 @@ deps/
 dist/
 engine/*/target/
 
-# Plug-in binaries and FileMaker files are never committed
+# Plug-in binaries and FileMaker files are never committed (except the published example file)
 *.fmplugin
 *.fmx
 *.fmx64
 *.fmp12
+!filemaker/beispiele/*.fmp12
 
 # System and editors
 .DS_Store

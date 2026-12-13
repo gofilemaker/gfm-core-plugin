@@ -1,0 +1,236 @@
+{
+  "$schema": "../schemas/einvoice-mapping-profile.schema.json",
+  "profile": {
+    "name": "Eingang dieser Datei (Script „E-Rechnung empfangen“)",
+    "description": "Welche Werte das Script „E-Rechnung empfangen ( datei )“ aus dem Ergebnis von EInvoice.Receive mit „Feldwert setzen“ übernimmt. Nur zur Ansicht: die Übernahme steht ausdrücklich im Script, damit sie nachvollziehbar und leicht in eigene Lösungen zu kopieren ist.",
+    "context": "Eingang",
+    "format": "",
+    "direction": "Eingang",
+    "viewOnly": true
+  },
+  "rules": [
+    {
+      "path": "format",
+      "kind": "Feld",
+      "expression": "Eingang::Format"
+    },
+    {
+      "path": "profile",
+      "kind": "Feld",
+      "expression": "Eingang::Profil"
+    },
+    {
+      "path": "syntax",
+      "kind": "Feld",
+      "expression": "Eingang::Syntax"
+    },
+    {
+      "path": "specificationId",
+      "kind": "Feld",
+      "expression": "Eingang::Spezifikation"
+    },
+    {
+      "path": "container",
+      "kind": "Feld",
+      "expression": "Eingang::Container_Art",
+      "comment": "pdf oder xml"
+    },
+    {
+      "path": "summary.number",
+      "kind": "Feld",
+      "expression": "Eingang::Nummer"
+    },
+    {
+      "path": "summary.typeCode",
+      "kind": "Feld",
+      "expression": "Eingang::Belegart_Code",
+      "comment": "380 Rechnung, 381 Gutschrift, 384 Korrektur, 389 Abrechnungsgutschrift"
+    },
+    {
+      "path": "summary.issueDate",
+      "kind": "Formel",
+      "expression": "EInv_Datum ( JSONGetElement ( $e ; \"summary.issueDate\" ) )",
+      "comment": "Ziel: Eingang::Datum"
+    },
+    {
+      "path": "summary.dueDate",
+      "kind": "Formel",
+      "expression": "EInv_Datum ( JSONGetElement ( $e ; \"summary.dueDate\" ) )",
+      "comment": "Ziel: Eingang::Faelligkeit"
+    },
+    {
+      "path": "summary.seller",
+      "kind": "Feld",
+      "expression": "Eingang::Lieferant"
+    },
+    {
+      "path": "summary.sellerVatId",
+      "kind": "Feld",
+      "expression": "Eingang::Lieferant_UStIdNr"
+    },
+    {
+      "path": "summary.sellerTaxNumber",
+      "kind": "Feld",
+      "expression": "Eingang::Lieferant_Steuernummer"
+    },
+    {
+      "path": "summary.buyer",
+      "kind": "Feld",
+      "expression": "Eingang::Kaeufer"
+    },
+    {
+      "path": "summary.buyerReference",
+      "kind": "Feld",
+      "expression": "Eingang::Kaeuferreferenz"
+    },
+    {
+      "path": "summary.orderReference",
+      "kind": "Feld",
+      "expression": "Eingang::Bestellnummer"
+    },
+    {
+      "path": "summary.currency",
+      "kind": "Feld",
+      "expression": "Eingang::Waehrung"
+    },
+    {
+      "path": "summary.net",
+      "kind": "Formel",
+      "expression": "EInv_Zahl ( JSONGetElement ( $e ; \"summary.net\" ) )",
+      "comment": "Ziel: Eingang::Netto"
+    },
+    {
+      "path": "summary.tax",
+      "kind": "Formel",
+      "expression": "EInv_Zahl ( JSONGetElement ( $e ; \"summary.tax\" ) )",
+      "comment": "Ziel: Eingang::Steuer"
+    },
+    {
+      "path": "summary.gross",
+      "kind": "Formel",
+      "expression": "EInv_Zahl ( JSONGetElement ( $e ; \"summary.gross\" ) )",
+      "comment": "Ziel: Eingang::Brutto"
+    },
+    {
+      "path": "summary.payable",
+      "kind": "Formel",
+      "expression": "EInv_Zahl ( JSONGetElement ( $e ; \"summary.payable\" ) )",
+      "comment": "Ziel: Eingang::Zahlbetrag"
+    },
+    {
+      "path": "summary.paymentMeans",
+      "kind": "Feld",
+      "expression": "Eingang::Zahlungsart_Code"
+    },
+    {
+      "path": "summary.iban",
+      "kind": "Feld",
+      "expression": "Eingang::IBAN"
+    },
+    {
+      "path": "summary.remittanceInformation",
+      "kind": "Feld",
+      "expression": "Eingang::Verwendungszweck"
+    },
+    {
+      "path": "duplicateKey",
+      "kind": "Feld",
+      "expression": "Eingang::Dublettenschluessel",
+      "comment": "Gleich für dieselbe Rechnung als PDF und als XML."
+    },
+    {
+      "path": "sha256",
+      "kind": "Feld",
+      "expression": "Eingang::SHA256"
+    },
+    {
+      "path": "xmlSha256",
+      "kind": "Feld",
+      "expression": "Eingang::XML_SHA256"
+    },
+    {
+      "path": "check.valid",
+      "kind": "Feld",
+      "expression": "Eingang::Gueltig"
+    },
+    {
+      "path": "check.errors",
+      "kind": "Feld",
+      "expression": "Eingang::Fehler"
+    },
+    {
+      "path": "check.warnings",
+      "kind": "Feld",
+      "expression": "Eingang::Warnungen"
+    },
+    {
+      "path": "check",
+      "kind": "Feld",
+      "expression": "Eingang::Pruefung_JSON",
+      "comment": "Befunde zusätzlich als Datensätze in Befund (Bezug EG:<ID>)."
+    },
+    {
+      "path": "invoice",
+      "kind": "Feld",
+      "expression": "Eingang::Modell_JSON"
+    },
+    {
+      "path": "html",
+      "kind": "Feld",
+      "expression": "Eingang::Ansicht_HTML",
+      "comment": "Für den Web Viewer"
+    },
+    {
+      "path": "lines[].id",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Positionsnummer",
+      "comment": "Je Position ein Datensatz in EingangPosition"
+    },
+    {
+      "path": "lines[].sellerItemId",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Artikelnummer"
+    },
+    {
+      "path": "lines[].name",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Bezeichnung"
+    },
+    {
+      "path": "lines[].description",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Beschreibung"
+    },
+    {
+      "path": "lines[].quantity",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Menge"
+    },
+    {
+      "path": "lines[].unit",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Einheit"
+    },
+    {
+      "path": "lines[].price",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Einzelpreis",
+      "comment": "price ÷ priceBaseQuantity, falls angegeben (das Script rechnet auf den Preis je Einheit um)."
+    },
+    {
+      "path": "lines[].taxRate",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Steuersatz"
+    },
+    {
+      "path": "lines[].taxCategory",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Steuerkategorie"
+    },
+    {
+      "path": "lines[].net",
+      "kind": "Spalte",
+      "expression": "EingangPosition::Netto"
+    }
+  ]
+}

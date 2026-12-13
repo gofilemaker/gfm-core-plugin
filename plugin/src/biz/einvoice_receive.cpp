@@ -188,7 +188,8 @@ std::string receive_json(const Incoming& in, const json::Value* options) {
     if (jflag(options, "schema", true) && !in.xml.empty()) {
         try {
             const std::vector<Finding> sf = schema_findings(in.xml, "auto", &schemaName);
-            schemaErrors = static_cast<long long>(sf.size());
+            schemaErrors = static_cast<long long>(
+                std::count_if(sf.begin(), sf.end(), [](const Finding& x) { return x.severity == "error"; }));
             f.insert(f.begin(), sf.begin(), sf.end());
             schemaChecked = true;
         } catch (const Error& e) {

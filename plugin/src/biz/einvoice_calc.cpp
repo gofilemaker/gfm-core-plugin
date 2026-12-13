@@ -346,7 +346,12 @@ std::vector<Finding> check(const json::Value& invoice, const std::string& format
     const std::string format = canonical_format(formatIn.empty() ? jstr(&inv, "format") : formatIn);
     std::vector<Finding> f;
     if (normalize) detail::normalize_into(inv, format, f);
-    for (Finding& x : detail::complete_into(inv)) f.push_back(std::move(x));
+    for (Finding& x : detail::complete_into(inv)) {
+        // Factur-X EXTENDED kennt BR-27/BR-28 nicht: negative Einzelpreise sind dort erlaubt (ZUGFeRD 2.6 nennt
+        // sie ausdrücklich, die Schematron von 2.5 und 2.6 prüft sie in EXTENDED nicht)
+        if (format == "zugferd-extended" && (x.rule == "BR-27" || x.rule == "BR-28")) continue;
+        f.push_back(std::move(x));
+    }
     const bool xr = is_xrechnung(format);
     const bool minimal = format == "zugferd-minimum" || format == "zugferd-basic-wl";
     if (s(&inv, "number").empty()) add(f, "BR-02", "error", "number", "Rechnungsnummer fehlt");
@@ -397,6 +402,43 @@ std::vector<Finding> check(const json::Value& invoice, const std::string& format
             add(f, "GFM-FX-SCHEME", "warning", "lines.standardId",
                 "Artikelkennung mit Schema außerhalb ISO 6523 – entfällt in Factur-X");
     }
+    // ZUGFeRD 2.6 EXTENDED: Preise mit Preisart (BT-X-617/618, Codeliste AAK/AAL), effektiver Nettopreis
+    if (const V* lines = jarr(&inv, "lines"))
+        for (size_t i = 0; i < lines->items.size(); ++i) {
+            const V& l = lines->items[i];
+            if (!l.is(T::Object)) continue;
+            const std::string path = "lines[" + std::to_string(i) + "]";
+            const V* pv = jarr(&l, "priceVariants");
+            const bool hasPv = pv && !pv->items.empty();
+            if (format != "zugferd-extended") {
+                if (hasPv)
+                    add(f, "GFM-FX-EXTENDED", "warning", path + ".priceVariants",
+                        "Preise mit Preisart gibt es nur in Factur-X EXTENDED – sie entfallen");
+                if (!s(&l, "effectivePrice").empty())
+                    add(f, "GFM-FX-EXTENDED", "warning", path + ".effectivePrice",
+                        "Effektiver Nettopreis gibt es nur in Factur-X EXTENDED – er entfällt");
+            } else if (hasPv) {
+                int perKind[2] = {0, 0};
+                for (size_t k = 0; k < pv->items.size(); ++k) {
+                    const V& v = pv->items[k];
+                    const std::string vp = path + ".priceVariants[" + std::to_string(k) + "]";
+                    const std::string kind = s(&v, "kind"), tc = s(&v, "typeCode");
+                    if (kind != "gross" && kind != "net")
+                        add(f, "GFM-FX-PRICETYPE", "error", vp + ".kind", "Art des Preises: gross oder net");
+                    else ++perKind[kind == "gross" ? 0 : 1];
+                    if (tc != "AAK" && tc != "AAL")
+                        add(f, "GFM-FX-PRICETYPE", "error", vp + ".typeCode",
+                            "Preisart „" + tc + "“ nicht erlaubt (AAK neuer Preis, AAL alter Preis)");
+                    if (s(&v, "amount").empty()) add(f, "GFM-FX-PRICETYPE", "error", vp + ".amount", "Betrag fehlt");
+                }
+                if (perKind[0] > 2 || perKind[1] > 2)
+                    add(f, "GFM-FX-PRICETYPE", "error", path + ".priceVariants",
+                        "Höchstens zwei Preise mit Preisart je Art (Brutto/Netto); dazu kommt der maßgebliche Preis");
+            }
+            if (normalize && (!s(&l, "priceInclVat").empty() || !s(&l, "grossPriceInclVat").empty()))
+                add(f, "GFM-FX-INCLVAT", "info", path + ".priceInclVat",
+                    "Preise inklusive USt werden nicht geschrieben (FeRD rät in Deutschland davon ab)");
+        }
     if (format == "peppol") {
         if (s(&inv, "seller.electronicAddress.id").empty())
             add(f, "PEPPOL-EN16931-R020", "error", "seller.electronicAddress", "Peppol: elektronische Adresse des Verkäufers fehlt");

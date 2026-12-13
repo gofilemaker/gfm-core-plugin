@@ -1,0 +1,685 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gfm-core.example/schemas/einvoice-model.schema.json",
+  "title": "Rechnungsmodell von gFM Core (EInvoice.*)",
+  "description": "Das formatunabhängige JSON-Modell, das EInvoice.Map, EInvoice.Template und EInvoice.Read liefern und EInvoice.Complete, Check, Create und PDF annehmen. Englische Schlüssel, Werte nach EN 16931; leere Werte dürfen fehlen. Dieses Schema beschreibt die gängigen Schlüssel für Integrationen (Stand gFM Core 0.14.8). Maßgeblich für Pflichtangaben ist EInvoice.Check, nicht dieses Schema: es prüft Typen und Aufbau, keine Geschäftsregeln. Beträge, Steuern und Summen nicht selbst rechnen – EInvoice.Complete ergänzt sie. Vor dem Prüfen darf das Modell noch Klartext enthalten, den EInvoice.Check/Create mit normalize übersetzt (typeCode »Rechnung«, unit »Std«, payment.meansCode »SEPA-Überweisung«); die Codes stehen deshalb hier als Text ohne Werteliste.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Beim Lesen gesetzt (z. B. xrechnung-ubl); beim Erzeugen bestimmt der Parameter format."
+    },
+    "syntax": {
+      "type": "string",
+      "enum": [
+        "CII",
+        "UBL",
+        "ebInterface"
+      ]
+    },
+    "specificationId": {
+      "type": "string",
+      "description": "BT-24"
+    },
+    "businessProcess": {
+      "type": "string",
+      "description": "BT-23"
+    },
+    "number": {
+      "type": "string",
+      "description": "BT-1 Rechnungsnummer"
+    },
+    "typeCode": {
+      "type": "string",
+      "description": "BT-3, z. B. 380 Rechnung, 381 Gutschrift, 384 Rechnungskorrektur, 389 Gutschriftsverfahren (Abrechnungsgutschrift), 326 Teilrechnung, 875–877 Abschlag/Schluss (XRechnung). Mit normalize übersetzt das Plugin Klartext (»Gutschrift« → 381).",
+      "examples": [
+        "380",
+        "381",
+        "384",
+        "389"
+      ]
+    },
+    "issueDate": {
+      "$ref": "#/$defs/date",
+      "description": "BT-2"
+    },
+    "dueDate": {
+      "$ref": "#/$defs/date",
+      "description": "BT-9"
+    },
+    "taxPointDate": {
+      "$ref": "#/$defs/date",
+      "description": "BT-7"
+    },
+    "taxPointDateCode": {
+      "type": "string",
+      "description": "BT-8"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "BT-5"
+    },
+    "taxCurrency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "BT-6"
+    },
+    "buyerReference": {
+      "type": "string",
+      "description": "BT-10, Leitweg-ID bei Behörden; XRechnung: Pflicht (BR-DE-15)"
+    },
+    "orderReference": {
+      "type": "string",
+      "description": "BT-13"
+    },
+    "salesOrderReference": {
+      "type": "string",
+      "description": "BT-14"
+    },
+    "contractReference": {
+      "type": "string",
+      "description": "BT-12"
+    },
+    "projectReference": {
+      "type": "string",
+      "description": "BT-11"
+    },
+    "tenderReference": {
+      "type": "string",
+      "description": "BT-17"
+    },
+    "despatchAdviceReference": {
+      "type": "string",
+      "description": "BT-16"
+    },
+    "receivingAdviceReference": {
+      "type": "string",
+      "description": "BT-15"
+    },
+    "buyerAccountingReference": {
+      "type": "string",
+      "description": "BT-19"
+    },
+    "objectReference": {
+      "$ref": "#/$defs/idScheme",
+      "description": "BT-18"
+    },
+    "notes": {
+      "type": "array",
+      "description": "BG-1",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "subjectCode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "precedingInvoices": {
+      "type": "array",
+      "description": "BG-3; CII nimmt nur eine (Warnung GFM-CII-BG3).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "date": {
+            "$ref": "#/$defs/date"
+          }
+        }
+      }
+    },
+    "seller": {
+      "$ref": "#/$defs/party",
+      "description": "BG-4"
+    },
+    "buyer": {
+      "$ref": "#/$defs/party",
+      "description": "BG-7"
+    },
+    "payee": {
+      "$ref": "#/$defs/party",
+      "description": "BG-10"
+    },
+    "taxRepresentative": {
+      "$ref": "#/$defs/party",
+      "description": "BG-11"
+    },
+    "delivery": {
+      "type": "object",
+      "description": "BG-13",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "locationId": {
+          "$ref": "#/$defs/idScheme"
+        },
+        "address": {
+          "$ref": "#/$defs/address"
+        },
+        "date": {
+          "$ref": "#/$defs/date",
+          "description": "BT-72"
+        }
+      }
+    },
+    "period": {
+      "$ref": "#/$defs/period",
+      "description": "BG-14"
+    },
+    "paymentTerms": {
+      "type": "string",
+      "description": "BT-20, freier Text (Skonto gehört in payment.discountTerms)"
+    },
+    "payment": {
+      "type": "object",
+      "properties": {
+        "meansCode": {
+          "type": "string",
+          "description": "BT-81, z. B. 58 SEPA-Überweisung, 59 SEPA-Lastschrift, 30 Überweisung"
+        },
+        "meansText": {
+          "type": "string",
+          "description": "BT-82"
+        },
+        "remittanceInformation": {
+          "type": "string",
+          "description": "BT-83"
+        },
+        "accounts": {
+          "type": "array",
+          "description": "BG-17",
+          "items": {
+            "type": "object",
+            "properties": {
+              "iban": {
+                "type": "string"
+              },
+              "bic": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "card": {
+          "type": "object",
+          "description": "BG-18",
+          "properties": {
+            "number": {
+              "type": "string"
+            },
+            "holder": {
+              "type": "string"
+            },
+            "network": {
+              "type": "string"
+            }
+          }
+        },
+        "directDebit": {
+          "type": "object",
+          "description": "BG-19",
+          "properties": {
+            "mandateId": {
+              "type": "string"
+            },
+            "creditorId": {
+              "type": "string"
+            },
+            "debitedIban": {
+              "type": "string"
+            }
+          }
+        },
+        "discountTerms": {
+          "type": "array",
+          "description": "Skonto; XRechnung schreibt es als #SKONTO#-Zeile in BT-20.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "days": {
+                "type": "integer"
+              },
+              "percent": {
+                "type": "number"
+              },
+              "baseAmount": {
+                "type": "number"
+              },
+              "amount": {
+                "type": "number"
+              },
+              "date": {
+                "$ref": "#/$defs/date"
+              }
+            }
+          }
+        }
+      }
+    },
+    "allowances": {
+      "type": "array",
+      "description": "BG-20",
+      "items": {
+        "$ref": "#/$defs/allowanceCharge"
+      }
+    },
+    "charges": {
+      "type": "array",
+      "description": "BG-21",
+      "items": {
+        "$ref": "#/$defs/allowanceCharge"
+      }
+    },
+    "taxes": {
+      "type": "array",
+      "description": "BG-23 – rechnet EInvoice.Complete, wenn sie fehlen.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/$defs/taxCategory"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "base": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "exemptionReason": {
+            "type": "string"
+          },
+          "exemptionReasonCode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "description": "BT-106 … BT-115 – rechnet EInvoice.Complete, wenn sie fehlen.",
+      "properties": {
+        "lineNet": {
+          "type": "number"
+        },
+        "allowances": {
+          "type": "number"
+        },
+        "charges": {
+          "type": "number"
+        },
+        "net": {
+          "type": "number"
+        },
+        "tax": {
+          "type": "number"
+        },
+        "taxInTaxCurrency": {
+          "type": "number"
+        },
+        "gross": {
+          "type": "number"
+        },
+        "prepaid": {
+          "type": "number"
+        },
+        "rounding": {
+          "type": "number"
+        },
+        "payable": {
+          "type": "number"
+        }
+      }
+    },
+    "lines": {
+      "type": "array",
+      "description": "BG-25",
+      "items": {
+        "$ref": "#/$defs/line"
+      }
+    },
+    "attachments": {
+      "type": "array",
+      "description": "BG-24",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "typeCode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "thirdPartyPayments": {
+      "type": "array",
+      "description": "Nur XRechnung-Extension (UBL), zählen in payable (BR-DEX-09).",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "_sources": {
+      "type": "object",
+      "description": "Von EInvoice.Map: Modellpfad → FileMaker-Ausdruck bzw. »SQL lines: Spalte«. EInvoice.Check gibt den Wert als field je Befund aus.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "JJJJ-MM-TT (EInvoice.Map wandelt FileMaker-Datumswerte unabhängig vom Gebietsschema)."
+    },
+    "idScheme": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scheme": {
+          "type": "string"
+        }
+      }
+    },
+    "period": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/date"
+        },
+        "end": {
+          "$ref": "#/$defs/date"
+        }
+      }
+    },
+    "taxCategory": {
+      "type": "string",
+      "description": "UNTDID 5305: S, Z, E, AE, K, G, O, L, M",
+      "examples": [
+        "S",
+        "AE",
+        "E"
+      ]
+    },
+    "address": {
+      "type": "object",
+      "properties": {
+        "line1": {
+          "type": "string"
+        },
+        "line2": {
+          "type": "string"
+        },
+        "line3": {
+          "type": "string"
+        },
+        "street": {
+          "type": "string"
+        },
+        "buildingNumber": {
+          "type": "string"
+        },
+        "postcode": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "subdivision": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        }
+      }
+    },
+    "party": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "tradingName": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/idScheme"
+          }
+        },
+        "legalId": {
+          "$ref": "#/$defs/idScheme"
+        },
+        "legalInfo": {
+          "type": "string"
+        },
+        "vatId": {
+          "type": "string"
+        },
+        "taxNumber": {
+          "type": "string"
+        },
+        "electronicAddress": {
+          "$ref": "#/$defs/idScheme",
+          "description": "z. B. {id: \"rechnung@firma.example\", scheme: \"EM\"}; Peppol verlangt eine Peppol-Kennung (z. B. 0204 Leitweg-ID, 9930 USt-IdNr.)."
+        },
+        "contact": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "department": {
+              "type": "string"
+            },
+            "phone": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            }
+          }
+        },
+        "address": {
+          "$ref": "#/$defs/address"
+        }
+      }
+    },
+    "allowanceCharge": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number"
+        },
+        "baseAmount": {
+          "type": "number"
+        },
+        "percent": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reasonCode": {
+          "type": "string"
+        },
+        "taxCategory": {
+          "$ref": "#/$defs/taxCategory"
+        },
+        "taxRate": {
+          "type": "number"
+        }
+      }
+    },
+    "line": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "description": "BT-126; EInvoice.Map liefert Zahlen aus SQL als Zahl."
+        },
+        "note": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "sellerItemId": {
+          "type": "string"
+        },
+        "buyerItemId": {
+          "type": "string"
+        },
+        "standardId": {
+          "$ref": "#/$defs/idScheme"
+        },
+        "originCountry": {
+          "type": "string"
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "classifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "scheme": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "orderLineReference": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "description": "UN/ECE Rec 20, z. B. H87 Stück, HUR Stunde; mit normalize auch Klartext (Stk, Std)."
+        },
+        "price": {
+          "type": "number"
+        },
+        "grossPrice": {
+          "type": "number"
+        },
+        "priceDiscount": {
+          "type": "number"
+        },
+        "priceBaseQuantity": {
+          "type": "number"
+        },
+        "priceBaseUnit": {
+          "type": "string"
+        },
+        "taxCategory": {
+          "$ref": "#/$defs/taxCategory"
+        },
+        "taxRate": {
+          "type": "number"
+        },
+        "period": {
+          "$ref": "#/$defs/period"
+        },
+        "allowances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/allowanceCharge"
+          }
+        },
+        "charges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/allowanceCharge"
+          }
+        },
+        "net": {
+          "type": "number",
+          "description": "BT-131 – rechnet EInvoice.Complete."
+        },
+        "accountingReference": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

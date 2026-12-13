@@ -228,12 +228,41 @@ V cii_line(const Node& li) {
     set(o, "classifications", cls);
     const Node agr = li.child("SpecifiedLineTradeAgreement");
     set_str(o, "orderLineReference", agr.text("BuyerOrderReferencedDocument/LineID"));
-    const Node gross = agr.child("GrossPriceProductTradePrice");
+    // ZUGFeRD 2.6 EXTENDED: bis zu drei Brutto- und Nettopreise. Maßgeblich ist der ohne Preisart (BT-X-617/618,
+    // BR-FXEXT-13/14); die mit Preisart (AAK neuer, AAL alter Preis) stehen in priceVariants. Fehlt der Nettopreis
+    // ohne Preisart (Pflicht nach BR-FXEXT-BR-26), gilt der erste, damit die Position einen Preis behält.
+    V variants = arr();
+    auto price_group = [&](const char* name, const char* kind) {
+        Node applied, first;
+        const std::vector<Node> all = agr.children(name);
+        for (const Node& p : all) {
+            if (!first) first = p;
+            if (!applied && p.text("TypeCode").empty()) applied = p;
+        }
+        if (!applied && std::string(kind) == "net") applied = first;
+        for (const Node& p : all) {
+            if (p.raw() == applied.raw()) continue;
+            V v = obj();
+            set_str(v, "kind", kind);
+            set_str(v, "typeCode", p.text("TypeCode"));
+            set_num(v, "amount", p.text("ChargeAmount"));
+            set_num(v, "amountInclVat", p.text("IncludedTradeTax/GrandTotalAmount"));
+            set_num(v, "baseQuantity", p.text("BasisQuantity"));
+            set_str(v, "baseUnit", p.at("BasisQuantity").attr("unitCode"));
+            push(variants, v);
+        }
+        return applied;
+    };
+    const Node gross = price_group("GrossPriceProductTradePrice", "gross");
     set_num(o, "grossPrice", gross.text("ChargeAmount"));
+    set_num(o, "grossPriceInclVat", gross.text("IncludedTradeTax/GrandTotalAmount"));  // nur EXTENDED (2.6)
     for (const Node& a : gross.children("AppliedTradeAllowanceCharge"))
         if (!is_charge(a)) set_num(o, "priceDiscount", a.text("ActualAmount"));
-    const Node net = agr.child("NetPriceProductTradePrice");
+    const Node net = price_group("NetPriceProductTradePrice", "net");
     set_num(o, "price", net.text("ChargeAmount"));
+    set_num(o, "priceInclVat", net.text("IncludedTradeTax/GrandTotalAmount"));  // nur EXTENDED (2.6)
+    set(o, "priceVariants", variants);
+    set_num(o, "effectivePrice", agr.text("EffectiveNetProductTradePrice/ChargeAmount"));  // EXTENDED (2.6)
     Node bq = net.child("BasisQuantity");
     if (!bq) bq = gross.child("BasisQuantity");
     set_num(o, "priceBaseQuantity", bq.text());

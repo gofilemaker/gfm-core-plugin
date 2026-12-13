@@ -488,8 +488,16 @@ void normalize_into(V& inv, const std::string& formatIn, std::vector<Finding>& f
                 set_str(l, "taxCategory", "E");
                 set_dec(l, "taxRate", Decimal());
             }
-            for (const char* key : {"quantity", "price", "grossPrice", "priceDiscount", "priceBaseQuantity", "net"})
+            for (const char* key : {"quantity", "price", "grossPrice", "priceDiscount", "priceBaseQuantity", "net", "effectivePrice"})
                 number_at(l, key, p + "." + key, f);
+            if (V* pv = member(l, "priceVariants"); pv && pv->is(T::Array))
+                for (size_t k = 0; k < pv->items.size(); ++k) {
+                    V& v = pv->items[k];
+                    if (!v.is(T::Object)) continue;
+                    const std::string vp = p + ".priceVariants[" + std::to_string(k) + "]";
+                    for (const char* key : {"amount", "baseQuantity"}) number_at(v, key, vp + "." + key, f);
+                    unit_at(v, "baseUnit", vp + ".baseUnit", f);
+                }
             rate_at(l, "taxRate", p + ".taxRate", f);
             small |= category_at(l, "taxCategory", p + ".taxCategory", f);
             unit_at(l, "unit", p + ".unit", f);

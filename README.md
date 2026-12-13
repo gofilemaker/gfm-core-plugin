@@ -11,7 +11,7 @@ GFM ( "PDF.ToPDFA" ; Invoices::PDF )      // PDF → PDF/A-3b
 
 Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code":"FILE_NOT_FOUND","num":2001,"message":"…"}}`, so scripts can check `gfmError.code`.
 
-> **Status: pre-release 0.14.7.** Tested and confirmed with FileMaker Pro 26 on macOS and FileMaker Pro 21 on Windows 10 (x64). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
+> **Status: pre-release 0.14.8** (adds ZUGFeRD 2.6 / Factur-X 1.10). Tested and confirmed with FileMaker Pro 26 on macOS; on Windows 10 (x64), FileMaker Pro 21 was confirmed with 0.14.7 (0.14.8 changes only the e-invoice code). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
@@ -59,6 +59,8 @@ The handbook – introduction, installation, security, practical recipes and the
 
 For AI agents and coding assistants, the complete function reference is also available as a single Markdown file in English – all functions with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls: [docs/gFM-Core-Function-Reference-en.md](docs/gFM-Core-Function-Reference-en.md)
 
+**Example file for e-invoices:** [filemaker/beispiele](filemaker/beispiele) contains a small FileMaker app (German user interface, fictitious data) that creates, checks, receives and maps e-invoices with gFM Core 0.14.8 or later; every step is in its scripts. Each release from 0.14.8 on also carries it as a ZIP. Description with screenshots: https://gofilemaker.de/plugins/gfm-core/beispieldatei-e-rechnung/
+
 The documentation sources will move into this repository.
 
 ## Installation
@@ -100,7 +102,7 @@ gFM Core was developed for the ERP software gFM-Business, to replace several com
 
 ## Kurz auf Deutsch
 
-gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
+gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
 
 ## License
 

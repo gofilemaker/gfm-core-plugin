@@ -1,0 +1,180 @@
+{
+  "$schema": "../schemas/einvoice-mapping-profile.schema.json",
+  "profile": {
+    "name": "Beispiel gFM-Business: Eingangsrechnung",
+    "description": "So übernimmt gFM-Business eine empfangene E-Rechnung (Script gfm.EInvoice.Import). Richtung Eingang: Modellpfad = Schlüssel im Ergebnis von EInvoice.Receive bzw. EInvoice.Read, Ausdruck = Zielfeld in gFM. Nur zur Ansicht.",
+    "context": "Rechnungseingänge",
+    "format": "",
+    "direction": "Eingang",
+    "viewOnly": true
+  },
+  "rules": [
+    {
+      "path": "number",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Rechnung_Nr"
+    },
+    {
+      "path": "issueDate",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Datum_Rechnung",
+      "comment": "Datum aus JJJJ-MM-TT umgewandelt."
+    },
+    {
+      "path": "dueDate",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Datum_Fälligkeit"
+    },
+    {
+      "path": "delivery.date",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Datum_Lieferung"
+    },
+    {
+      "path": "totals.gross",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Import_Betrag_Gesamt_brutto",
+      "comment": "Punkt als Dezimaltrenner in Komma umgewandelt."
+    },
+    {
+      "path": "totals.net",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Import_Betrag_Gesamt_netto"
+    },
+    {
+      "path": "currency",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Währung",
+      "comment": "EUR wird als € gespeichert."
+    },
+    {
+      "path": "payment.meansCode",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Zahlungsart",
+      "comment": "Textbezeichnung aus der Tabelle Zahlungsarten zum Code_EN16931."
+    },
+    {
+      "path": "buyerReference",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Leitweg_ID"
+    },
+    {
+      "path": "seller.name",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::_fk_Kunden_ID",
+      "comment": "Lieferant per Name gesucht; gefunden: dessen ID."
+    },
+    {
+      "path": "seller.name",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::ReAdr_Firma"
+    },
+    {
+      "path": "seller.address.line1",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::ReAdr_Strasse",
+      "comment": "Hausnummer abgetrennt in ReAdr_Hausnr."
+    },
+    {
+      "path": "seller.address.postcode",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::ReAdr_PLZ"
+    },
+    {
+      "path": "seller.address.city",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::ReAdr_Ort"
+    },
+    {
+      "path": "seller.address.country",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::ReAdr_Ländercode"
+    },
+    {
+      "path": "buyer.name",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::KuAdr_Firma"
+    },
+    {
+      "path": "buyer.address.line1",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::KuAdr_Strasse"
+    },
+    {
+      "path": "buyer.address.postcode",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::KuAdr_PLZ"
+    },
+    {
+      "path": "buyer.address.city",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::KuAdr_Ort"
+    },
+    {
+      "path": "delivery.address.line1",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::LiAdr_Strasse"
+    },
+    {
+      "path": "delivery.address.city",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::LiAdr_Ort"
+    },
+    {
+      "path": "xml",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::XML_Source",
+      "comment": "Die Rechnungs-XML (Option xml von EInvoice.Receive)."
+    },
+    {
+      "path": "(Datei)",
+      "kind": "Feld",
+      "expression": "Rechnungseingänge::Bild_Beleg",
+      "comment": "Die empfangene Datei (PDF oder XML) als Container."
+    },
+    {
+      "path": "lines[].id",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Position_Lfd_Nr",
+      "comment": "Je Position ein Datensatz mit _fk_Rechnungseingang_ID."
+    },
+    {
+      "path": "lines[].sellerItemId",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Artikelnummer",
+      "comment": "Leer: standardId.id (GTIN)."
+    },
+    {
+      "path": "lines[].name",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Artikelbezeichnung"
+    },
+    {
+      "path": "lines[].description",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Artikelbeschreibung"
+    },
+    {
+      "path": "lines[].quantity",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Anzahl"
+    },
+    {
+      "path": "lines[].unit",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Einheit_Text",
+      "comment": "Einheit_Name aus Stammdaten_Mengeneinheiten zum Code_UNECE."
+    },
+    {
+      "path": "lines[].taxRate",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::MwSt_Satz"
+    },
+    {
+      "path": "lines[].price",
+      "kind": "Spalte",
+      "expression": "Rechnungseingangspositionen::Preis_Einzel_netto",
+      "comment": "Brutto-Einzelpreis, Rabatt und Zuschlag rechnet das Script aus Preis und Steuersatz."
+    }
+  ]
+}

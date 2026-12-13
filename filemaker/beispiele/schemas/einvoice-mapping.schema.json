@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gfm-core.example/schemas/einvoice-mapping.schema.json",
+  "title": "Zuordnung für GFM ( \"EInvoice.Map\" ; zuordnung )",
+  "description": "Die Zuordnung, aus der gFM Core ab 0.14.8 das Rechnungsmodell des aktuellen Datensatzes baut. Reihenfolge beim Auswerten: fixed, lists, fields. Das Gerüst liefert GFM ( \"EInvoice.Template\" ; format ; \"{\\\"mapping\\\":true}\" ); in der Beispieldatei entsteht sie mit EInv_ZuordnungAusRegeln ( zuordnungId ) aus der Tabelle Zuordnungsregel.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "description": "Wird als $format für die Ausdrücke bereitgestellt und als Modellschlüssel format übernommen."
+    },
+    "fixed": {
+      "type": "object",
+      "description": "Feste Werte je Modellpfad (flach mit Punkten oder verschachtelt), beliebiges JSON.",
+      "additionalProperties": true
+    },
+    "fields": {
+      "type": "object",
+      "description": "Modellpfad → FileMaker-Ausdruck (Feld, Formel, Custom Function), ausgewertet im Kontext des aufrufenden Datensatzes. Flach mit Punkten (\"buyer.name\") oder verschachtelt wie das Modell ({\"buyer\":{\"name\":…}}, Listen als Arrays) – beides ergibt dieselben Modellpfade; EInv_ZuordnungAusRegeln erzeugt die verschachtelte Form. Datum wird JJJJ-MM-TT, Zahlen JSON-Zahlen, Container Base64 (unter ….content ergänzt Map filename und mimeType). Leere Ergebnisse entfallen.",
+      "additionalProperties": {
+        "$ref": "#/$defs/expressionTree"
+      },
+      "examples": [
+        {
+          "number": "Rechnung::Nummer",
+          "buyer.name": "Rechnung_Kunde::Name",
+          "dueDate": "Rechnung::Datum + 14"
+        }
+      ]
+    },
+    "lists": {
+      "type": "object",
+      "description": "Listen per ExecuteSQL, Schlüssel = Modellpfad der Liste (lines, notes, attachments, precedingInvoices …).",
+      "additionalProperties": {
+        "$ref": "#/$defs/list"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "list": {
+      "type": "object",
+      "required": [
+        "sql",
+        "columns"
+      ],
+      "properties": {
+        "sql": {
+          "type": "string",
+          "description": "Vollständige SELECT-Abfrage mit ?-Platzhaltern."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "FileMaker-Ausdrücke für die Platzhalter, in Reihenfolge."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Je SELECT-Spalte der Pfad im Listeneintrag; \"\" = nur für die Abfrage, \".\" = der Eintrag selbst."
+        },
+        "fixed": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Feste Werte je Eintrag, z. B. {\"taxCategory\":\"S\"}."
+        },
+        "file": {
+          "type": "string",
+          "description": "Andere Datei für ExecuteSQL (optional)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "expressionTree": {
+      "description": "Ein FileMaker-Ausdruck oder ein Objekt bzw. eine Liste solcher Ausdrücke (verschachtelte Schreibweise).",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expressionTree"
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/expressionTree"
+          }
+        }
+      ]
+    }
+  }
+}

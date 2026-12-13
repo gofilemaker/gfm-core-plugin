@@ -1,0 +1,293 @@
+{
+  "$schema": "../schemas/einvoice-mapping-profile.schema.json",
+  "profile": {
+    "name": "Beispiel gFM-Business: Ausgangsrechnung",
+    "description": "So ordnet gFM-Business seine Felder mit gFM Core dem E-Rechnungsmodell zu. Nur zur Ansicht: Tabellen, Felder und die Custom Function DynSQL gibt es in dieser Datei nicht. DynSQL ( Tabelle ; Feld ; Bedingung ) liest ein Feld per SQL; $belegTabelle ist die Tabelle des Belegs (z. B. Rechnungen), $mandantWhere und $belegWhere die Bedingungen. Variablen wie $id, $belegdatum und $leitwegId setzt das Exportscript vorher.",
+    "context": "Belegtabelle (Rechnungen, Gutschriften …)",
+    "format": "",
+    "direction": "Ausgang",
+    "viewOnly": true
+  },
+  "rules": [
+    {
+      "path": "number",
+      "kind": "Formel",
+      "expression": "$id"
+    },
+    {
+      "path": "typeCode",
+      "kind": "Formel",
+      "expression": "If ( $belegart = \"Gutschrift\" ; \"381\" ; \"380\" )"
+    },
+    {
+      "path": "issueDate",
+      "kind": "Formel",
+      "expression": "$belegdatum"
+    },
+    {
+      "path": "dueDate",
+      "kind": "Formel",
+      "expression": "$faelligAm"
+    },
+    {
+      "path": "currency",
+      "kind": "Formel",
+      "expression": "$waehrung"
+    },
+    {
+      "path": "buyerReference",
+      "kind": "Formel",
+      "expression": "If ( IsEmpty ( $leitwegId ) ; $kundenId ; $leitwegId )",
+      "comment": "Leitweg-ID aus dem Kunden, sonst die Kundennummer."
+    },
+    {
+      "path": "orderReference",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"_Shop_Bestellnummer\" ; $belegWhere )"
+    },
+    {
+      "path": "salesOrderReference",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"_fk_Auftrag_ID\" ; $belegWhere )"
+    },
+    {
+      "path": "notes[0].text",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"Kopfzeile\" ; $belegWhere )",
+      "comment": "In gFM: Kopfzeile, sonst Bemerkungen_Beleg; die Bemerkung folgt als zweite Notiz."
+    },
+    {
+      "path": "notes[1].text",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"Bemerkungen_Beleg\" ; $belegWhere )"
+    },
+    {
+      "path": "seller.name",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_Firma_1\" ; $mandantWhere )"
+    },
+    {
+      "path": "seller.vatId",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_Umsatzsteuer_ID\" ; $mandantWhere )"
+    },
+    {
+      "path": "seller.address.line1",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_Strasse\" ; $mandantWhere )"
+    },
+    {
+      "path": "seller.address.postcode",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_PLZ\" ; $mandantWhere )"
+    },
+    {
+      "path": "seller.address.city",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_Ort\" ; $mandantWhere )"
+    },
+    {
+      "path": "seller.address.country",
+      "kind": "Formel",
+      "expression": "Upper ( Trim ( DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_Ländercode\" ; $mandantWhere ) ) )"
+    },
+    {
+      "path": "seller.electronicAddress.id",
+      "kind": "Formel",
+      "expression": "Case ( Company_ID ; Peppol: adr_Umsatzsteuer_ID ; adr_EMail )",
+      "comment": "Company_ID (Schema 9918); für Peppol die USt-IdNr. (9930); sonst E-Mail (EM)."
+    },
+    {
+      "path": "seller.electronicAddress.scheme",
+      "kind": "Formel",
+      "expression": "Case ( Company_ID ; \"9918\" ; Peppol ; \"9930\" ; \"EM\" )"
+    },
+    {
+      "path": "seller.contact.name",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"ERechnung_Kontakt\" ; $mandantWhere )",
+      "comment": "Leer: „Rechnungswesen“."
+    },
+    {
+      "path": "seller.contact.phone",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"ERechnung_Telefon\" ; $mandantWhere )",
+      "comment": "Leer: adr_Telefon."
+    },
+    {
+      "path": "seller.contact.email",
+      "kind": "Formel",
+      "expression": "DynSQL ( \"Rechnungen_Mandanten\" ; \"adr_EMail\" ; $mandantWhere )"
+    },
+    {
+      "path": "buyer.ids[0].id",
+      "kind": "Formel",
+      "expression": "$kundenId"
+    },
+    {
+      "path": "buyer.name",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"ReAdr_Firma\" ; $belegWhere )"
+    },
+    {
+      "path": "buyer.vatId",
+      "kind": "Formel",
+      "expression": "ExecuteSQL ( \"SELECT \\\"Ust_ID\\\" FROM \\\"Rechnungen_Kunden\\\" WHERE \\\"_pk_Kunden_ID\\\" = ?\" ; \"\" ; \"\" ; $kundenId )"
+    },
+    {
+      "path": "buyer.address.line1",
+      "kind": "Formel",
+      "expression": "ReAdr_Strasse & \" \" & ReAdr_Hausnr",
+      "comment": "Straße und Hausnummer stehen in gFM in zwei Feldern."
+    },
+    {
+      "path": "buyer.address.postcode",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"ReAdr_PLZ\" ; $belegWhere )"
+    },
+    {
+      "path": "buyer.address.city",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"ReAdr_Ort\" ; $belegWhere )"
+    },
+    {
+      "path": "buyer.address.country",
+      "kind": "Formel",
+      "expression": "Upper ( Trim ( DynSQL ( $belegTabelle ; \"ReAdr_Ländercode\" ; $belegWhere ) ) )"
+    },
+    {
+      "path": "buyer.electronicAddress.id",
+      "kind": "Formel",
+      "expression": "Case ( $leitwegId ; Peppol: Rechnungen_Kunden::Ust_ID ; $kundenEmail )",
+      "comment": "Leitweg-ID (0204); für Peppol die USt-IdNr. (9930); sonst E-Mail (EM)."
+    },
+    {
+      "path": "buyer.electronicAddress.scheme",
+      "kind": "Formel",
+      "expression": "Case ( $leitwegId ; \"0204\" ; Peppol ; \"9930\" ; \"EM\" )"
+    },
+    {
+      "path": "buyer.contact.email",
+      "kind": "Formel",
+      "expression": "$kundenEmail"
+    },
+    {
+      "path": "delivery.date",
+      "kind": "Formel",
+      "expression": "$leistungsdatum"
+    },
+    {
+      "path": "delivery.address.country",
+      "kind": "Formel",
+      "expression": "Upper ( DynSQL ( $belegTabelle ; \"LiAdr_Ländercode\" ; $belegWhere ) )"
+    },
+    {
+      "path": "payment.meansCode",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"Zahlungsart_Code_EN16931\" ; $belegWhere )",
+      "comment": "Leer: Code_EN16931 aus der Tabelle Zahlungsarten zur Textbezeichnung des Belegs."
+    },
+    {
+      "path": "payment.meansText",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"Zahlungsart\" ; $belegWhere )"
+    },
+    {
+      "path": "payment.remittanceInformation",
+      "kind": "Formel",
+      "expression": "$id"
+    },
+    {
+      "path": "payment.accounts[0].iban",
+      "kind": "Formel",
+      "expression": "ExecuteSQL ( \"SELECT \\\"IBAN\\\" FROM \\\"Bankverbindungen\\\" WHERE \\\"_Bankverbindung_ID\\\" = ?\" ; \"\" ; \"\" ; $bankId )"
+    },
+    {
+      "path": "payment.accounts[0].name",
+      "kind": "Formel",
+      "expression": "ExecuteSQL ( \"SELECT \\\"Kontoinhaber\\\" FROM \\\"Bankverbindungen\\\" WHERE \\\"_Bankverbindung_ID\\\" = ?\" ; \"\" ; \"\" ; $bankId )"
+    },
+    {
+      "path": "payment.accounts[0].bic",
+      "kind": "Formel",
+      "expression": "ExecuteSQL ( \"SELECT \\\"BIC\\\" FROM \\\"Bankverbindungen\\\" WHERE \\\"_Bankverbindung_ID\\\" = ?\" ; \"\" ; \"\" ; $bankId )"
+    },
+    {
+      "path": "paymentTerms",
+      "kind": "Formel",
+      "expression": "DynSQL ( $belegTabelle ; \"Zahlungsart\" ; $belegWhere )"
+    },
+    {
+      "path": "lines",
+      "kind": "SQL-Liste",
+      "expression": "FROM $positionTabelle WHERE $positionSchluessel = ? ORDER BY \"Position_Lfd_Nr\", \"_Position_Nr\"",
+      "parameters": "$id",
+      "comment": "gFM baut die Positionen in einer Schleife (positionen.calc), weil Rabatte und Zuschläge als ERP-Beträge übernommen werden. Die Spalten zeigen, welches gFM-Feld wohin geht."
+    },
+    {
+      "path": "lines[].id",
+      "kind": "Spalte",
+      "expression": "\"Position_Lfd_Nr\""
+    },
+    {
+      "path": "lines[].sellerItemId",
+      "kind": "Spalte",
+      "expression": "\"Artikelnummer\""
+    },
+    {
+      "path": "lines[].name",
+      "kind": "Spalte",
+      "expression": "\"Artikelbezeichnung\""
+    },
+    {
+      "path": "lines[].description",
+      "kind": "Spalte",
+      "expression": "\"Artikelbeschreibung\""
+    },
+    {
+      "path": "lines[].quantity",
+      "kind": "Spalte",
+      "expression": "\"Anzahl\""
+    },
+    {
+      "path": "lines[].unit",
+      "kind": "Spalte",
+      "expression": "\"Einheit_Text\"",
+      "comment": "Code_UNECE aus Stammdaten_Mengeneinheiten zum Einheit_Name."
+    },
+    {
+      "path": "lines[].price",
+      "kind": "Spalte",
+      "expression": "\"Preis_Einzel_netto\""
+    },
+    {
+      "path": "lines[].net",
+      "kind": "Spalte",
+      "expression": "\"Preis_Gesamt_netto\"",
+      "comment": "gFM übergibt den ERP-Betrag; weicht die Rundung ab, meldet die Prüfung GFM-LINE."
+    },
+    {
+      "path": "lines[].allowances[0].amount",
+      "kind": "Spalte",
+      "expression": "\"Rabatt_netto\"",
+      "comment": "Positionsrabatt (Grund 95); Prozent aus Rabatt_Prozent, wenn er aufgeht."
+    },
+    {
+      "path": "lines[].charges[0].amount",
+      "kind": "Spalte",
+      "expression": "\"Zuschlag_netto\""
+    },
+    {
+      "path": "lines[].taxRate",
+      "kind": "Spalte",
+      "expression": "\"MwSt_Satz\"",
+      "comment": "Steuerkategorie: S bei Satz > 0, sonst die Nullkategorie des Belegs."
+    },
+    {
+      "path": "lines[].standardId.id",
+      "kind": "Spalte",
+      "expression": "\"EAN_Code\"",
+      "comment": "Aus Artikelstamm zur Artikelnummer, Schema 0160 (GTIN)."
+    }
+  ]
+}

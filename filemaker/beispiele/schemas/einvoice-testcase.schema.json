@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gfm-core.example/schemas/einvoice-testcase.schema.json",
+  "title": "Testfälle des Testcenters",
+  "description": "Format von tests/testfaelle.json. »Testfaelle importieren« liest die Datei in die Tabelle Testfall, »Testfall ausfuehren ( testfallId )« führt einen Fall aus und vergleicht die Ist-Werte mit expect. Alle Fälle laufen ohne Netz und ohne KI.",
+  "type": "object",
+  "required": ["testfaelle"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "_hinweis": { "type": "string" },
+    "testfaelle": { "type": "array", "items": { "$ref": "#/$defs/testfall" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "testfall": {
+      "type": "object",
+      "required": ["nummer", "gruppe", "name", "definition"],
+      "properties": {
+        "nummer": { "type": "string", "pattern": "^[A-Z]-[0-9]{2}$", "description": "R = Roundtrip, B = eigene Belege, N = Negativ, M = Musterrechnung, E = Erklärung." },
+        "gruppe": { "type": "string", "enum": ["Roundtrip", "Eigene Belege", "Negativ", "Musterrechnung", "Erklärung"] },
+        "name": { "type": "string" },
+        "beschreibung": { "type": "string" },
+        "definition": { "$ref": "#/$defs/definition" }
+      },
+      "additionalProperties": false
+    },
+    "definition": {
+      "type": "object",
+      "required": ["kind", "expect"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["roundtrip", "check", "create", "pdf", "receive", "duplicate", "map", "explain"],
+          "description": "roundtrip: Check → Create → Receive. check: nur EInvoice.Check (mit Schema). create: EInvoice.Create (format \"*\" = alle Formate). pdf: EInvoice.PDF und Receive der PDF. receive: EInvoice.Receive einer Datei oder eines Textes. duplicate: XML und PDF derselben Rechnung ergeben denselben duplicateKey. map: EInvoice.Map mit inline-Zuordnung. explain: EInvoice.Explain."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["template", "invoice", "file", "inline"],
+          "description": "template: EInvoice.Template ( format ). invoice: Beleg der Beispieldaten über die Standardzuordnung (Feld invoice). file: Datei aus musterrechnungen/ (Feld file). inline: text bzw. mapping im Testfall."
+        },
+        "format": { "type": "string", "description": "Format aus EInvoice.Formats, \"*\" für alle; ein unbekanntes Format (z. B. xrechnung-9) testet die Fehlermeldung." },
+        "invoice": { "type": "string", "description": "Belegnummer, z. B. RE-2026-1001." },
+        "file": { "type": "string", "description": "Dateiname in musterrechnungen/." },
+        "text": { "type": "string", "description": "XML als Text (receive)." },
+        "mapping": { "type": "object", "description": "Zuordnung für EInvoice.Map (siehe einvoice-mapping.schema.json)." },
+        "rule": { "type": "string", "description": "Regel für explain, z. B. BR-DE-15." },
+        "patch": {
+          "type": "array",
+          "description": "Änderungen am Modell vor dem Prüfen (Negativtests).",
+          "items": {
+            "type": "object",
+            "required": ["op", "path"],
+            "properties": {
+              "op": { "type": "string", "enum": ["set", "delete"] },
+              "path": { "type": "string", "description": "Modellpfad wie in JSONSetElement, z. B. lines[0].unit." },
+              "value": { "description": "Neuer Wert (set)." },
+              "type": { "type": "string", "enum": ["string", "number", "boolean", "object", "array"], "description": "JSON-Typ des Werts; Vorgabe string." }
+            },
+            "additionalProperties": false
+          }
+        },
+        "expect": { "$ref": "#/$defs/expect" }
+      },
+      "additionalProperties": false
+    },
+    "expect": {
+      "type": "object",
+      "description": "Soll-Werte; jeder angegebene Schlüssel muss stimmen.",
+      "properties": {
+        "valid": { "type": "boolean", "description": "Ergebnis von EInvoice.Check (vor dem Erzeugen bzw. beim Empfang)." },
+        "receiveValid": { "type": "boolean", "description": "Ergebnis der Prüfung in EInvoice.Receive nach dem Zurücklesen." },
+        "format": { "type": "string", "description": "Von EInvoice.Receive erkanntes Format." },
+        "typeCode": { "type": "string", "description": "Rechnungsart (BT-3) nach dem Lesen." },
+        "rule": { "type": "string", "description": "Diese Regel muss unter den Befunden sein." },
+        "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "Schwere des Befunds zu rule." },
+        "error": { "type": "string", "description": "Erwarteter gfmError.code, z. B. EINVOICE_INVALID, EINVOICE_MAPPING, EINVOICE_UNKNOWN_PROFILE, EINVOICE_UNSUPPORTED_FORMAT." },
+        "container": { "type": "string", "enum": ["xml", "pdf"] },
+        "path": { "type": "string", "description": "JSON-Pfad im Ergebnis, dessen Wert value sein muss." },
+        "value": { "description": "Soll-Wert zu path." }
+      },
+      "additionalProperties": false
+    }
+  }
+}

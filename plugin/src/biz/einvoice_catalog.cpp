@@ -109,6 +109,9 @@ const RuleRow kRules[] = {
     {"GFM-FX-ROUNDING", "Factur-X", "Rundungsbetrag im Profil nicht möglich", "Profil zugferd-en16931 oder höher wählen, oder totals.rounding weglassen."},
     {"GFM-FX-TAXPOINT", "Factur-X", "Steuerdatum entfällt im Profil", "Nur zur Kenntnis; für das Steuerdatum Profil zugferd-en16931 wählen."},
     {"GFM-FX-SCHEME", "Factur-X", "Kennung ohne ISO-6523-Schema", "Schema als vierstelligen ISO-6523-Code angeben (z. B. 0088) oder die Kennung ohne Schema."},
+    {"GFM-FX-EXTENDED", "Factur-X", "Angabe gibt es nur in EXTENDED", "priceVariants und effectivePrice schreibt nur das Profil zugferd-extended (ZUGFeRD 2.6); in anderen Formaten entfallen sie."},
+    {"GFM-FX-PRICETYPE", "Factur-X", "Preisart ungültig", "priceVariants[].kind ist gross oder net, typeCode AAK (neuer Preis) oder AAL (alter Preis); je Art höchstens zwei, dazu kommt der maßgebliche Preis (BR-FXEXT-13/14)."},
+    {"GFM-FX-INCLVAT", "Factur-X", "Preis inklusive USt wird nicht geschrieben", "priceInclVat/grossPriceInclVat liest das Plugin aus EXTENDED-Rechnungen, schreibt sie aber nicht: FeRD rät in Deutschland davon ab (BMF-Schreiben vom 15.10.2026)."},
     // Zahlung
     {"BR-CO-25", "EN 16931", "Fälligkeit fehlt", "dueDate oder paymentTerms (Text, z. B. „Zahlbar innerhalb 14 Tagen“) angeben."},
     {"BR-49", "EN 16931", "Zahlungsart fehlt", "payment.meansCode angeben (58 Überweisung, 59 Lastschrift) – bei IBAN setzt das Plugin 58, mit Mandat 59; Wörter wie „Überweisung“ gehen auch."},
@@ -330,6 +333,10 @@ const KeyRow kKeys[] = {
     {"lines[].grossPrice", "BT-148", "Bruttopreis"},
     {"lines[].priceBaseQuantity", "BT-149", "Preisbasismenge"},
     {"lines[].priceBaseUnit", "BT-150", "Einheit der Preisbasismenge"},
+    {"lines[].priceVariants[]", "", "Factur-X EXTENDED (ZUGFeRD 2.6): weitere Preise mit Preisart – kind (gross/net), typeCode (AAK neuer, AAL alter Preis), amount, baseQuantity, baseUnit; höchstens zwei je Art"},
+    {"lines[].effectivePrice", "", "Factur-X EXTENDED (ZUGFeRD 2.6): effektiver Nettopreis der Position"},
+    {"lines[].priceInclVat", "", "Factur-X EXTENDED (ZUGFeRD 2.6): Nettopreis inklusive USt – nur beim Lesen"},
+    {"lines[].grossPriceInclVat", "", "Factur-X EXTENDED (ZUGFeRD 2.6): Bruttopreis inklusive USt – nur beim Lesen"},
     {"lines[].taxCategory", "BT-151", "Steuerkategorie der Position"},
     {"lines[].taxRate", "BT-152", "Steuersatz der Position"},
     {"lines[].name", "BT-153", "Artikelname"},
@@ -464,6 +471,7 @@ std::vector<Finding> schema_findings(const std::string& xml, const std::string& 
     }
     if (r.errorCount > r.errors.size())
         out.push_back({"XSD", "error", "", "… und " + std::to_string(r.errorCount - r.errors.size()) + " weitere Schemafehler"});
+    for (const std::string& n : r.notes) out.push_back({"XSD", "info", "", n});  // ZUGFeRD 2.6 gegen D16B angeglichen
     return out;
 }
 

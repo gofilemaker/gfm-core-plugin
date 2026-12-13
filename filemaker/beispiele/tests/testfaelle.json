@@ -1,0 +1,813 @@
+{
+  "$schema": "../schemas/einvoice-testcase.schema.json",
+  "_hinweis": "Testfälle des Testcenters. Das Script „Testfaelle importieren ( json )“ liest diese Datei in die Tabelle Testfall; „Testfall ausfuehren ( testfallId )“ führt einen Fall aus.",
+  "testfaelle": [
+    {
+      "nummer": "R-01",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage xrechnung-cii: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"xrechnung-cii\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-02",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage xrechnung-ubl: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"xrechnung-ubl\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "xrechnung-ubl",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-ubl",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-03",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage peppol: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"peppol\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "peppol",
+        "expect": {
+          "valid": true,
+          "format": "peppol",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-04",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage ubl: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"ubl\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "ubl",
+        "expect": {
+          "valid": true,
+          "format": "ubl",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-05",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage cii: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"cii\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang. Das Format wird als zugferd-en16931 erkannt (gleiche Spezifikationskennung BT-24).",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "cii",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-en16931",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-06",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-minimum: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-minimum\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: Prüfung vor dem Erzeugen gültig, Format beim Empfang erkannt. Die Empfangsprüfung meldet dagegen Fehler nach EN 16931: MINIMUM und BASIC WL tragen keine Positionen und keine vollständigen Käuferangaben und sind deshalb keine E-Rechnung nach EN 16931 (in Deutschland gelten sie nicht als E-Rechnung). Genau das soll ein Empfänger sehen.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-minimum",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-minimum",
+          "receiveValid": false
+        }
+      }
+    },
+    {
+      "nummer": "R-07",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-basic-wl: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-basic-wl\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: Prüfung vor dem Erzeugen gültig, Format beim Empfang erkannt. Die Empfangsprüfung meldet dagegen Fehler nach EN 16931: MINIMUM und BASIC WL tragen keine Positionen und keine vollständigen Käuferangaben und sind deshalb keine E-Rechnung nach EN 16931 (in Deutschland gelten sie nicht als E-Rechnung). Genau das soll ein Empfänger sehen.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-basic-wl",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-basic-wl",
+          "receiveValid": false
+        }
+      }
+    },
+    {
+      "nummer": "R-08",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-basic: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-basic\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-basic",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-basic",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-09",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-en16931: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-en16931\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-en16931",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-en16931",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-10",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-extended: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-extended\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-extended",
+        "expect": {
+          "valid": true,
+          "format": "zugferd-extended",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-11",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage zugferd-xrechnung: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"zugferd-xrechnung\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang. Das Format wird als xrechnung-cii erkannt (gleiche Spezifikationskennung BT-24).",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "zugferd-xrechnung",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "R-12",
+      "gruppe": "Roundtrip",
+      "name": "Vorlage ebinterface: erzeugen und wieder empfangen",
+      "beschreibung": "EInvoice.Template ( \"ebinterface\" ) → EInvoice.Check mit XML-Schema → EInvoice.Create → EInvoice.Receive. Erwartet: gültig vor dem Erzeugen und beim Empfang.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "template",
+        "format": "ebinterface",
+        "expect": {
+          "valid": true,
+          "format": "ebinterface",
+          "receiveValid": true
+        }
+      }
+    },
+    {
+      "nummer": "B-01",
+      "gruppe": "Eigene Belege",
+      "name": "RE-2026-1001 in allen Formaten",
+      "beschreibung": "Rechnung mit zwei Steuersätzen: Zuordnung → Erzeugen → Prüfen (Regeln am Modell und XML-Schema der erzeugten Datei) für jedes Format aus EInvoice.Formats.",
+      "definition": {
+        "kind": "create",
+        "source": "invoice",
+        "invoice": "RE-2026-1001",
+        "format": "*",
+        "expect": {
+          "valid": true
+        }
+      }
+    },
+    {
+      "nummer": "B-02",
+      "gruppe": "Eigene Belege",
+      "name": "Behördenrechnung mit Anlage (XRechnung CII)",
+      "beschreibung": "RE-2026-1002 an die Stadt Musterstadt: Leitweg-ID als Käuferreferenz und elektronische Adresse (0204), Stundennachweis als Anlage.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "invoice",
+        "invoice": "RE-2026-1002",
+        "format": "xrechnung-cii",
+        "expect": {
+          "valid": true,
+          "path": "invoice.attachments[0].filename",
+          "value": "Stundennachweis.csv"
+        }
+      }
+    },
+    {
+      "nummer": "B-03",
+      "gruppe": "Eigene Belege",
+      "name": "Reverse Charge nach Österreich (ZUGFeRD EN 16931)",
+      "beschreibung": "RE-2026-1003: Steuerkategorie AE; den Befreiungsgrund ergänzt das Plugin.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "invoice",
+        "invoice": "RE-2026-1003",
+        "format": "zugferd-en16931",
+        "expect": {
+          "valid": true,
+          "path": "invoice.taxes[0].exemptionReasonCode",
+          "value": "VATEX-EU-AE"
+        }
+      }
+    },
+    {
+      "nummer": "B-04",
+      "gruppe": "Eigene Belege",
+      "name": "Gutschrift (381) als XRechnung UBL",
+      "beschreibung": "GS-2026-0001: UBL schreibt eine Gutschrift als CreditNote.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "invoice",
+        "invoice": "GS-2026-0001",
+        "format": "xrechnung-ubl",
+        "expect": {
+          "valid": true,
+          "typeCode": "381"
+        }
+      }
+    },
+    {
+      "nummer": "B-05",
+      "gruppe": "Eigene Belege",
+      "name": "Rechnungskorrektur (384) als XRechnung CII",
+      "beschreibung": "RK-2026-0001 mit Bezug auf RE-2026-1001 (BR-DE-26).",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "invoice",
+        "invoice": "RK-2026-0001",
+        "format": "xrechnung-cii",
+        "expect": {
+          "valid": true,
+          "typeCode": "384",
+          "path": "invoice.precedingInvoices[0].number",
+          "value": "RE-2026-1001"
+        }
+      }
+    },
+    {
+      "nummer": "B-06",
+      "gruppe": "Eigene Belege",
+      "name": "Abrechnungsgutschrift (389) als XRechnung UBL",
+      "beschreibung": "AG-2026-0001 mit der Zuordnung „Abrechnungsgutschrift“: Verkäufer ist der Partner.",
+      "definition": {
+        "kind": "roundtrip",
+        "source": "invoice",
+        "invoice": "AG-2026-0001",
+        "format": "xrechnung-ubl",
+        "expect": {
+          "valid": true,
+          "typeCode": "389",
+          "path": "invoice.seller.name",
+          "value": "Kreativbüro Sonnenschein"
+        }
+      }
+    },
+    {
+      "nummer": "B-07",
+      "gruppe": "Eigene Belege",
+      "name": "Abrechnungsgutschrift in Peppol wird abgelehnt",
+      "beschreibung": "Peppol BIS Billing kennt die Rechnungsart 389 nicht.",
+      "definition": {
+        "kind": "check",
+        "source": "invoice",
+        "invoice": "AG-2026-0001",
+        "format": "peppol",
+        "expect": {
+          "valid": false,
+          "rule": "PEPPOL-EN16931-P0100"
+        }
+      }
+    },
+    {
+      "nummer": "B-08",
+      "gruppe": "Eigene Belege",
+      "name": "ZUGFeRD-PDF (EN 16931) erzeugen und empfangen",
+      "beschreibung": "Druck-Layout als PDF → EInvoice.PDF → PDF/A-3 mit factur-x.xml → EInvoice.Receive.",
+      "definition": {
+        "kind": "pdf",
+        "source": "invoice",
+        "invoice": "RE-2026-1001",
+        "format": "zugferd-en16931",
+        "expect": {
+          "valid": true,
+          "container": "pdf",
+          "format": "zugferd-en16931"
+        }
+      }
+    },
+    {
+      "nummer": "B-09",
+      "gruppe": "Eigene Belege",
+      "name": "XRechnung als PDF (CII eingebettet)",
+      "beschreibung": "RE-2026-1002 mit EInvoice.PDF im Format xrechnung-cii: eingebettet als xrechnung.xml.",
+      "definition": {
+        "kind": "pdf",
+        "source": "invoice",
+        "invoice": "RE-2026-1002",
+        "format": "xrechnung-cii",
+        "expect": {
+          "valid": true,
+          "container": "pdf",
+          "format": "xrechnung-cii"
+        }
+      }
+    },
+    {
+      "nummer": "B-10",
+      "gruppe": "Eigene Belege",
+      "name": "Dublettenschlüssel: PDF und XML gleich",
+      "beschreibung": "Dieselbe Rechnung als ZUGFeRD-PDF und als XRechnung-XML ergibt denselben duplicateKey, aber verschiedene SHA-256.",
+      "definition": {
+        "kind": "duplicate",
+        "source": "invoice",
+        "invoice": "RE-2026-1001",
+        "format": "zugferd-en16931",
+        "expect": {
+          "valid": true
+        }
+      }
+    },
+    {
+      "nummer": "N-01",
+      "gruppe": "Negativ",
+      "name": "XRechnung ohne Käuferreferenz",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund BR-DE-15.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "delete",
+            "path": "buyerReference"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-DE-15"
+        }
+      }
+    },
+    {
+      "nummer": "N-02",
+      "gruppe": "Negativ",
+      "name": "Peppol mit E-Mail als elektronischer Adresse",
+      "beschreibung": "Vorlage peppol, gezielt verändert. Erwartet: Befund PEPPOL-EN16931-CL008.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "peppol",
+        "patch": [
+          {
+            "op": "set",
+            "path": "seller.electronicAddress.scheme",
+            "value": "EM"
+          },
+          {
+            "op": "set",
+            "path": "seller.electronicAddress.id",
+            "value": "rechnung@muster.example"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "PEPPOL-EN16931-CL008"
+        }
+      }
+    },
+    {
+      "nummer": "N-03",
+      "gruppe": "Negativ",
+      "name": "Peppol mit Rechnungsart 389",
+      "beschreibung": "Vorlage peppol, gezielt verändert. Erwartet: Befund PEPPOL-EN16931-P0100.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "peppol",
+        "patch": [
+          {
+            "op": "set",
+            "path": "typeCode",
+            "value": "389"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "PEPPOL-EN16931-P0100"
+        }
+      }
+    },
+    {
+      "nummer": "N-04",
+      "gruppe": "Negativ",
+      "name": "Rechnungskorrektur ohne Vorrechnung (XRechnung)",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund BR-DE-26.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "set",
+            "path": "typeCode",
+            "value": "384"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-DE-26"
+        }
+      }
+    },
+    {
+      "nummer": "N-05",
+      "gruppe": "Negativ",
+      "name": "Bruttobetrag passt nicht zu Netto und Steuer",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund BR-CO-15.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "set",
+            "path": "totals",
+            "value": {
+              "lineNet": 286.5,
+              "net": 286.5,
+              "tax": 54.44,
+              "gross": 399,
+              "payable": 399
+            },
+            "type": "object"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-CO-15"
+        }
+      }
+    },
+    {
+      "nummer": "N-06",
+      "gruppe": "Negativ",
+      "name": "Name des Verkäufers fehlt",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund BR-06.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "delete",
+            "path": "seller.name"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-06"
+        }
+      }
+    },
+    {
+      "nummer": "N-07",
+      "gruppe": "Negativ",
+      "name": "IBAN mit falscher Prüfziffer",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund BR-DE-19.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "set",
+            "path": "payment.accounts[0].iban",
+            "value": "DE89370400440532013001"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-DE-19"
+        }
+      }
+    },
+    {
+      "nummer": "N-08",
+      "gruppe": "Negativ",
+      "name": "Leitweg-ID mit falscher Prüfziffer (nur Warnung)",
+      "beschreibung": "Vorlage xrechnung-cii, gezielt verändert. Erwartet: Befund GFM-LEITWEG.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "xrechnung-cii",
+        "patch": [
+          {
+            "op": "set",
+            "path": "buyerReference",
+            "value": "04011000-1234512345-07"
+          }
+        ],
+        "expect": {
+          "valid": true,
+          "rule": "GFM-LEITWEG",
+          "severity": "warning"
+        }
+      }
+    },
+    {
+      "nummer": "N-09",
+      "gruppe": "Negativ",
+      "name": "Rundungsbetrag im Profil BASIC",
+      "beschreibung": "Vorlage zugferd-basic, gezielt verändert. Erwartet: Befund GFM-FX-ROUNDING.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "zugferd-basic",
+        "patch": [
+          {
+            "op": "set",
+            "path": "totals.rounding",
+            "value": 0.01,
+            "type": "number"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "GFM-FX-ROUNDING"
+        }
+      }
+    },
+    {
+      "nummer": "N-10",
+      "gruppe": "Negativ",
+      "name": "Reverse Charge ohne USt-IdNr. des Käufers",
+      "beschreibung": "Vorlage zugferd-en16931, gezielt verändert. Erwartet: Befund BR-AE-02.",
+      "definition": {
+        "kind": "check",
+        "source": "template",
+        "format": "zugferd-en16931",
+        "patch": [
+          {
+            "op": "set",
+            "path": "lines[0].taxCategory",
+            "value": "AE"
+          },
+          {
+            "op": "set",
+            "path": "lines[0].taxRate",
+            "value": 0,
+            "type": "number"
+          },
+          {
+            "op": "delete",
+            "path": "buyer.vatId"
+          }
+        ],
+        "expect": {
+          "valid": false,
+          "rule": "BR-AE-02"
+        }
+      }
+    },
+    {
+      "nummer": "N-11",
+      "gruppe": "Negativ",
+      "name": "EInvoice.Create schreibt keine fehlerhafte XRechnung",
+      "beschreibung": "Ohne Käuferreferenz bricht EInvoice.Create mit EINVOICE_INVALID ab; detail.problems nennt die Regel.",
+      "definition": {
+        "kind": "create",
+        "source": "template",
+        "format": "xrechnung-ubl",
+        "patch": [
+          {
+            "op": "delete",
+            "path": "buyerReference"
+          }
+        ],
+        "expect": {
+          "error": "EINVOICE_INVALID"
+        }
+      }
+    },
+    {
+      "nummer": "N-12",
+      "gruppe": "Negativ",
+      "name": "Unbekanntes Format",
+      "beschreibung": "Ein Format, das es nicht gibt.",
+      "definition": {
+        "kind": "create",
+        "source": "template",
+        "format": "xrechnung-9",
+        "expect": {
+          "error": "EINVOICE_UNSUPPORTED_FORMAT"
+        }
+      }
+    },
+    {
+      "nummer": "N-13",
+      "gruppe": "Negativ",
+      "name": "Zuordnung mit unbekanntem Feld",
+      "beschreibung": "EInvoice.Map meldet EINVOICE_MAPPING mit detail.problems (Pfad, Ausdruck, Meldung).",
+      "definition": {
+        "kind": "map",
+        "source": "inline",
+        "mapping": {
+          "fields": {
+            "number": "Gibts::Nicht",
+            "issueDate": "Get ( CurrentDate )"
+          }
+        },
+        "expect": {
+          "error": "EINVOICE_MAPPING"
+        }
+      }
+    },
+    {
+      "nummer": "N-14",
+      "gruppe": "Negativ",
+      "name": "XML, die keine Rechnung ist",
+      "beschreibung": "EInvoice.Receive erkennt keine E-Rechnung.",
+      "definition": {
+        "kind": "receive",
+        "source": "inline",
+        "text": "<?xml version=\"1.0\"?><Bestellung><Nummer>4711</Nummer></Bestellung>",
+        "expect": {
+          "error": "EINVOICE_UNKNOWN_PROFILE"
+        }
+      }
+    },
+    {
+      "nummer": "N-15",
+      "gruppe": "Negativ",
+      "name": "Datei ist weder XML noch PDF",
+      "beschreibung": "Reiner Text statt einer Rechnung.",
+      "definition": {
+        "kind": "receive",
+        "source": "inline",
+        "text": "Dies ist keine Rechnung.",
+        "expect": {
+          "error": "EINVOICE_PARSE_ERROR"
+        }
+      }
+    },
+    {
+      "nummer": "M-01",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.01a (xrechnung-ubl, 380)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.01a-INVOICE_ubl.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.01a-INVOICE_ubl.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-ubl",
+          "typeCode": "380"
+        }
+      }
+    },
+    {
+      "nummer": "M-02",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.01a (xrechnung-cii, 380)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.01a-INVOICE_uncefact.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.01a-INVOICE_uncefact.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "typeCode": "380"
+        }
+      }
+    },
+    {
+      "nummer": "M-03",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.15a (xrechnung-ubl, 380)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.15a-INVOICE_ubl.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.15a-INVOICE_ubl.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-ubl",
+          "typeCode": "380"
+        }
+      }
+    },
+    {
+      "nummer": "M-04",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.17a (xrechnung-cii, 380)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.17a-INVOICE_uncefact.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.17a-INVOICE_uncefact.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "typeCode": "380"
+        }
+      }
+    },
+    {
+      "nummer": "M-05",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.18a (xrechnung-cii, 384)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.18a-INVOICE_uncefact.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.18a-INVOICE_uncefact.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "typeCode": "384"
+        }
+      }
+    },
+    {
+      "nummer": "M-06",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.20a (xrechnung-ubl, 389)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.20a-INVOICE_ubl.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.20a-INVOICE_ubl.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-ubl",
+          "typeCode": "389"
+        }
+      }
+    },
+    {
+      "nummer": "M-07",
+      "gruppe": "Musterrechnung",
+      "name": "KoSIT 01.21a (xrechnung-cii, 380)",
+      "beschreibung": "Offizielle Musterrechnung der XRechnung Test Suite (KoSIT, Apache-2.0): 01.21a-INVOICE_uncefact.xml. Erwartet: gültig, mit Schemaprüfung.",
+      "definition": {
+        "kind": "receive",
+        "source": "file",
+        "file": "01.21a-INVOICE_uncefact.xml",
+        "expect": {
+          "valid": true,
+          "format": "xrechnung-cii",
+          "typeCode": "380"
+        }
+      }
+    },
+    {
+      "nummer": "E-01",
+      "gruppe": "Erklärung",
+      "name": "Regel erklären",
+      "beschreibung": "EInvoice.Explain liefert Titel, Regelwerk und Hinweis zu einer Regel.",
+      "definition": {
+        "kind": "explain",
+        "rule": "BR-DE-15",
+        "expect": {
+          "path": "source",
+          "value": "XRechnung"
+        }
+      }
+    }
+  ]
+}

@@ -1260,6 +1260,89 @@ void test_einvoice_map() {
     }
 }
 
+// ZUGFeRD 2.6 / Factur-X 1.10: EXTENDED-Preise mit Preisart, effektiver Nettopreis, negative Einzelpreise und die
+// D16B-Schemaprüfung mit den 2.6-Lockerungen
+void test_zugferd26() {
+    using namespace biztest;
+    namespace e = gfm::biz::einv;
+    namespace x = gfm::xml;
+    using gfm::json::parse;
+    auto ersetze = [](std::string t, const std::string& alt, const std::string& neu) {
+        const size_t p = t.find(alt);
+        CHECK(p != std::string::npos);
+        if (p != std::string::npos) t.replace(p, alt.size(), neu);
+        return t;
+    };
+    auto zahl = [](const std::string& v, const char* a, const char* b) { return v == a || v == b; };
+    auto anzahl = [](const std::vector<e::Finding>& f, const std::string& rule, const std::string& sev) {
+        size_t n = 0;
+        for (const auto& y : f) n += y.rule == rule && y.severity == sev;
+        return n;
+    };
+    const std::string mitPreisarten = ersetze(kInvoice, R"("price":"95.50",)",
+        R"("price":"95.50","effectivePrice":"90.00","priceVariants":[{"kind":"net","typeCode":"AAL","amount":"99.00"},)"
+        R"({"kind":"gross","typeCode":"AAK","amount":"100.00","baseQuantity":"1"}],)");
+    const gfm::json::Value inv = parse(mitPreisarten);
+    CHECK(errors_of(e::check(inv, "zugferd-extended")) == 0);
+    CHECK(anzahl(e::check(inv, "zugferd-en16931"), "GFM-FX-EXTENDED", "warning") == 2);
+
+    // EXTENDED schreibt beides: maßgeblicher Nettopreis vor dem mit Preisart, effektiver Preis zuletzt
+    const std::string xml = e::create(inv, "zugferd-extended", nullptr);
+    CHECK(count(xml, "<ram:EffectiveNetProductTradePrice>") == 1 && count(xml, "<ram:TypeCode>AAL</ram:TypeCode>") == 1 &&
+          count(xml, "<ram:TypeCode>AAK</ram:TypeCode>") == 1 && count(xml, "<ram:NetPriceProductTradePrice>") == 3);
+    CHECK(xml.find("<ram:GrossPriceProductTradePrice>") < xml.find("<ram:NetPriceProductTradePrice>") &&
+          xml.find("<ram:NetPriceProductTradePrice>") < xml.find("AAL") && xml.find("AAL") < xml.find("EffectiveNet"));
+    const gfm::json::Value back = e::read(xml);
+    CHECK(zahl(txt(back, "lines.0.price"), "95.50", "95.5") && zahl(txt(back, "lines.0.effectivePrice"), "90.00", "90"));
+    CHECK(txt(back, "lines.0.grossPrice") == "<fehlt>");  // nur ein Bruttopreis mit Preisart, kein maßgeblicher
+    CHECK(txt(back, "lines.0.priceVariants.0.kind") == "gross" && txt(back, "lines.0.priceVariants.0.typeCode") == "AAK" &&
+          txt(back, "lines.0.priceVariants.1.kind") == "net" && txt(back, "lines.0.priceVariants.1.typeCode") == "AAL" &&
+          zahl(txt(back, "lines.0.priceVariants.1.amount"), "99.00", "99"));
+    CHECK(txt(back, "lines.1.priceVariants") == "<fehlt>");
+    // andere Profile lassen beides weg
+    const std::string en = e::create(inv, "zugferd-en16931", nullptr);
+    CHECK(en.find("EffectiveNet") == std::string::npos && en.find("AAL") == std::string::npos);
+    // Preisart außerhalb der Codeliste, zu viele Preise einer Art
+    CHECK(errors_of(e::check(parse(ersetze(mitPreisarten, "AAL", "XYZ")), "zugferd-extended"), "GFM-FX-PRICETYPE") == 1);
+    CHECK(throws_any([&] { (void)e::create(parse(ersetze(mitPreisarten, "AAL", "XYZ")), "zugferd-extended", nullptr); }));
+    const std::string dreiNetto = ersetze(mitPreisarten, R"({"kind":"net","typeCode":"AAL","amount":"99.00"},)",
+        R"({"kind":"net","typeCode":"AAL","amount":"99.00"},{"kind":"net","typeCode":"AAK","amount":"98.00"},)"
+        R"({"kind":"net","typeCode":"AAK","amount":"97.00"},)");
+    CHECK(errors_of(e::check(parse(dreiNetto), "zugferd-extended"), "GFM-FX-PRICETYPE") == 1);
+
+    // Negative Einzelpreise: in EXTENDED erlaubt, sonst BR-27
+    const gfm::json::Value neg = parse(ersetze(kInvoice, R"("price":"24.95")", R"("price":"-24.95")"));
+    CHECK(errors_of(e::check(neg, "zugferd-extended"), "BR-27") == 0 && errors_of(e::check(neg, "zugferd-en16931"), "BR-27") == 1);
+    CHECK(!throws_any([&] { (void)e::create(neg, "zugferd-extended", nullptr); }));
+
+    // Schemaprüfung: D16B mit 2.6-Lockerungen für Factur-X, streng für XRechnung und mit schema "d16b"
+    x::SchemaSource aut;
+    aut.builtin = "auto";
+    x::SchemaSource streng;
+    streng.builtin = "d16b";
+    const x::ValidationResult ra = x::validate(xml, aut);
+    CHECK(ra.valid && ra.schema == "cii" && ra.notes.size() == 2);
+    CHECK(!x::validate(xml, streng).valid);
+    auto ohne_lieferung = [&](std::string t) {
+        const size_t a = t.find("<ram:ApplicableHeaderTradeDelivery");
+        const size_t ende = t.find("<ram:ApplicableHeaderTradeSettlement");
+        CHECK(a != std::string::npos && ende != std::string::npos && a < ende);
+        if (a != std::string::npos && ende != std::string::npos && a < ende) t.erase(a, ende - a);
+        return t;
+    };
+    const std::string enOhne = ohne_lieferung(en);
+    const x::ValidationResult re = x::validate(enOhne, aut);
+    CHECK(re.valid && re.notes.size() == 1 && re.notes[0].find("ApplicableHeaderTradeDelivery") == 0);
+    CHECK(gfm::xml::validation_json(re).find("\"notes\":[\"ApplicableHeaderTradeDelivery") != std::string::npos);
+    CHECK(!x::validate(ohne_lieferung(e::create(parse(kInvoice), "xrechnung-cii", nullptr)), aut).valid);
+    // Empfang: schemagültig, der Hinweis steht als info-Befund dabei
+    const gfm::json::Value rec = parse(e::receive_json(e::open_incoming(enOhne), nullptr));
+    const gfm::json::Value* sv = at(rec, "check.schemaValid");
+    CHECK(sv && sv->is(gfm::json::Value::Type::Bool) && sv->b);
+    const gfm::json::Value* fs = at(rec, "check.findings");
+    CHECK(fs && gfm::json::serialize(*fs).find("ApplicableHeaderTradeDelivery") != std::string::npos);
+}
+
 void test_biz() {
     test_decimal();
     test_iban();
@@ -1277,6 +1360,7 @@ void test_biz() {
     test_einvoice_receive();
     test_swissqr();
     test_xsd();
+    test_zugferd26();
     test_einvoice_map();
     test_payment_qr_images();
     test_bank_directory();

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gfm-core.example/schemas/check-result.schema.json",
+  "title": "Ergebnis von GFM ( \"EInvoice.Check\" ; rechnung ; format ; optionen )",
+  "description": "Strukturierte Prüfung nach EN 16931, XRechnung (BR-DE), Peppol BIS 3, Factur-X und optional XML-Schema. Dasselbe Objekt steht in EInvoice.Receive unter check. Die Beispieldatei speichert es in Rechnung::Pruefung_JSON, Eingang::Pruefung_JSON und Zuordnung::Vorschau_Pruefung und zeigt es mit EInv_BefundeHTML an. Hinweis: Ein Fehler des Plugins selbst (z. B. unbekanntes Format) kommt nicht als Befund, sondern als {\"gfmError\":{…}} zurück – EInv_Fehlercode ( ergebnis ) erkennt das.",
+  "type": "object",
+  "required": ["valid", "findings"],
+  "properties": {
+    "valid": { "type": "boolean", "description": "true, wenn kein Befund der Schwere error vorliegt." },
+    "errors": { "type": "integer", "minimum": 0 },
+    "warnings": { "type": "integer", "minimum": 0 },
+    "infos": { "type": "integer", "minimum": 0 },
+    "format": { "type": "string" },
+    "schema": { "type": "string", "description": "Verwendetes XML-Schema, wenn geprüft (z. B. cii, ubl)." },
+    "schemaValid": { "type": "boolean" },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": ["rule", "severity", "message"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "Regelkennung: EN 16931 (BR-…, BR-CO-…), XRechnung (BR-DE-…), Peppol (PEPPOL-EN16931-…, DE-R-…), gFM Core (GFM-…, z. B. GFM-NORM-UNIT für eine Übersetzung), XSD für Schemafehler. Die Beispieldatei ergänzt GFM-ZUORDNUNG (Pflichtangabe ohne Regel im Profil) und EINVOICE_MAPPING (Fehler beim Zuordnen).",
+          "examples": ["BR-DE-15", "BR-CO-15", "PEPPOL-EN16931-P0100", "GFM-NORM-UNIT"]
+        },
+        "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+        "message": { "type": "string", "description": "Lesbare Meldung (Deutsch)." },
+        "hint": { "type": "string", "description": "Was zu tun ist." },
+        "path": { "type": "string", "description": "Modellpfad, z. B. lines[0].unit; bei Schemafehlern der Knotenpfad in der XML." },
+        "bt": { "type": "string", "description": "Business Term, z. B. BT-10." },
+        "label": { "type": "string", "description": "Bezeichnung des Business Terms." },
+        "field": { "type": "string", "description": "Nur wenn das Modell aus EInvoice.Map stammt: FileMaker-Feld, Formel oder SQL-Spalte, aus der der Wert kam (bzw. die leer war)." }
+      },
+      "additionalProperties": true
+    }
+  }
+}

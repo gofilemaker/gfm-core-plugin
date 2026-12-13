@@ -50,6 +50,8 @@ struct ValidationResult {
     std::vector<SchemaIssue> errors;
     std::vector<SchemaIssue> warnings;
     size_t errorCount = 0;  // alle Fehler, auch über maxErrors hinaus
+    // Hinweise zur Prüfung, z. B. welche ZUGFeRD-2.6-Angaben vor der D16B-Prüfung angeglichen wurden
+    std::vector<std::string> notes;
 };
 
 // Eingebauter Name zu einer Angabe: cii (Aliase zugferd, factur-x, facturx, xrechnung-cii, d16b),
@@ -66,7 +68,14 @@ std::string detect_schema(const std::string& xml);
 // FILE_NOT_FOUND (Schemadatei bzw. Verweis fehlt).
 ValidationResult validate(const std::string& xml, const SchemaSource& schema, size_t maxErrors = 100);
 
-// {"valid","wellFormed","schema","schemaLabel","errorCount","truncated","errors":[…],"warnings":[…]}
+// {"valid","wellFormed","schema","schemaLabel","errorCount","truncated","errors":[…],"warnings":[…],"notes":[…]}
+//
+// ZUGFeRD 2.6/Factur-X 1.10 (CII D25A-1) mit dem eingebauten D16B-Schema (cii, auto): Angaben, die 2.6 erlaubt und
+// D16B nicht kennt, werden vor der Prüfung angeglichen (fehlende ApplicableHeaderTradeDelivery bzw.
+// SpecifiedLineTradeSettlement leer ergänzt; EffectiveNetProductTradePrice, weitere Preise mit Preisart, weitere
+// Rechnungsbezüge der Position und GrandTotalAmount in Steuerangaben ausgeblendet). Jede Angleichung steht in notes.
+// Nur für Rechnungen mit Factur-X-/ZUGFeRD-/EN-16931-Kennung (BT-24), nicht für XRechnung und nicht mit schema
+// "d16b" (streng).
 std::string validation_json(const ValidationResult& r);
 
 }  // namespace gfm::xml

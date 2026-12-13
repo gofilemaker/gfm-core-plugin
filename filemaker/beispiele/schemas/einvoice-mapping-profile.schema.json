@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gfm-core.example/schemas/einvoice-mapping-profile.schema.json",
+  "title": "Zuordnungsprofil der E-Rechnungs-Beispieldatei",
+  "description": "Austauschformat für ein Zuordnungsprofil: welcher Wert des E-Rechnungsmodells woher kommt. Die Scripts »Zuordnung exportieren« und »Zuordnung importieren« schreiben und lesen genau dieses Format; EInv_ZuordnungAusRegeln ( zuordnungId ) macht daraus das JSON für EInvoice.Map (siehe einvoice-mapping.schema.json). Die Dateien in zuordnungen/ folgen diesem Schema.",
+  "type": "object",
+  "required": ["profile", "rules"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "profile": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Anzeigename; beim Import eindeutig gemacht, falls schon vorhanden." },
+        "description": { "type": "string" },
+        "context": {
+          "type": "string",
+          "description": "Tabellenauftreten, in dessen Kontext die Ausdrücke ausgewertet werden (Ausgang), bzw. die Zieltabelle (Eingang)."
+        },
+        "format": {
+          "type": "string",
+          "description": "Vorgabeformat für Vorschau und Prüfung; leer = Standardformat der Datei. Ein Wert aus GFM ( \"EInvoice.Formats\" ).",
+          "enum": ["", "xrechnung-cii", "xrechnung-ubl", "peppol", "ubl", "cii", "zugferd-minimum", "zugferd-basic-wl", "zugferd-basic", "zugferd-en16931", "zugferd-extended", "zugferd-xrechnung", "ebinterface"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["Ausgang", "Eingang"],
+          "default": "Ausgang",
+          "description": "Ausgang: Modellpfad ← FileMaker-Ausdruck (für EInvoice.Map). Eingang: Schlüssel im Ergebnis von EInvoice.Receive → FileMaker-Feld (Dokumentation der Übernahme)."
+        },
+        "viewOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: Profil für eine andere Datei (z. B. gFM-Business). Es wird angezeigt und auf Abdeckung der Pflichtangaben geprüft, aber nicht ausgewertet."
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["path", "kind", "expression"],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Modellpfad wie in EInvoice.Map, z. B. number, buyer.address.city, payment.accounts[0].iban; Listeneinträge mit [] (lines[].quantity).",
+          "examples": ["number", "buyer.name", "lines", "lines[].quantity"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["Feld", "Formel", "Fest", "SQL-Liste", "Spalte"],
+          "description": "Feld/Formel: FileMaker-Ausdruck (→ fields). Fest: fester Wert, JSON oder Text (→ fixed). SQL-Liste: Rest einer SELECT-Abfrage ab FROM (→ lists.<pfad>.sql); die Spalten kommen aus den folgenden Regeln der Art Spalte mit dem Pfad <liste>[].<schlüssel>."
+        },
+        "expression": {
+          "type": "string",
+          "description": "Feld: Tabellenauftreten::Feld. Formel: beliebige FileMaker-Formel (Textkonstanten in Anführungszeichen). Fest: Wert. SQL-Liste: FROM … WHERE … ORDER BY …. Spalte: SQL-Ausdruck, z. B. \"Menge\"."
+        },
+        "parameters": {
+          "description": "Nur bei SQL-Liste: FileMaker-Ausdrücke für die ?-Platzhalter, als Liste oder als einzelner Ausdruck.",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "comment": { "type": "string", "description": "Erklärung für Entwickler; erscheint als Tooltip und in der Prüfung." },
+        "active": { "type": "boolean", "default": true, "description": "false: Regel bleibt im Profil, wird aber nicht ausgewertet." }
+      },
+      "additionalProperties": false
+    }
+  }
+}

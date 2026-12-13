@@ -2,6 +2,8 @@
 //
 // Ein JSON-Modell nach EN 16931 für alle Formate (docs/EINVOICE.md). Ersetzt in gFM den Aufbau der XRechnung/ZUGFeRD-
 // XML aus Textbausteinen, das Lesen über BE_XPath und die DynaPDF-Kette (zusammen mit PDF.EInvoice).
+#include <algorithm>
+
 #include "biz/einvoice.h"
 #include "biz_io.h"
 #include "core/fmx.h"
@@ -105,7 +107,8 @@ void einvoice_check(Context& ctx) {
             try {
                 if (!fromXml) xml = biz::einv::create(inv, ctx.args.text(1), nullptr);
                 const auto sf = biz::einv::schema_findings(xml, which, &schemaName);
-                schemaErrors = static_cast<long long>(sf.size());
+                schemaErrors = static_cast<long long>(
+                    std::count_if(sf.begin(), sf.end(), [](const auto& x) { return x.severity == "error"; }));
                 f.insert(f.begin(), sf.begin(), sf.end());
                 schemaChecked = true;
             } catch (const Error& e) {

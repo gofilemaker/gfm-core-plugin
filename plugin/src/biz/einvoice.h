@@ -37,7 +37,8 @@ struct Finding {
 std::vector<Finding> check(const json::Value& invoice, const std::string& format, bool normalize = true);
 // Schemaprüfung der Rechnungs-XML (src/xml/xsd.h) als Befunde: Regel "XSD", Pfad = Knotenpfad in der XML,
 // Meldung mit Element und Zeile. schema: eingebauter Name oder "auto" (nach dem Wurzelelement). schemaName erhält
-// das verwendete Schema. Nicht wohlgeformt → ein Befund. Wirft wie xml::validate (unbekanntes Wurzelelement …).
+// das verwendete Schema. Nicht wohlgeformt → ein Befund. Hinweise der Prüfung (ZUGFeRD 2.6 gegen D16B angeglichen)
+// kommen als Befunde mit severity "info". Wirft wie xml::validate (unbekanntes Wurzelelement …).
 std::vector<Finding> schema_findings(const std::string& xml, const std::string& schema = "auto", std::string* schemaName = nullptr,
                                      size_t maxFindings = 50);
 // Befunde als JSON-Array; jeder Befund mit hint (was zu tun ist), bt und label (Business Term) und – wenn das

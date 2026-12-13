@@ -1,0 +1,329 @@
+{
+  "$schema": "../schemas/einvoice-mapping-profile.schema.json",
+  "profile": {
+    "name": "Standard: Rechnung, Gutschrift, Rechnungskorrektur",
+    "description": "Zuordnung dieser Beispieldatei. Verkäufer ist die eigene Firma (Rechnung_Firma), Käufer der Kunde (Rechnung_Kunde). Gilt für Rechnungen (380), Gutschriften (381) und Rechnungskorrekturen (384).",
+    "context": "Rechnung",
+    "format": "",
+    "direction": "Ausgang",
+    "viewOnly": false
+  },
+  "rules": [
+    {
+      "path": "number",
+      "kind": "Feld",
+      "expression": "Rechnung::Nummer"
+    },
+    {
+      "path": "typeCode",
+      "kind": "Formel",
+      "expression": "Case ( Rechnung::Belegart = \"Abrechnungsgutschrift\" ; \"389\" ; Rechnung::Belegart )",
+      "comment": "Klartext genügt: das Plugin übersetzt Rechnung → 380, Gutschrift → 381, Rechnungskorrektur → 384. „Abrechnungsgutschrift“ kennt es nicht, deshalb hier 389."
+    },
+    {
+      "path": "issueDate",
+      "kind": "Feld",
+      "expression": "Rechnung::Datum"
+    },
+    {
+      "path": "dueDate",
+      "kind": "Feld",
+      "expression": "Rechnung::Faelligkeit"
+    },
+    {
+      "path": "currency",
+      "kind": "Feld",
+      "expression": "Rechnung::Waehrung",
+      "comment": "EUR oder €; das Plugin übersetzt das Zeichen."
+    },
+    {
+      "path": "buyerReference",
+      "kind": "Formel",
+      "expression": "If ( IsEmpty ( Rechnung_Kunde::LeitwegID ) ; Rechnung_Kunde::Kundennummer ; Rechnung_Kunde::LeitwegID )",
+      "comment": "Käuferreferenz (BT-10), in XRechnung Pflicht (BR-DE-15). Behörden: Leitweg-ID, sonst die Kundennummer."
+    },
+    {
+      "path": "orderReference",
+      "kind": "Feld",
+      "expression": "Rechnung::Bestellnummer"
+    },
+    {
+      "path": "projectReference",
+      "kind": "Feld",
+      "expression": "Rechnung::Projekt"
+    },
+    {
+      "path": "precedingInvoices[0].number",
+      "kind": "Feld",
+      "expression": "Rechnung::Vorrechnung_Nummer",
+      "comment": "Pflicht bei Rechnungskorrekturen (384) in XRechnung (BR-DE-26); bei Gutschriften empfohlen."
+    },
+    {
+      "path": "precedingInvoices[0].date",
+      "kind": "Feld",
+      "expression": "Rechnung::Vorrechnung_Datum"
+    },
+    {
+      "path": "notes[0].text",
+      "kind": "Feld",
+      "expression": "Rechnung::Kopftext"
+    },
+    {
+      "path": "paymentTerms",
+      "kind": "Feld",
+      "expression": "Rechnung::Zahlungsbedingungen"
+    },
+    {
+      "path": "delivery.date",
+      "kind": "Feld",
+      "expression": "Rechnung::Leistungsdatum"
+    },
+    {
+      "path": "payment.meansCode",
+      "kind": "Feld",
+      "expression": "Rechnung::Zahlungsart",
+      "comment": "Klartext genügt: SEPA-Überweisung → 58, SEPA-Lastschrift → 59, Bar → 10."
+    },
+    {
+      "path": "payment.accounts[0].iban",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::IBAN"
+    },
+    {
+      "path": "payment.accounts[0].bic",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::BIC"
+    },
+    {
+      "path": "payment.accounts[0].name",
+      "kind": "Formel",
+      "expression": "If ( IsEmpty ( Rechnung_Firma::Kontoinhaber ) ; Rechnung_Firma::Name ; Rechnung_Firma::Kontoinhaber )"
+    },
+    {
+      "path": "payment.remittanceInformation",
+      "kind": "Feld",
+      "expression": "Rechnung::Nummer"
+    },
+    {
+      "path": "payment.discountTerms[0].days",
+      "kind": "Feld",
+      "expression": "Rechnung::Skonto_Tage"
+    },
+    {
+      "path": "payment.discountTerms[0].percent",
+      "kind": "Feld",
+      "expression": "Rechnung::Skonto_Prozent"
+    },
+    {
+      "path": "seller.tradingName",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Handelsname"
+    },
+    {
+      "path": "seller.legalId.id",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Registernummer"
+    },
+    {
+      "path": "seller.name",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Name"
+    },
+    {
+      "path": "seller.vatId",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::UStIdNr"
+    },
+    {
+      "path": "seller.taxNumber",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Steuernummer"
+    },
+    {
+      "path": "seller.address.street",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Strasse"
+    },
+    {
+      "path": "seller.address.postcode",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::PLZ"
+    },
+    {
+      "path": "seller.address.city",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Ort"
+    },
+    {
+      "path": "seller.address.country",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Land",
+      "comment": "ISO-Code oder Ländername; „Deutschland“ übersetzt das Plugin in DE."
+    },
+    {
+      "path": "seller.contact.name",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Kontakt_Name"
+    },
+    {
+      "path": "seller.contact.phone",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Kontakt_Telefon"
+    },
+    {
+      "path": "seller.contact.email",
+      "kind": "Feld",
+      "expression": "Rechnung_Firma::Kontakt_Email"
+    },
+    {
+      "path": "seller.electronicAddress.id",
+      "kind": "Formel",
+      "expression": "If ( $format = \"peppol\" ; Rechnung_Firma::UStIdNr ; Rechnung_Firma::EAdresse )",
+      "comment": "Peppol erlaubt keine E-Mail-Adresse (CL008), deshalb dort die USt-IdNr. $format setzt das Script vor EInvoice.Map; die Zuordnung sieht die Variablen des Scripts."
+    },
+    {
+      "path": "seller.electronicAddress.scheme",
+      "kind": "Formel",
+      "expression": "If ( $format = \"peppol\" ; \"9930\" ; Rechnung_Firma::EAdresse_Schema )"
+    },
+    {
+      "path": "buyer.ids[0].id",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Kundennummer"
+    },
+    {
+      "path": "buyer.name",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Name"
+    },
+    {
+      "path": "buyer.vatId",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::UStIdNr"
+    },
+    {
+      "path": "buyer.taxNumber",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Steuernummer"
+    },
+    {
+      "path": "buyer.address.street",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Strasse"
+    },
+    {
+      "path": "buyer.address.postcode",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::PLZ"
+    },
+    {
+      "path": "buyer.address.city",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Ort"
+    },
+    {
+      "path": "buyer.address.country",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Land",
+      "comment": "ISO-Code oder Ländername; „Deutschland“ übersetzt das Plugin in DE."
+    },
+    {
+      "path": "buyer.contact.name",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Kontakt_Name"
+    },
+    {
+      "path": "buyer.contact.phone",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Kontakt_Telefon"
+    },
+    {
+      "path": "buyer.contact.email",
+      "kind": "Feld",
+      "expression": "Rechnung_Kunde::Email"
+    },
+    {
+      "path": "buyer.electronicAddress.id",
+      "kind": "Formel",
+      "expression": "Case ( not IsEmpty ( Rechnung_Kunde::LeitwegID ) ; Rechnung_Kunde::LeitwegID ; $format = \"peppol\" and not IsEmpty ( Rechnung_Kunde::UStIdNr ) ; Rechnung_Kunde::UStIdNr ; Rechnung_Kunde::EAdresse )",
+      "comment": "Behörden: Leitweg-ID (Schema 0204). Peppol: USt-IdNr. Sonst die E-Mail-Adresse für E-Rechnungen."
+    },
+    {
+      "path": "buyer.electronicAddress.scheme",
+      "kind": "Formel",
+      "expression": "Case ( not IsEmpty ( Rechnung_Kunde::LeitwegID ) ; \"0204\" ; $format = \"peppol\" and Left ( Rechnung_Kunde::UStIdNr ; 2 ) = \"AT\" ; \"9914\" ; $format = \"peppol\" and not IsEmpty ( Rechnung_Kunde::UStIdNr ) ; \"9930\" ; Rechnung_Kunde::EAdresse_Schema )"
+    },
+    {
+      "path": "lines",
+      "kind": "SQL-Liste",
+      "expression": "FROM \"Position\" WHERE \"ID_Rechnung\" = ? ORDER BY \"Pos\"",
+      "parameters": "Rechnung::ID",
+      "comment": "Positionen per SQL. Die Spalten darunter ergeben das SELECT; Parameter sind Formeln für die ?-Platzhalter (eine je Zeile)."
+    },
+    {
+      "path": "lines[].id",
+      "kind": "Spalte",
+      "expression": "\"Pos\""
+    },
+    {
+      "path": "lines[].sellerItemId",
+      "kind": "Spalte",
+      "expression": "\"Artikelnummer\""
+    },
+    {
+      "path": "lines[].name",
+      "kind": "Spalte",
+      "expression": "\"Bezeichnung\""
+    },
+    {
+      "path": "lines[].description",
+      "kind": "Spalte",
+      "expression": "\"Beschreibung\""
+    },
+    {
+      "path": "lines[].quantity",
+      "kind": "Spalte",
+      "expression": "\"Menge\""
+    },
+    {
+      "path": "lines[].unit",
+      "kind": "Spalte",
+      "expression": "\"Einheit\"",
+      "comment": "Klartext wie Std, Stk, Monat, pauschal genügt: das Plugin setzt den UN/ECE-Code (HUR, H87, MON, LS)."
+    },
+    {
+      "path": "lines[].price",
+      "kind": "Spalte",
+      "expression": "\"Einzelpreis\"",
+      "comment": "Netto-Einzelpreis. Positionsbetrag, Steuer und Summen rechnet das Plugin (EInvoice.Complete), nicht FileMaker."
+    },
+    {
+      "path": "lines[].taxRate",
+      "kind": "Spalte",
+      "expression": "\"Steuersatz\""
+    },
+    {
+      "path": "lines[].taxCategory",
+      "kind": "Spalte",
+      "expression": "\"Steuerkategorie\"",
+      "comment": "S, Z, E, AE, K, G, O. Den Befreiungsgrund für AE, K, G und O ergänzt das Plugin."
+    },
+    {
+      "path": "attachments[0].id",
+      "kind": "Formel",
+      "expression": "If ( not IsEmpty ( Rechnung::Anlage ) ; \"Anlage 1\" )",
+      "comment": "Ohne Anlage ergibt die Formel nichts; leere Werte lässt EInvoice.Map weg."
+    },
+    {
+      "path": "attachments[0].description",
+      "kind": "Formel",
+      "expression": "If ( not IsEmpty ( Rechnung::Anlage ) ; \"Anlage zur Rechnung \" & Rechnung::Nummer )"
+    },
+    {
+      "path": "attachments[0].content",
+      "kind": "Feld",
+      "expression": "Rechnung::Anlage",
+      "comment": "Container: EInvoice.Map liefert Base64 und ergänzt filename und mimeType."
+    }
+  ]
+}

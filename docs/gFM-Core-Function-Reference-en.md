@@ -1,7 +1,7 @@
 ---
-title: "gFM Core 0.14.7 – function reference for AI agents"
+title: "gFM Core 0.14.8 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.14.7
+version: 0.14.8
 language: en
 date: 2026-12-13
 functions: 191
@@ -11,13 +11,13 @@ repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.14.7 – function reference for AI agents
+# gFM Core 0.14.8 – function reference for AI agents
 
 gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 191 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.14.7):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.14.8):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -3221,7 +3221,7 @@ Create, check, read and display electronic invoices according to the European st
 - **EN 16931:** European standard for the content of an e-invoice. Its data items are called business terms (`BT-1` invoice number, `BT-10` buyer reference …), groups of them `BG-…`. The validation rules are called `BR-…`, the calculation rules `BR-CO-…`.
 - **CII / UBL:** the two XML syntaxes of the standard (UN/CEFACT Cross Industry Invoice and OASIS Universal Business Language).
 - **XRechnung:** the German implementation of the standard with additional rules (`BR-DE-…`), in CII or UBL. The **Leitweg-ID** is the buyer reference (`buyerReference`) of public-sector clients, e.g. `04011000-1234512345-06`.
-- **ZUGFeRD / Factur-X:** hybrid invoice – a PDF/A-3 with the CII XML as an attachment. The profiles MINIMUM, BASIC WL, BASIC, EN 16931 (formerly COMFORT) and EXTENDED differ in the scope of the information.
+- **ZUGFeRD / Factur-X:** hybrid invoice – a PDF/A-3 with the CII XML as an attachment. The profiles MINIMUM, BASIC WL, BASIC, EN 16931 (formerly COMFORT) and EXTENDED differ in the scope of the information. gFM Core creates ZUGFeRD 2.6 / Factur-X 1.10 and reads all versions from ZUGFeRD 1.0 onward. The profile identifiers have been the same since ZUGFeRD 2.1; which version a file refers to is not stated in the file.
 - **Peppol BIS Billing 3.0:** UBL format for transmission over the Peppol network.
 - **ebInterface:** Austrian XML format.
 
@@ -3250,6 +3250,8 @@ Create, check, read and display electronic invoices according to the European st
 `EInvoice.Explain` explains each key with its BT number; `EInvoice.Template` with the option `help` returns all keys of the template with their labels.
 
 **Translating input:** For a model of your own, `EInvoice.Complete`, `EInvoice.Check`, `EInvoice.Create` and `EInvoice.View` translate whatever is unambiguous into the codes of the standard: units from plain text (“Stk.” → `H87`, “Std” → `HUR`), country names (“Deutschland” → `DE`), “€” → `EUR`, numbers with a dot as thousands separator or with a currency symbol, tax rates as fractions (0.19 → 19), dates (“10.12.2026” → `2026-12-10`), tax categories, and payment and invoice types from words. There are also shorthand forms: `defaults` (unit, tax rate and tax category for all lines), `smallBusiness` (small business: category `E` with exemption reason) and `payment.iban`, `payment.bic`, `payment.accountName` for the first account. `EInvoice.Check` reports every translation that changes more than the spelling as a note.
+
+**ZUGFeRD 2.6 / Factur-X 1.10:** Since version 0.14.8, all ZUGFeRD profiles correspond to version 2.6, which applies from 4 January 2027 and is backward compatible. In the EXTENDED profile, two items are added to the lines: `priceVariants` for further prices of a line (each with `kind` = `gross` or `net`, `typeCode` = `AAK` for the new or `AAL` for the old price, `amount`, `baseQuantity`, `baseUnit`; at most two per kind) and `effectivePrice` for the effective net price. Negative unit prices are allowed in EXTENDED. When reading, prices including VAT are returned in `priceInclVat` and `grossPriceInclVat`; they are not written, because FeRD advises against it in Germany.
 
 ### EInvoice.Attachment
 
@@ -3391,7 +3393,7 @@ A JSON object:
 | `schema`, `schemaValid` | only after a schema validation: the schema used and the result |
 | `findings` | Findings: `rule` (e.g. `BR-DE-15`), `severity` (`error`, `warning`, `info`), `path` (key in the model), `message`, `hint` (what to do), `bt` and `label` (business term), and for models from `EInvoice.Map` also `field` (the FileMaker field or expression the value comes from) |
 
-**What is checked:** mandatory information (`BR-…`), calculation rules (`BR-CO-…`), rules of the tax categories, code lists (invoice type, currency, country, unit), IBAN and Leitweg-ID check digits, date format. Depending on the format, the XRechnung rules (`BR-DE-…`), the Peppol rules (`PEPPOL-…`, and also `DE-R-…` if seller and buyer are in Germany) or the limits of the ZUGFeRD profiles (`GFM-FX-…`) are added. Schema errors appear as findings with the rule `XSD` at the top of the list.
+**What is checked:** mandatory information (`BR-…`), calculation rules (`BR-CO-…`), rules of the tax categories, code lists (invoice type, currency, country, unit), IBAN and Leitweg-ID check digits, date format. Depending on the format, the XRechnung rules (`BR-DE-…`), the Peppol rules (`PEPPOL-…`, and also `DE-R-…` if seller and buyer are in Germany) or the limits of the ZUGFeRD profiles (`GFM-FX-…`) are added. In EXTENDED, BR-27 and BR-28 (no negative prices) do not apply. `GFM-FX-EXTENDED` warns if `priceVariants` or `effectivePrice` appear in another format, `GFM-FX-PRICETYPE` checks the information in `priceVariants`, and `GFM-FX-INCLVAT` points out that prices including VAT are not written. Schema errors appear as findings with the rule `XSD` at the top of the list. Adjustments to ZUGFeRD 2.6 also appear in the list with the rule `XSD`, but as findings of severity `info` (see `XML.Validate`).
 
 #### Errors
 
@@ -3544,7 +3546,7 @@ Result: `EINVOICE_INVALID`
 
 #### Notes
 
-With `checks` = `false`, an incomplete invoice is written as well. In that case, check it beforehand with `EInvoice.Check`. Anything a profile cannot hold is dropped when writing; ZUGFeRD MINIMUM, for example, contains no lines. `EInvoice.Check` with the format reports some of these cases as findings (`GFM-FX-…`).
+With `checks` = `false`, an incomplete invoice is written as well. In that case, check it beforehand with `EInvoice.Check`. Anything a profile cannot hold is dropped when writing; ZUGFeRD MINIMUM, for example, contains no lines. `EInvoice.Check` with the format reports some of these cases as findings (`GFM-FX-…`), for example `priceVariants` outside EXTENDED (`GFM-FX-EXTENDED`).
 
 #### Replaces
 
@@ -3676,7 +3678,7 @@ The format names as a list, one name per line (¶):
 | `xrechnung-cii`, `xrechnung-ubl` | XRechnung in CII or UBL syntax |
 | `peppol` | Peppol BIS Billing 3.0 (UBL) |
 | `ubl`, `cii` | EN 16931 without national extension |
-| `zugferd-minimum`, `zugferd-basic-wl`, `zugferd-basic`, `zugferd-en16931`, `zugferd-extended` | ZUGFeRD 2.x / Factur-X in the profiles MINIMUM, BASIC WL, BASIC, EN 16931 and EXTENDED |
+| `zugferd-minimum`, `zugferd-basic-wl`, `zugferd-basic`, `zugferd-en16931`, `zugferd-extended` | ZUGFeRD 2.x / Factur-X (up to ZUGFeRD 2.6 / Factur-X 1.10) in the profiles MINIMUM, BASIC WL, BASIC, EN 16931 and EXTENDED |
 | `zugferd-xrechnung` | XRechnung in CII, like `xrechnung-cii` |
 | `ebinterface` | ebInterface 6.1 |
 
@@ -3842,7 +3844,7 @@ The model as JSON, plus:
 | `syntax` | `CII`, `CII-D14` (ZUGFeRD 1.0), `UBL-Invoice`, `UBL-CreditNote` or `ebInterface` |
 | `specificationId`, `businessProcess` | Specification identifier (BT-24) and business process (BT-23) from the XML |
 
-The function reads XRechnung (CII and UBL), ZUGFeRD 2.x and Factur-X in all profiles, ZUGFeRD 1.0, Peppol BIS Billing 3.0, UBL and CII invoices according to EN 16931, and ebInterface. From a PDF, the function reads the embedded invoice XML. Sub-lines are under `lines[].subLines`, attachments under `attachments` (content as Base64).
+The function reads XRechnung (CII and UBL), ZUGFeRD 2.0 to 2.6 and Factur-X up to 1.10 in all profiles, ZUGFeRD 1.0, Peppol BIS Billing 3.0, UBL and CII invoices according to EN 16931, and ebInterface. From a PDF, the function reads the embedded invoice XML. Sub-lines are under `lines[].subLines`, attachments under `attachments` (content as Base64). If a line in EXTENDED has several prices, the one without a price type applies; the others are under `lines[].priceVariants`.
 
 #### Errors
 
@@ -3944,6 +3946,8 @@ In a script, you take over the values with `JSONGetElement ( $e ; "summary.payab
 **Duplicates:** `duplicateKey` does not depend on the format. The same invoice as PDF and as XML produces the same key; `sha256`, by contrast, only detects the same file.
 
 **ZUGFeRD 1.0:** There are no separate validation rules for this older format. `EInvoice.Read` reads invoices in this format.
+
+**ZUGFeRD 2.6:** The built-in schema (CII D16B) is older than ZUGFeRD 2.6. Anything that 2.6 allows and D16B does not recognize, such as a missing `ApplicableHeaderTradeDelivery`, gFM Core adjusts before the schema check. Each adjustment appears in `check.findings` as a finding of severity `info` with the rule `XSD`; it does not change `check.valid`.
 
 ### EInvoice.SwissQR
 
@@ -7823,6 +7827,8 @@ Let ( xml = GFM ( "PDF.InvoiceXML" ; $pdf ) ; If ( IsEmpty ( xml ) ; "no e-invoi
 
 In case of an error, the result is not empty but the error JSON; check for it before `IsEmpty`. `EInvoice.Read` returns the values of the invoice as JSON directly from the PDF.
 
+Since ZUGFeRD 2.6, the embedded invoice may have the file type `application/xml` instead of `text/xml`. gFM Core finds it regardless of the stated type; when embedding with `PDF.EInvoice`, it continues to write `text/xml`.
+
 #### Replaces
 
 The loop over `DynaPDF.GetEmbeddedFileCount` and `DynaPDF.GetEmbeddedFile` when only the invoice is needed.
@@ -11586,7 +11592,7 @@ Built-in schemas:
 
 | Name | Schema | Other names |
 |---|---|---|
-| `cii` | UN/CEFACT Cross Industry Invoice D16B – ZUGFeRD 2.x/Factur-X, XRechnung CII | `zugferd`, `factur-x`, `facturx`, `xrechnung-cii`, `d16b` |
+| `cii` | UN/CEFACT Cross Industry Invoice D16B – ZUGFeRD 2.x/Factur-X (up to ZUGFeRD 2.6 / Factur-X 1.10, see notes), XRechnung CII | `zugferd`, `factur-x`, `facturx`, `xrechnung-cii`, `d16b` |
 | `ubl` | OASIS UBL 2.1, Invoice or CreditNote depending on the root element – XRechnung UBL, Peppol BIS Billing | `xrechnung-ubl`, `peppol`, `ubl2.1` |
 | `ubl-invoice` | OASIS UBL 2.1 Invoice | – |
 | `ubl-creditnote` | OASIS UBL 2.1 CreditNote | – |
@@ -11607,6 +11613,7 @@ With `output` = `json`, a JSON object:
 | `errorCount` | number of all errors found |
 | `truncated` | `true` if there are more than 100 errors; `errors` then contains only the first 100 |
 | `errors`, `warnings` | one array each with `line` (line number), `path` (node path, e.g. `/rsm:CrossIndustryInvoice/rsm:ExchangedDocument/ram:ID`), `element`, `attribute` (only for errors in attributes), `message` (German message) and `detail` (original message from libxml2) |
+| `notes` | adjustments to ZUGFeRD 2.6 as a list of texts, otherwise empty (see notes) |
 
 With `valid`, the number 1 or 0. With `text`, one line per error in the form `Zeile 12: ram:ID: …`, separated by ¶; with more than 100 errors, “… und n weitere” (“… and n more”) follows. If the XML is valid, the text is empty.
 
@@ -11659,6 +11666,8 @@ Result (pattern): `"code":"XML_SCHEMA_ERROR"`
 #### Notes
 
 **Schema only:** Structure and data types are checked according to the XML schema. Mandatory details and calculation rules of an e-invoice (BR-…, BR-DE-…) are checked by `EInvoice.Check`. For a ZUGFeRD or Factur-X PDF, extract the XML first with `PDF.InvoiceXML`, or check it directly with `EInvoice.Check`.
+
+**ZUGFeRD 2.6 / Factur-X 1.10:** ZUGFeRD 2.6 is based on a newer CII version than the built-in schema D16B and allows some things that D16B requires otherwise: for example, `ApplicableHeaderTradeDelivery` may be missing, and in EXTENDED a line may have several prices. For a ZUGFeRD or Factur-X invoice, recognized by its specification identifier, gFM Core adjusts these points before the check and lists each adjustment in `notes`. Everything else is checked against D16B unchanged. To check strictly against D16B, use `schema` = `d16b`; an XRechnung is always checked strictly.
 
 **Your own schemas with references:** Pass a schema that includes other files with `include` or `import` as a path to the XSD file. The references are resolved relative to this file and read only from its folder, never from the network. gFM Core caches schemas that have been read (the built-in ones permanently, your own ones the last eight).
 

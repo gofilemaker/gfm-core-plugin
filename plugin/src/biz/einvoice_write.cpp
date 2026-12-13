@@ -280,6 +280,19 @@ private:
         if (withTax) tax("ram:CategoryTradeTax", &a, "taxCategory", "taxRate");
         w_.close();
     }
+    // EXTENDED (ZUGFeRD 2.6): weitere Brutto- bzw. Nettopreise mit Preisart (AAK neuer, AAL alter Preis) nach dem
+    // maßgeblichen Preis ohne Preisart; Preise inklusive USt werden bewusst nicht geschrieben (GFM-FX-INCLVAT)
+    void price_variants(const V& l, const char* kind, const std::string& unit) {
+        for (const V& v : items(&l, "priceVariants")->items) {
+            if (s(&v, "kind") != kind) continue;
+            w_.open(std::string(kind) == "gross" ? "ram:GrossPriceProductTradePrice" : "ram:NetPriceProductTradePrice");
+            w_.leaf("ram:TypeCode", s(&v, "typeCode"));
+            w_.leaf("ram:ChargeAmount", number_text(&v, "amount"));
+            const std::string bq = number_text(&v, "baseQuantity");
+            if (!bq.empty()) w_.leaf("ram:BasisQuantity", bq, {{"unitCode", s(&v, "baseUnit").empty() ? unit : s(&v, "baseUnit")}});
+            w_.close();
+        }
+    }
     void line(const V& l) {
         w_.open("ram:IncludedSupplyChainTradeLineItem");
         w_.open("ram:AssociatedDocumentLineDocument");
@@ -328,10 +341,17 @@ private:
             }
             w_.close();
         }
+        if (L_ >= 5) price_variants(l, "gross", baseUnit);
         w_.open("ram:NetPriceProductTradePrice");
         w_.leaf("ram:ChargeAmount", number_text(&l, "price"));
         if (!baseQty.empty()) w_.leaf("ram:BasisQuantity", baseQty, {{"unitCode", baseUnit}});
         w_.close();
+        if (L_ >= 5) {
+            price_variants(l, "net", baseUnit);
+            // EXTENDED (ZUGFeRD 2.6): effektiver Nettopreis, letztes Element der Positionsvereinbarung
+            if (!s(&l, "effectivePrice").empty())
+                w_.open("ram:EffectiveNetProductTradePrice").leaf("ram:ChargeAmount", number_text(&l, "effectivePrice")).close();
+        }
         w_.close();
         w_.open("ram:SpecifiedLineTradeDelivery");
         w_.leaf("ram:BilledQuantity", number_text(&l, "quantity"), {{"unitCode", s(&l, "unit")}});

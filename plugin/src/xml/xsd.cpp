@@ -656,6 +656,109 @@ std::string root_key(xmlDoc* doc) {
     return (root->ns ? to_string(root->ns->href) : std::string()) + "|" + to_string(root->name);
 }
 
+// ---------------------------------------------------------------- ZUGFeRD 2.6 (CII D25A-1) gegen D16B
+// ZUGFeRD 2.6/Factur-X 1.10 beruht auf CII D25A-1 und lockert, was D16B noch vorschreibt. Damit eine gültige
+// 2.6-Rechnung an der eingebauten D16B-Prüfung nicht scheitert, werden nur diese Stellen angeglichen; der Rest
+// wird unverändert nach D16B geprüft. Zeilennummern der Befunde bleiben die der Eingabe.
+const char* kRamNs = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
+
+bool is_ram(const xmlNode* n, const char* local) {
+    return n && n->type == XML_ELEMENT_NODE && n->ns && n->ns->href &&
+           std::strcmp(reinterpret_cast<const char*>(n->ns->href), kRamNs) == 0 &&
+           std::strcmp(reinterpret_cast<const char*>(n->name), local) == 0;
+}
+std::vector<xmlNode*> ram_children(xmlNode* parent, const char* local) {
+    std::vector<xmlNode*> out;
+    for (xmlNode* c = parent ? parent->children : nullptr; c; c = c->next)
+        if (is_ram(c, local)) out.push_back(c);
+    return out;
+}
+xmlNode* ram_child(xmlNode* parent, const char* local) {
+    for (xmlNode* c = parent ? parent->children : nullptr; c; c = c->next)
+        if (is_ram(c, local)) return c;
+    return nullptr;
+}
+xmlNode* local_child(xmlNode* parent, const char* local) {
+    for (xmlNode* c = parent ? parent->children : nullptr; c; c = c->next)
+        if (c->type == XML_ELEMENT_NODE && std::strcmp(reinterpret_cast<const char*>(c->name), local) == 0) return c;
+    return nullptr;
+}
+
+// BT-24 einer CII-Rechnung: Factur-X/ZUGFeRD oder reines EN 16931 (gleiche Kennung wie das Profil EN 16931),
+// nicht XRechnung (deren Prüfung bleibt streng D16B)
+bool facturx_guideline(xmlDoc* doc) {
+    xmlNode* ctx = local_child(xmlDocGetRootElement(doc), "ExchangedDocumentContext");
+    xmlNode* id = local_child(local_child(ctx, "GuidelineSpecifiedDocumentContextParameter"), "ID");
+    if (!id) return false;
+    const std::string v = utf::to_lower_ascii(trim(owned(xmlNodeGetContent(id))));
+    if (v.find("xrechnung") != std::string::npos) return false;
+    return v.find("factur-x.eu") != std::string::npos || v.find("zugferd") != std::string::npos ||
+           v.rfind("urn:cen.eu:en16931:2017", 0) == 0;
+}
+
+void zugferd26_relax(xmlDoc* doc, std::vector<std::string>& notes) {
+    xmlNode* tx = local_child(xmlDocGetRootElement(doc), "SupplyChainTradeTransaction");
+    if (!tx) return;
+    auto note = [&](const std::string& s) {
+        if (std::find(notes.begin(), notes.end(), s) == notes.end()) notes.push_back(s);
+    };
+    auto drop = [](xmlNode* n) {
+        xmlUnlinkNode(n);
+        xmlFreeNode(n);
+    };
+    auto empty_ram = [&](xmlNode* sibling, xmlNode* parent, const char* local) {
+        xmlNs* ns = xmlSearchNsByHref(doc, parent, reinterpret_cast<const xmlChar*>(kRamNs));
+        if (!ns) return false;
+        xmlNode* n = xmlNewDocNode(doc, ns, reinterpret_cast<const xmlChar*>(local), nullptr);
+        if (!n) return false;
+        if (sibling) xmlAddPrevSibling(sibling, n);
+        else xmlAddChild(parent, n);
+        return true;
+    };
+    if (!ram_child(tx, "ApplicableHeaderTradeDelivery") &&
+        empty_ram(ram_child(tx, "ApplicableHeaderTradeSettlement"), tx, "ApplicableHeaderTradeDelivery"))
+        note("ApplicableHeaderTradeDelivery fehlt: ab ZUGFeRD 2.6 erlaubt, für die D16B-Prüfung leer ergänzt");
+    for (xmlNode* li : ram_children(tx, "IncludedSupplyChainTradeLineItem")) {
+        if (xmlNode* agr = ram_child(li, "SpecifiedLineTradeAgreement")) {
+            for (const char* group : {"GrossPriceProductTradePrice", "NetPriceProductTradePrice"}) {
+                const std::vector<xmlNode*> prices = ram_children(agr, group);
+                if (prices.size() < 2) continue;
+                xmlNode* keep = prices.front();
+                for (xmlNode* p : prices)
+                    if (!ram_child(p, "TypeCode")) { keep = p; break; }
+                for (xmlNode* p : prices)
+                    if (p != keep) drop(p);
+                note(std::string(group) + " mehrfach (Preise mit Preisart, ZUGFeRD 2.6 EXTENDED): D16B prüft nur den maßgeblichen");
+            }
+            for (xmlNode* e : ram_children(agr, "EffectiveNetProductTradePrice")) {
+                drop(e);
+                note("EffectiveNetProductTradePrice (ZUGFeRD 2.6 EXTENDED) ist in D16B unbekannt und wurde nicht geprüft");
+            }
+        }
+        if (xmlNode* st = ram_child(li, "SpecifiedLineTradeSettlement")) {
+            const std::vector<xmlNode*> refs = ram_children(st, "InvoiceReferencedDocument");
+            for (size_t i = 1; i < refs.size(); ++i) drop(refs[i]);
+            if (refs.size() > 1)
+                note("Mehrere InvoiceReferencedDocument in einer Position (ZUGFeRD 2.6 EXTENDED): D16B prüft nur den ersten");
+        } else if (empty_ram(ram_child(li, "IncludedSubordinateTradeLineItem"), li, "SpecifiedLineTradeSettlement")) {
+            note("SpecifiedLineTradeSettlement fehlt in einer Position: in ZUGFeRD 2.6 EXTENDED erlaubt, für die D16B-Prüfung leer ergänzt");
+        }
+    }
+    // GrandTotalAmount kennt D16B nur in den Summen, 2.6 EXTENDED auch in Steuer- und Preisangaben (inklusive USt)
+    std::vector<xmlNode*> totals;
+    std::function<void(xmlNode*)> walk = [&](xmlNode* n) {
+        for (xmlNode* c = n->children; c; c = c->next) {
+            if (c->type != XML_ELEMENT_NODE) continue;
+            if (is_ram(c, "GrandTotalAmount") && !is_ram(n, "SpecifiedTradeSettlementHeaderMonetarySummation")) totals.push_back(c);
+            else walk(c);
+        }
+    };
+    walk(tx);
+    for (xmlNode* n : totals) drop(n);
+    if (!totals.empty())
+        note("GrandTotalAmount in Steuer- oder Preisangaben (ZUGFeRD 2.6 EXTENDED, Preise inklusive USt) ist in D16B unbekannt und wurde nicht geprüft");
+}
+
 std::string detect_from_doc(xmlDoc* doc) {
     const std::string k = root_key(doc);
     if (k == "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100|CrossIndustryInvoice") return "cii";
@@ -788,6 +891,11 @@ ValidationResult validate(const std::string& xml, const SchemaSource& schema, si
         r.schema = bi->name;
         r.schemaLabel = bi->label;
         compiled = builtin_schema(*bi);
+        std::string asked;
+        for (char c : utf::to_lower_ascii(trim(schema.builtin)))
+            if (c != ' ' && c != '_') asked += c;
+        if (name == "cii" && asked != "d16b" && asked != "ciid16b" && facturx_guideline(doc.get()))
+            zugferd26_relax(doc.get(), r.notes);
     }
 
     xmlSchemaValidCtxt* vc = xmlSchemaNewValidCtxt(compiled.get());
@@ -822,7 +930,12 @@ std::string validation_json(const ValidationResult& r) {
                          {"errorCount", json::number(static_cast<long long>(r.errorCount))},
                          {"truncated", json::boolean(r.errorCount > r.errors.size())},
                          {"errors", issues(r.errors)},
-                         {"warnings", issues(r.warnings)}});
+                         {"warnings", issues(r.warnings)},
+                         {"notes", json::array([&] {
+                              std::vector<std::string> n;
+                              for (const std::string& s : r.notes) n.push_back(json::quote(s));
+                              return n;
+                          }())}});
 }
 
 }  // namespace gfm::xml
