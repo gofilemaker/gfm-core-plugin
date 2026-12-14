@@ -61,6 +61,8 @@ For AI agents and coding assistants, the complete function reference is also ava
 
 **Example file for e-invoices:** [filemaker/beispiele](filemaker/beispiele) contains a small FileMaker app (German user interface, fictitious data) that creates, checks, receives and maps e-invoices with gFM Core 0.14.8 or later; every step is in its scripts. Each release from 0.14.8 on also carries it as a ZIP. Description with screenshots: https://gofilemaker.de/plugins/gfm-core/beispieldatei-e-rechnung/
 
+**Building-blocks file:** [filemaker/bausteine/gFM_Core_Bausteine.fmp12](filemaker/bausteine/gFM_Core_Bausteine.fmp12) contains the custom functions and helper scripts from the handbook chapter on building blocks (JSON, paths, text, dates, HTTP, files, error checks, scanner), including the `gfm_Mail_*` functions for moving from Mailit. Import them into your own solution: first the custom functions, then the scripts. The file holds no data. Description: https://gofilemaker.de/plugins/gfm-core/dokumentation/bausteine/
+
 The documentation sources will move into this repository.
 
 ## Installation
@@ -102,7 +104,7 @@ gFM Core was developed for the ERP software gFM-Business, to replace several com
 
 ## Kurz auf Deutsch
 
-gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
+gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele), die Bausteine-Datei mit den eigenen Funktionen und Hilfsscripts unter [filemaker/bausteine](filemaker/bausteine/gFM_Core_Bausteine.fmp12). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
 
 ## License
 
