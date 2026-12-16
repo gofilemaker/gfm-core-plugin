@@ -1,6 +1,6 @@
 # gFM Core
 
-**Free, open-source plug-in for Claris FileMaker Pro and FileMaker Server.** E-invoicing with ZUGFeRD/Factur-X and XRechnung, PDF/A-3, e-mail (SMTP, IMAP, POP3), MySQL/MariaDB, SEPA, barcodes, OCR and more – 191 functions in 31 modules, all called the same way:
+**Free, open-source plug-in for Claris FileMaker Pro and FileMaker Server.** E-invoicing with ZUGFeRD/Factur-X and XRechnung, PDF/A-3, e-mail (SMTP, IMAP, POP3), MySQL/MariaDB, SEPA, barcodes, OCR and more – 193 functions in 31 modules, all called the same way:
 
 ```
 GFM ( "Module.Function" ; parameter ; … )
@@ -11,7 +11,7 @@ GFM ( "PDF.ToPDFA" ; Invoices::PDF )      // PDF → PDF/A-3b
 
 Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code":"FILE_NOT_FOUND","num":2001,"message":"…"}}`, so scripts can check `gfmError.code`.
 
-> **Status: pre-release 0.14.8** (adds ZUGFeRD 2.6 / Factur-X 1.10). Tested and confirmed with FileMaker Pro 26 on macOS; on Windows 10 (x64), FileMaker Pro 21 was confirmed with 0.14.7 (0.14.8 changes only the e-invoice code). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
+> **Status: pre-release 0.15.0** (adds an info and settings dialog under FileMaker's plug-in settings, in ten languages). Tested and confirmed with FileMaker Pro 26 on macOS and FileMaker Pro 21 on Windows 10 (x64). FileMaker 19 and later and the Linux builds for FileMaker Server are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
@@ -23,7 +23,7 @@ Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code"
 | `Calendar` | Read, create, change and delete events and calendars on the Mac | 11 | macOS |
 | `Clipboard` | Take text and images from the clipboard straight into fields | 2 | macOS, Windows |
 | `Contacts` | Read, create, change and delete contacts, groups and accounts on the Mac | 9 | macOS |
-| `Core` | Version and build info, last error, logging, delayed script calls | 8 | macOS, Windows, Linux¹ |
+| `Core` | Version and build info, settings, last error, logging, delayed script calls | 10 | macOS, Windows, Linux¹ |
 | `CSV` | Write CSV files from JSON with your choice of delimiter, encoding and decimal separator | 1 | macOS, Windows, Linux¹ |
 | `Date` | Public holidays and working days for Germany, Austria and Switzerland | 5 | macOS, Windows, Linux¹ |
 | `Dialog` | Native open, save and folder dialogs | 3 | macOS, Windows |
@@ -104,7 +104,7 @@ gFM Core was developed for the ERP software gFM-Business, to replace several com
 
 ## Kurz auf Deutsch
 
-gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 191 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele), die Bausteine-Datei mit den eigenen Funktionen und Hilfsscripts unter [filemaker/bausteine](filemaker/bausteine/gFM_Core_Bausteine.fmp12). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
+gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 193 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/), online und als PDF; die Pakete gibt es unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele), die Bausteine-Datei mit den eigenen Funktionen und Hilfsscripts unter [filemaker/bausteine](filemaker/bausteine/gFM_Core_Bausteine.fmp12). Getestet und bestätigt sind macOS und Windows x64; Linux ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
 
 ## License
 

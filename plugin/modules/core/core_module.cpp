@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "core/fmx.h"
+#include "core/settings.h"
 
 namespace gfm {
 namespace {
@@ -66,13 +67,16 @@ std::string engines_json(const std::string& dir) {
     return json::array(items);
 }
 
-void core_info(Context& ctx) {
+void core_info(Context& ctx) { set_text(ctx.result, core_info_json()); }
+
+}  // namespace
+
+std::string core_info_json() {
     std::vector<std::string> modules;
     for (const std::string& m : module_names()) modules.push_back(json::quote(m));
     const Runtime& rt = runtime();
     const std::string bundle = plugin_bundle_dir();
-    set_text(ctx.result,
-             json::object({{"name", json::quote("gFM Core")},
+    return json::object({{"name", json::quote("gFM Core")},
                            {"version", json::quote(kVersion)},
                            {"build", json::quote(kBuild)},
                            {"platform", json::quote(platform_name())},
@@ -84,8 +88,10 @@ void core_info(Context& ctx) {
                            {"modules", json::array(modules)},
                            {"bundle", json::quote(bundle)},
                            {"engines", engines_json(plugin_engine_dir())},
-                           {"signature", signature_info_json(bundle)}}));
+                           {"signature", signature_info_json(bundle)}});
 }
+
+namespace {
 
 void core_functions(Context& ctx) {
     std::vector<std::string> items;
@@ -111,17 +117,8 @@ void core_last_error(Context& ctx) { set_text(ctx.result, last_error(ctx.env.Ses
 std::mutex g_logMutex;
 
 std::filesystem::path log_dir() {
-    namespace fs = std::filesystem;
-#if defined(__APPLE__)
-    const char* home = std::getenv("HOME");
-    return home ? fs::u8path(home) / "Library" / "Logs" / "gFM Core" : fs::path();
-#elif defined(_WIN32)
-    const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
-    return base ? fs::path(base) / L"gFM Core" / L"Logs" : fs::path();
-#else
-    const char* home = std::getenv("HOME");
-    return home ? fs::u8path(home) / ".local" / "state" / "gfm-core" : fs::path();
-#endif
+    const std::string d = settings::log_dir();
+    return d.empty() ? std::filesystem::path() : std::filesystem::u8path(d);
 }
 
 std::string utc_timestamp() {
@@ -145,10 +142,38 @@ void core_log(Context& ctx) {
     set_text(ctx.result, "");
 }
 
+// GFM ( "Core.Settings" ) → {"language":"auto","logLevel":"debug","logMaxMB":10,"progressDelayMs":500,"trace":false,
+//                            "uiLanguage":"de","file":"…/settings.json","logFolder":"…","configFolder":"…"}
+void core_settings(Context& ctx) {
+    const settings::Values v = settings::get();
+    set_text(ctx.result, json::object({{"language", json::quote(v.language)},
+                                       {"logLevel", json::quote(v.logLevel)},
+                                       {"logMaxMB", json::number(v.logMaxMB)},
+                                       {"progressDelayMs", json::number(v.progressDelayMs)},
+                                       {"trace", json::boolean(settings::trace() || trace_enabled())},
+                                       {"uiLanguage", json::quote(settings::ui_language())},
+                                       {"filemakerLanguage", json::quote(settings::filemaker_language())},
+                                       {"systemLanguage", json::quote(settings::os_language())},
+                                       {"file", json::quote(settings::settings_path())},
+                                       {"logFolder", json::quote(settings::log_dir())},
+                                       {"configFolder", json::quote(settings::config_dir())}}));
+}
+
+// GFM ( "Core.SetSetting" ; name ; wert ) → "" (Fehler bei unbekanntem Namen oder ungültigem Wert)
+void core_set_setting(Context& ctx) {
+    const std::string name = ctx.args.required(0, "name");
+    const std::string value = ctx.args.text(1);
+    settings::set(name, value);
+    write_log("info", "Einstellung " + name + " = " + value);
+    set_text(ctx.result, "");
+}
+
 }  // namespace
 
 bool write_log(const std::string& level, std::string text) noexcept {
     try {
+        const settings::Values v = settings::get();
+        if (!settings::log_allows(level, v.logLevel)) return true;  // Stufe ausgeblendet (seit 0.15.0)
         for (auto& c : text)
             if (c == '\r' || c == '\n') c = ' ';
         namespace fs = std::filesystem;
@@ -157,7 +182,15 @@ bool write_log(const std::string& level, std::string text) noexcept {
         std::lock_guard<std::mutex> lock(g_logMutex);
         std::error_code ec;
         fs::create_directories(dir, ec);
-        std::ofstream out(dir / "gfm-core.log", std::ios::app | std::ios::binary);
+        // Größengrenze (seit 0.15.0): die volle Datei wird zu gfm-core.1.log (eine ältere fällt weg).
+        const fs::path file = dir / "gfm-core.log";
+        const auto size = fs::file_size(file, ec);
+        if (!ec && size >= static_cast<std::uintmax_t>(v.logMaxMB) * 1024u * 1024u) {
+            const fs::path old = dir / "gfm-core.1.log";
+            fs::remove(old, ec);
+            fs::rename(file, old, ec);
+        }
+        std::ofstream out(file, std::ios::app | std::ios::binary);
         if (!out) return false;
         out << utc_timestamp() << ' ' << level << ' ' << text << '\n';
         return static_cast<bool>(out);
@@ -174,6 +207,10 @@ void register_core_module() {
     register_function({"Core.Has", "Core.Has ( funktion )", "1, wenn die Funktion vorhanden ist", 1, 1, all, true, core_has});
     register_function({"Core.LastError", "Core.LastError", "Letzter Fehler dieser Sitzung als JSON oder leer", 0, 0, all, true, core_last_error});
     register_function({"Core.Log", "Core.Log ( stufe ; text )", "Schreibt eine Zeile ins gFM-Core-Protokoll", 2, 2, all, true, core_log});
+    register_function({"Core.Settings", "Core.Settings", "Einstellungen dieses Benutzers (Sprache, Protokoll, Diagnose, Fortschritt) als JSON",
+                       0, 0, all, true, core_settings});
+    register_function({"Core.SetSetting", "Core.SetSetting ( name ; wert )",
+                       "Einstellung setzen: language, logLevel, logMaxMB, progressDelayMs, trace", 2, 2, all, true, core_set_setting});
 }
 
 }  // namespace gfm

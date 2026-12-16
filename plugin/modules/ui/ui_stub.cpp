@@ -50,4 +50,5 @@ void register_ui_module() {
                        progress_end});
 }
 void ui_shutdown() {}
+void show_preferences() {}  // ohne Oberfläche kein Dialog; Einstellungen dort mit Core.SetSetting
 }  // namespace gfm

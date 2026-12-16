@@ -42,7 +42,9 @@ endif()
 add_library(gfm_util STATIC src/util/util.cpp src/util/archive.cpp src/xml/xml.cpp src/xml/xsd.cpp
   # Komfortbefehle (Block 10b), SDK-frei
   src/biz/decimal.cpp src/biz/iban.cpp src/biz/text.cpp src/biz/payment.cpp src/biz/bank.cpp src/biz/xml_reader.cpp src/biz/einvoice_read.cpp src/biz/einvoice_calc.cpp src/biz/einvoice_write.cpp src/biz/einvoice_view.cpp src/biz/einvoice_normalize.cpp src/biz/einvoice_map.cpp src/biz/einvoice_catalog.cpp
-  src/biz/einvoice_swissqr.cpp src/biz/swissqr.cpp)
+  src/biz/einvoice_swissqr.cpp src/biz/swissqr.cpp
+  # Einstellungen und Texte in 10 Sprachen (seit 0.15.0), SDK-frei
+  src/core/settings.cpp src/core/i18n.cpp)
 target_include_directories(gfm_util PUBLIC include src)
 set_target_properties(gfm_util PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # libxml2 (MIT): macOS bringt sie mit; Windows z. B. über vcpkg (libxml2:x64-windows-static),
@@ -156,9 +158,9 @@ set(GFM_PLUGIN_SOURCES
   modules/biz/swissqr_module.cpp
   src/engine/engine_client.cpp)
 if(APPLE)
-  list(APPEND GFM_PLUGIN_SOURCES modules/ui/ui_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm
+  list(APPEND GFM_PLUGIN_SOURCES modules/ui/ui_mac.mm modules/ui/prefs_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm
        modules/scan/scan_mac.mm)
-  set_source_files_properties(modules/ui/ui_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm
+  set_source_files_properties(modules/ui/ui_mac.mm modules/ui/prefs_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm
        modules/scan/scan_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 else()
   # Windows/Linux: noch keine Oberfläche und keine Druckerfunktionen

@@ -1,23 +1,23 @@
 ---
-title: "gFM Core 0.14.8 – function reference for AI agents"
+title: "gFM Core 0.15.0 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.14.8
+version: 0.15.0
 language: en
-date: 2026-12-13
-functions: 191
+date: 2026-12-16
+functions: 193
 modules: 31
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
 repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.14.8 – function reference for AI agents
+# gFM Core 0.15.0 – function reference for AI agents
 
-gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 191 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
+gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 193 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.14.8):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.15.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -151,12 +151,42 @@ On macOS, FileMaker Server loads only plug-ins with a valid signature (Developer
 
 The release packages for macOS are signed with a Developer ID and notarized by Apple, even in the pre-releases (0.x). On Windows, the pre-releases are not yet signed; signing with Authenticode is planned from version 1.0.0. The Linux packages are not signed.
 
+### About and settings
+
+In FileMaker Pro on macOS and Windows, gFM Core has its own dialog: choose “Settings” › “Plug-ins”, select “gFM Core” and click “Configure”. The dialog does not exist on FileMaker Server; there you change the settings with `Core.SetSetting` (see below).
+
+The “About” tab shows the version and build time, platform, FileMaker version, signature, license, the number of functions and modules, and the engines. The buttons lead to the plug-in page, the documentation, the function reference and GitHub. “Copy info” puts the details from `Core.Info` and the settings on the clipboard – paste them into every support request. They contain folder paths with the user name.
+
+On the “Settings” tab:
+
+| Setting | Effect | Default |
+|---|---|---|
+| Language | language of the gFM Core windows: “Automatic” or one of the ten languages | Automatic |
+| Log: Level | which entries go into the log: Off, Errors only, Errors and warnings, Info or Everything (debug) | Everything (debug) |
+| Log: Maximum size | a new log file starts when this size is reached | 10 MB |
+| Record diagnostics | log every call until FileMaker quits (see “Security and policies”, section “Log”) | off |
+| Progress dialog: Appears after | wait before the progress dialog of `Progress.Start` appears | 0.5 seconds |
+
+“Open log folder” shows the folder with `gfm-core.log`. Under “Engines”, macOS shows “Included in the plug-in”. On Windows, the dialog names the current version of the engines and any old versions that earlier releases of gFM Core unpacked; “Delete old versions” frees their space. “Allowed programs (Process.*)” only shows how many programs are allowed. You edit the list in the file `process-allow.json` (see “Security and policies”); “Open folder” shows the folder containing the file.
+
+Changes take effect immediately. They are saved for the user account on this computer in `settings.json` in the settings folder (see “gFM Core folders”) and apply to all files. The settings do not change the results of any function.
+
+With “Automatic”, gFM Core shows its windows in the language of FileMaker. If FileMaker runs in English and the operating system is set to Polish, Czech or Turkish, the language of the operating system applies. FileMaker reads the description of gFM Core in the list of plug-ins only at startup; after you change the language, it appears there in the new language only after you restart FileMaker.
+
+**In scripts and on FileMaker Server**, you read the settings with `GFM ( "Core.Settings" )` and change them with `Core.SetSetting`, for example:
+
+```fm
+GFM ( "Core.SetSetting" ; "logLevel" ; "warn" )
+```
+
+On the server, the settings apply to the account of the server service. The names and values are listed in the function reference under `Core.SetSetting`.
+
 ### gFM Core folders
 
 | Purpose | macOS | Windows | Linux |
 |---|---|---|---|
-| Settings (policies, allowlists, bank code file) | `~/Library/Application Support/gFM Core` | `%LOCALAPPDATA%\gFM Core` | `~/.config/gfm-core` (or `$XDG_CONFIG_HOME/gfm-core`) |
-| Log `gfm-core.log` | `~/Library/Logs/gFM Core` | `%LOCALAPPDATA%\gFM Core\Logs` | `~/.local/state/gfm-core` |
+| Settings (`settings.json`, policies, allowlists, bank code file) | `~/Library/Application Support/gFM Core` | `%LOCALAPPDATA%\gFM Core` | `~/.config/gfm-core` (or `$XDG_CONFIG_HOME/gfm-core`) |
+| Log `gfm-core.log` (and `gfm-core.1.log`) | `~/Library/Logs/gFM Core` | `%LOCALAPPDATA%\gFM Core\Logs` | `~/.local/state/gfm-core` |
 | extracted engines | in the plug-in package (`Contents/Helpers`) | `<settings>\engines\<version>` | `<settings>/engines/<version>` |
 
 These folders belong to the user account under which FileMaker runs – on FileMaker Server, that is the account of the server service. On Windows and Linux, gFM Core extracts the engines on first use and verifies them with SHA-256 before each start; a modified file is replaced.
@@ -165,7 +195,7 @@ These folders belong to the user account under which FileMaker runs – on FileM
 
 1. Quit FileMaker (or disable the plug-in in Admin Console).
 2. Delete the plug-in file from the `Extensions` folder.
-3. If required, delete the settings folder and the log folder (see the table above). They contain only your policies, allowlists and the log, no data from your FileMaker files.
+3. If required, delete the settings folder and the log folder (see the table above). They contain only your settings, policies, allowlists and the log, no data from your FileMaker files.
 
 ## Security and policies
 
@@ -271,7 +301,9 @@ gFM Core writes a line at startup and notes about problems (e.g., invalid allowl
 | Windows | `%LOCALAPPDATA%\gFM Core\Logs` |
 | Linux | `~/.local/state/gfm-core` |
 
-For troubleshooting, every call can be logged: start FileMaker with the environment variable `GFM_CORE_TRACE=1`. This produces many entries and is intended for short periods only.
+The “Level” setting determines which levels go into the log (default: all). When the file reaches the set size (default: 10 MB), gFM Core renames it to `gfm-core.1.log` and starts a new one; an older `gfm-core.1.log` is deleted in the process. You set both in the gFM Core dialog (see “Installation”, section “About and settings”), and on FileMaker Server with `Core.SetSetting`.
+
+**Diagnostics:** To troubleshoot, you can log every call. Turn on “Record diagnostics” in the dialog or run `GFM ( "Core.SetSetting" ; "trace" ; 1 )`. Diagnostics run until FileMaker quits or you turn them off, and they write even when the level is set to “Off”. They produce many entries and are intended for short periods only. If FileMaker already crashes while loading the plug-in, start FileMaker with the environment variable `GFM_CORE_TRACE=1` instead.
 
 ### Reporting security vulnerabilities
 
@@ -407,7 +439,7 @@ Mail and MySQL run in separate programs alongside FileMaker, the engines. gFM Co
 
 ### Log
 
-With `GFM ( "Core.Log" ; "info" ; "Export started" )` you write your own lines to the gFM Core log. Its location is described in the chapter “Security and policies”.
+With `GFM ( "Core.Log" ; "info" ; "Export started" )` you write your own lines to the gFM Core log. Where it is located and how you set its scope and size is described in the chapter “Security and policies”.
 
 ## FileMaker essentials
 
@@ -566,6 +598,8 @@ All functions, grouped by module in the order of the module sections below.
 | `Core.LastError` | `Core.LastError` | Returns the error of the last failed `GFM` call. | macOS, Windows, Linux | yes |
 | `Core.Log` | `Core.Log ( level ; text )` | Writes a line to the gFM Core log. | macOS, Windows, Linux | yes |
 | `Core.ScheduleScript` | `Core.ScheduleScript ( file ; script { ; parameter ; delayMs } )` | Starts a FileMaker script later. | macOS, Windows, Linux | no |
+| `Core.SetSetting` | `Core.SetSetting ( name ; value )` | Changes a gFM Core setting – the same values as on the “Settings” tab of the gFM Core dialog (see manual, chapter “Installation”). | macOS, Windows, Linux | yes |
+| `Core.Settings` | `Core.Settings` | Returns the gFM Core settings for the signed-in user, the language actually in use, and the folders for settings and log. | macOS, Windows, Linux | yes |
 | `Core.Version` | `Core.Version` | Returns the version number of the loaded plug-in. | macOS, Windows, Linux | yes |
 | `Date.AddWorkdays` | `Date.AddWorkdays ( date ; days { ; region ; workdays } )` | Counts a number of working days forward or backward from a date and returns the result as a date. | macOS, Windows, Linux | yes |
 | `Date.HolidayName` | `Date.HolidayName ( date { ; region } )` | Returns the name of the public holiday on a date, or empty text if the day is not a public holiday. | macOS, Windows, Linux | yes |
@@ -2413,7 +2447,7 @@ gFM Core returns birthdays without a year as `--MM-DD`. `birthday` can only be s
 
 ## Core module
 
-Basic functions of gFM Core: query the version and structure of the plug-in, check whether a function is available, read the last error, write to the log and start scripts with a delay.
+Basic functions of gFM Core: query the version and structure of the plug-in, check whether a function is available, read the last error, write to the log, read and change settings, and start scripts with a delay.
 
 All functions run through the single FileMaker function `GFM`. The first parameter is the function name (not case-sensitive), followed by the parameters of the function:
 
@@ -2713,7 +2747,9 @@ Each line begins with the time in UTC and the level, e.g. `2026-12-11T08:15:02Z 
 - on Windows in `%LOCALAPPDATA%\gFM Core\Logs`,
 - on Linux in `~/.local/state/gfm-core`,
 
-in each case in the home folder of the account under which FileMaker runs. gFM Core also writes its own messages there, for example when a scheduled script could not start. The file is continuously appended to. Do not write passwords or personal data to it.
+in each case in the home folder of the account under which FileMaker runs (`Core.Settings` returns it in the key `logFolder`). gFM Core also writes its own messages there, for example when a scheduled script could not start. Do not write passwords or personal data into it.
+
+The `logLevel` setting determines which levels go into the log (default: all). An entry with a hidden level is discarded without an error. When the file reaches the set size (`logMaxMB`, default 10 MB), gFM Core renames it to `gfm-core.1.log` and starts a new one; an older `gfm-core.1.log` is deleted in the process. You change both settings in the gFM Core dialog (manual, chapter “Installation”) or with `Core.SetSetting`.
 
 ### Core.ScheduleScript
 
@@ -2769,6 +2805,144 @@ For recurring tasks, the script reschedules itself at the end. Scheduled calls a
 #### Replaces
 
 MBS `Schedule.*` (as a replacement for timer scripts) and MBS `FM.RunScript ( file ; script ; parameter )`.
+
+### Core.SetSetting
+
+```fm
+Core.SetSetting ( name ; value )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Status: stable · Parameters: 2
+
+Changes a gFM Core setting – the same values as on the “Settings” tab of the gFM Core dialog (see manual, chapter “Installation”). Intended for FileMaker Server, where the dialog does not exist, and for scripts.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | text | name of the setting (see below); case-insensitive |
+| `value` | text or number | the new value |
+
+| Setting | Values | Default |
+|---|---|---|
+| `language` | `auto` or `de`, `en`, `fr`, `es`, `it`, `nl`, `pt`, `pl`, `cs`, `tr`: language of the gFM Core windows | `auto` |
+| `logLevel` | `off`, `error`, `warn`, `info` or `debug`: which entries go into the log | `debug` |
+| `logMaxMB` | 1 to 1000: size of the log in MB at which a new file starts | 10 |
+| `progressDelayMs` | 0 to 60000: milliseconds before the progress dialog appears | 500 |
+| `trace` | `1` or `0`: record diagnostics (also `true`/`false`, `on`/`off`) | 0 |
+
+#### Return value
+
+Empty text.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `name` is empty. |
+| `INVALID_PARAMETER` | The setting does not exist, or the value is invalid (out of range, unknown language or level). The previous setting remains. |
+| `IO_ERROR` | `settings.json` cannot be written. The previous setting remains. |
+
+#### Example
+
+Log only warnings and errors on the server:
+
+```fm
+GFM ( "Core.SetSetting" ; "logLevel" ; "warn" )
+```
+
+Change a setting temporarily and then write the old value back:
+
+```fm
+Let ( [
+  ~previous = JSONGetElement ( GFM ( "Core.Settings" ) ; "progressDelayMs" ) ;
+  ~a = GFM ( "Core.SetSetting" ; "progressDelayMs" ; 1000 ) ;
+  ~current = JSONGetElement ( GFM ( "Core.Settings" ) ; "progressDelayMs" ) ;
+  ~b = GFM ( "Core.SetSetting" ; "progressDelayMs" ; ~previous )
+] ;
+  ~current
+)
+```
+
+Result: `1000`
+
+A value out of range:
+
+```fm
+GFM ( "Core.SetSetting" ; "logMaxMB" ; 5000 )
+```
+
+Result (pattern): `"code":"INVALID_PARAMETER"`
+
+#### Notes
+
+The settings apply to the user account under which FileMaker runs and to all files – on FileMaker Server, therefore, to the account of the server service. gFM Core saves them in `settings.json` in the settings folder (see `Core.Settings`, key `file`). `trace` is not saved: diagnostics run until FileMaker quits or until `trace` is `0` again. Every change is written to the log at level `info`.
+
+The settings do not change the results of any function. They only determine the language of the windows, what goes into the log and when the progress dialog appears. `logLevel` also affects `Core.Log`: an entry with a hidden level is discarded without an error.
+
+`progressDelayMs` is the default for `Progress.Start`; the option `delayMs` of a call takes precedence.
+
+### Core.Settings
+
+```fm
+Core.Settings
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Status: stable · Parameters: 0
+
+Returns the gFM Core settings for the signed-in user, the language actually in use, and the folders for settings and log.
+
+#### Parameters
+
+None
+
+#### Return value
+
+A JSON object:
+
+| Key | Content |
+|---|---|
+| `language` | configured language: `auto` or a language code |
+| `logLevel` | `off`, `error`, `warn`, `info` or `debug` |
+| `logMaxMB` | size of the log in MB at which a new file starts |
+| `progressDelayMs` | delay of the progress dialog in milliseconds |
+| `trace` | `true` while diagnostics are running |
+| `uiLanguage` | language in which gFM Core actually shows its windows |
+| `filemakerLanguage` | language of the FileMaker interface as a language code; empty if unknown |
+| `systemLanguage` | language of the operating system as a language code; empty if unknown |
+| `file` | full path of the file `settings.json` (it does not exist until something has been changed) |
+| `logFolder` | folder of the log `gfm-core.log` |
+| `configFolder` | gFM Core settings folder |
+
+The paths are native operating system paths; `File.Read` and the other `File` functions understand them directly.
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Core.Settings" ) ; "logLevel" )
+```
+
+Result (pattern): `^(off|error|warn|info|debug)$`
+
+Without changed settings, the result is `debug`.
+
+The language of the gFM Core windows:
+
+```fm
+JSONGetElement ( GFM ( "Core.Settings" ) ; "uiLanguage" )
+```
+
+Result (pattern): `^(de|en|fr|es|it|nl|pt|pl|cs|tr)$`
+
+#### Notes
+
+With `language` = `auto`, gFM Core follows the language of FileMaker. If FileMaker runs in English and the operating system is set to Polish, Czech or Turkish, the language of the operating system applies, because FileMaker does not exist in these languages. If neither language is available, gFM Core shows its windows in English.
+
+gFM Core reads `settings.json` once each time FileMaker starts. Therefore change the values in the dialog or with `Core.SetSetting`, not in the file.
 
 ### Core.Version
 
@@ -9201,7 +9375,7 @@ GFM ( "Progress.SetButton" ; "" )
 
 #### Notes
 
-The default is “Abbrechen” (German for “Cancel”). The label remains until you change it again or `Progress.Start` sets a new one.
+The default is “Cancel” in the language of the gFM Core windows (see `Core.Settings`). The label remains until you change it again or `Progress.Start` sets a new one.
 
 #### Replaces
 
@@ -9348,7 +9522,7 @@ Shows the progress window. Parameters that are specified replace the title, text
 | `title` (optional) | Text | Window title. Default the first time: “gFM” |
 | `topText` (optional) | Text | Text above the bar |
 | `bottomText` (optional) | Text | Text below the bar |
-| `button` (optional) | Text | Label of the button; empty hides it. Default the first time: “Abbrechen” |
+| `button` (optional) | Text | Label of the button; empty hides it. Default the first time: “Cancel” in the language of the gFM Core windows |
 
 #### Return value
 
@@ -9408,8 +9582,8 @@ Begins a progress with a known or unknown total. The window appears only if the 
 | Option | Meaning |
 |---|---|
 | `total` | Number of steps. If not specified or 0: activity indicator instead of percent |
-| `cancel` | Label of the button. Default: “Abbrechen”; empty: no button |
-| `delayMs` | Delay in milliseconds before the window appears. Default: 500; 0 shows it immediately |
+| `cancel` | Label of the button. Default: “Cancel” in the language of the gFM Core windows; empty: no button |
+| `delayMs` | Delay in milliseconds before the window appears; 0 shows it immediately. Default: the setting `progressDelayMs` (500, see `Core.SetSetting`) |
 
 #### Return value
 
@@ -10512,7 +10686,7 @@ Opens the system's scan window with preview. The user sets the area, resolution 
 | Option | Meaning |
 |---|---|
 | `device` | Name or identifier of the scanner |
-| `title` | macOS only: window title. Default: “Scannen” |
+| `title` | macOS only: window title. Default: “Scan” in the language of the gFM Core windows |
 | `folder` | Target folder (native or FileMaker path); is created if necessary. Default: new folder in the temporary folder |
 | `name` | File name without extension. Default: `Scan` |
 | `mode` | macOS only: `simple` (default) or `advanced` for the detailed settings |
@@ -10555,7 +10729,7 @@ After the window is closed, the result is, for example, `{"files":[{"name":"Bele
 
 #### Notes
 
-On macOS, the user closes the window with “Done”, the Esc key or the close button. On Windows, gFM Core shows the Windows scan dialog; there, Windows determines the title and mode.
+On macOS, the user closes the window with “Done” (in the language of the gFM Core windows), the Esc key or the close button. On Windows, gFM Core shows the Windows scan dialog; there, Windows determines the title and mode.
 
 Errors that occur only in the scan window are not reported as an error code but in `error`; the files scanned up to that point are still listed in `files`.
 
@@ -10577,7 +10751,7 @@ Shows a window for choosing the scanner. The choice then applies to `Scan.Acquir
 
 | Parameter | Type | Description |
 |---|---|---|
-| `title` (optional) | Text | macOS only: window title. Default: “Scanner auswählen” |
+| `title` (optional) | Text | macOS only: window title. Default: “Select scanner” in the language of the gFM Core windows |
 
 #### Return value
 
@@ -12064,7 +12238,7 @@ FileMaker shows script steps and their options in the language of the installed 
 | Insert File | Datei einfügen | Bestand invoegen | Insérer fichier | Insertar archivo | Inserisci file | Inserir arquivo |
 | Insert Picture | Bild einfügen | Afbeelding invoegen | Insérer image | Insertar imagen | Inserisci immagine | Inserir imagem |
 | Export Records | Datensätze exportieren | Records exporteren | Exporter enregistrements | Exportar registros | Esporta record | Exportar registros |
-| Install Plug-In File | Plug-In-Datei installieren | Plug-inbestand installeren | Installer le fichier de plug-in | Instalar archivo plug-in | Installa file plug-in | Instalar arquivo de plug-in |
+| Install Plug-In File | Plugin-Datei installieren | Plug-inbestand installeren | Installer le fichier de plug-in | Instalar archivo plug-in | Installa file plug-in | Instalar arquivo de plug-in |
 | Print | Drucken | Afdrukken | Imprimer | Imprimir | Stampa | Imprimir |
 
 ### Options and values
@@ -12093,7 +12267,7 @@ FileMaker shows script steps and their options in the language of the installed 
 | Custom Functions | Eigene Funktionen | Eigen functies | Fonctions personnalisées | Funciones personalizadas | Funzioni personalizzate | Funções personalizadas |
 | Manage Custom Functions | Eigene Funktionen verwalten | Eigen functies beheren | Gérer les fonctions personnalisées | Gestionar funciones personalizadas | Gestisci funzioni personalizzate | Gerenciar funções personalizadas |
 | Use advanced tools | Erweiterte Werkzeuge verwenden | Geavanceerde tools gebruiken | Utiliser les outils avancés | Usar herramientas avanzadas | Utilizza strumenti avanzati | Usar Ferramentas avançadas |
-| Plug-ins | Plug-Ins | Plug-ins | Plug-Ins | Plug-ins | Plug-In | Plug-Ins |
+| Plug-ins | Plugins | Plug-ins | Plug-Ins | Plug-ins | Plug-In | Plug-Ins |
 | Scripts › Script Workspace | Scripts › Scriptarbeitsbereich | Scripts › Scriptwerkruimte | Scripts > Espace de travail de script | Guiones > Espacio de trabajo de guiones | Script › Area di lavoro script | Scripts > Espaço de trabalho de script |
 | Data Viewer | Daten anzeigen | Gegevensinzage | Visualiseur de données | Visor de datos | Visualizzatore dati | Visualizador de dados |
 | Allow JavaScript to perform FileMaker scripts | JavaScript darf FileMaker-Scripts ausführen | JavaScript toestaan om FileMaker-scripts uit te voeren | Autoriser JavaScript à exécuter des scripts FileMaker | Permitir a JavaScript ejecutar guiones de FileMaker | Consenti a Javascript di eseguire script FileMaker | Permitir que o JavaScript execute scripts do FileMaker |

@@ -98,6 +98,7 @@ build_tests() {
     "$ROOT/plugin/src/image/image.cpp" "$ROOT/plugin/src/barcode/barcode.cpp" \
     "$ROOT/plugin/src/pdf/pdf.cpp" "$ROOT/plugin/src/pdf/pdfa.cpp" "$ROOT/plugin/src/pdf/image_pdf.cpp" \
     "$ROOT/plugin/src/process/process.cpp" "${BIZ_SOURCES[@]}" \
+    "$ROOT/plugin/src/core/settings.cpp" "$ROOT/plugin/src/core/i18n.cpp" \
     "$OBJ/test_image_mac.o" "$OBJ/test_media_probe.o" "${ZINT_OBJS[@]}" \
     "$ROOT/plugin/tests/unit_tests.cpp" \
     -framework CoreFoundation "${MEDIA_FRAMEWORKS[@]}" -framework CoreText -lxml2 -lz -o "$OUT/gfm_unit_tests"
@@ -167,12 +168,15 @@ build_plugin() {
     "$ROOT/plugin/src/core/fmx.cpp"
     "$ROOT/plugin/src/core/signature.cpp"
     "$ROOT/plugin/src/core/plugin.cpp"
+    "$ROOT/plugin/src/core/settings.cpp"
+    "$ROOT/plugin/src/core/i18n.cpp"
     "$ROOT/plugin/modules/core/core_module.cpp"
     "$ROOT/plugin/modules/sql/sql_module.cpp"
     "$ROOT/plugin/modules/file/file_module.cpp"
     "$ROOT/plugin/modules/xml/xml_module.cpp"
     "$ROOT/plugin/modules/system/system_module.cpp"
     "$ROOT/plugin/modules/ui/ui_mac.mm"
+    "$ROOT/plugin/modules/ui/prefs_mac.mm"
     "$ROOT/plugin/src/image/image.cpp"
     "$ROOT/plugin/src/image/image_mac.mm"
     "$ROOT/plugin/src/barcode/barcode.cpp"

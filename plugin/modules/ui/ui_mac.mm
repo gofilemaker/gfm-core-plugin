@@ -176,7 +176,7 @@ struct ProgressState {
     std::string title = "gFM";
     std::string top;
     std::string bottom;
-    std::string button = "Abbrechen";
+    std::string button = i18n::text("cancel");
     double value = -1;  // < 0: unbestimmt
 };
 
@@ -218,7 +218,7 @@ GFMProgressController* controller() {
     bottom.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
     bottom.lineBreakMode = NSLineBreakByTruncatingMiddle;
 
-    NSButton* button = [NSButton buttonWithTitle:@"Abbrechen" target:c action:@selector(cancel:)];
+    NSButton* button = [NSButton buttonWithTitle:ns(i18n::text("cancel")) target:c action:@selector(cancel:)];
     button.frame = NSMakeRect(w - 120, 16, 100, 32);
     button.keyEquivalent = @"\033";
 

@@ -11,6 +11,7 @@
 #include <string>
 
 #include "biz/json_access.h"
+#include "core/settings.h"
 
 namespace gfm::progress {
 
@@ -18,10 +19,10 @@ struct Run {
     bool active = false;
     long long total = 0;    // 0 = unbekannt (Lauflicht)
     long long current = 0;
-    int delayMs = 500;
+    int delayMs = settings::get().progressDelayMs;  // Vorgabe aus den Einstellungen (500 ms, seit 0.15.0 einstellbar)
     bool shown = false;
     std::chrono::steady_clock::time_point start{}, lastDraw{};
-    std::string cancelLabel = "Abbrechen";
+    std::string cancelLabel = i18n::text("cancel");  // in der Sprache der Plugin-Fenster
 
     void begin(const json::Value* opt) {
         *this = Run{};

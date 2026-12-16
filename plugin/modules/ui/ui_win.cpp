@@ -188,7 +188,7 @@ struct ProgressState {
     std::string title = "gFM";
     std::string top;
     std::string bottom;
-    std::string button = "Abbrechen";
+    std::string button = i18n::text("cancel");
     double value = -1;  // < 0: unbestimmt
 };
 
@@ -464,7 +464,7 @@ bool ensure_window() {
     g.hwnd = CreateWindowExW(kExStyle | (owner ? 0 : WS_EX_TOPMOST), name, L"gFM", kStyle, wa.left, wa.top, sz.cx, sz.cy, owner,
                              nullptr, inst, nullptr);
     if (!g.hwnd) return false;
-    g.button = CreateWindowExW(0, L"BUTTON", L"Abbrechen", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 0, 10, 10, g.hwnd,
+    g.button = CreateWindowExW(0, L"BUTTON", win::wide(i18n::text("cancel")).c_str(), WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 0, 10, 10, g.hwnd,
                                reinterpret_cast<HMENU>(static_cast<INT_PTR>(kButtonId)), inst, nullptr);
     if (g.button)
         g.buttonProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(g.button, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(button_proc)));

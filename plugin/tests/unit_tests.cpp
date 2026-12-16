@@ -22,6 +22,7 @@
 #include "biz/swissqr.h"
 #include "biz/text.h"
 #include "biz/xml_reader.h"
+#include "core/settings.h"
 #include "image/image.h"
 #include "pdf/image_pdf.h"
 #include "pdf/pdf.h"
@@ -1285,6 +1286,158 @@ void test_pdf_fuzz() {
 
 #include "biz_tests.inc"
 
+// Einstellungen und Texte des Einstellungsdialogs (seit 0.15.0)
+void test_settings() {
+    namespace st = gfm::settings;
+    // Sprache aus der Windows-LANGID, die FileMaker in kFMXT_GetString übergibt
+    CHECK_EQ(st::language_from_langid(0x0407), std::string("de"));  // Deutsch (Deutschland)
+    CHECK_EQ(st::language_from_langid(0x0807), std::string("de"));  // Deutsch (Schweiz)
+    CHECK_EQ(st::language_from_langid(0x0409), std::string("en"));
+    CHECK_EQ(st::language_from_langid(0x040C), std::string("fr"));
+    CHECK_EQ(st::language_from_langid(0x0C0A), std::string("es"));
+    CHECK_EQ(st::language_from_langid(0x0410), std::string("it"));
+    CHECK_EQ(st::language_from_langid(0x0413), std::string("nl"));
+    CHECK_EQ(st::language_from_langid(0x0816), std::string("pt"));
+    CHECK_EQ(st::language_from_langid(0x0415), std::string("pl"));
+    CHECK_EQ(st::language_from_langid(0x0405), std::string("cs"));
+    CHECK_EQ(st::language_from_langid(0x041F), std::string("tr"));
+    CHECK_EQ(st::language_from_langid(0x0411), std::string(""));    // Japanisch: keine Plugin-Sprache
+    CHECK_EQ(st::language_from_langid(0), std::string(""));
+    // Wahl der Sprache
+    CHECK_EQ(st::resolve_language("fr", "de", "de"), std::string("fr"));  // feste Einstellung gewinnt
+    CHECK_EQ(st::resolve_language("auto", "de", "en"), std::string("de"));
+    CHECK_EQ(st::resolve_language("auto", "en", "pl"), std::string("pl"));  // FileMaker gibt es nicht auf Polnisch
+    CHECK_EQ(st::resolve_language("auto", "en", "cs"), std::string("cs"));
+    CHECK_EQ(st::resolve_language("auto", "en", "tr"), std::string("tr"));
+    CHECK_EQ(st::resolve_language("auto", "en", "fr"), std::string("en"));  // FileMaker bewusst englisch
+    CHECK_EQ(st::resolve_language("auto", "", "nl"), std::string("nl"));
+    CHECK_EQ(st::resolve_language("auto", "", "ja"), std::string("en"));
+    CHECK_EQ(st::resolve_language("auto", "", ""), std::string("en"));
+    CHECK_EQ(st::languages().size(), static_cast<size_t>(10));
+    // Protokollstufen
+    CHECK(st::log_allows("error", "error"));
+    CHECK(!st::log_allows("warn", "error"));
+    CHECK(st::log_allows("warn", "info"));
+    CHECK(!st::log_allows("debug", "info"));
+    CHECK(st::log_allows("debug", "debug"));
+    CHECK(!st::log_allows("error", "off"));
+    CHECK(st::log_allows("trace", "off"));  // Diagnose schreibt immer
+    CHECK_EQ(st::log_rank("bogus"), -1);
+    // settings.json lesen: ungültige Werte → Vorgabe
+    {
+        const st::Values v = st::from_json(R"({"language":"FR","logLevel":"warn","logMaxMB":50,"progressDelayMs":0,"x":1})");
+        CHECK_EQ(v.language, std::string("fr"));
+        CHECK_EQ(v.logLevel, std::string("warn"));
+        CHECK_EQ(v.logMaxMB, 50);
+        CHECK_EQ(v.progressDelayMs, 0);
+        const st::Values w = st::from_json(R"({"language":"ja","logLevel":"loud","logMaxMB":0,"progressDelayMs":70000})");
+        CHECK_EQ(w.language, std::string("auto"));
+        CHECK_EQ(w.logLevel, std::string("debug"));
+        CHECK_EQ(w.logMaxMB, 10);
+        CHECK_EQ(w.progressDelayMs, 500);
+        const st::Values r = st::from_json(st::to_json(v));
+        CHECK(r.language == v.language && r.logLevel == v.logLevel && r.logMaxMB == v.logMaxMB &&
+              r.progressDelayMs == v.progressDelayMs);
+        CHECK_EQ(st::from_json("kaputt").logLevel, std::string("debug"));
+    }
+#if !defined(_WIN32)
+    // set() speichert in einem Testordner (HOME umgebogen), Engine-Ordner aufräumen
+    {
+        namespace fs = std::filesystem;
+        const char* oldHome = std::getenv("HOME");
+        const std::string saved = oldHome ? oldHome : "";
+        const fs::path home = fs::temp_directory_path() / ("gfm-settings-test-" + std::to_string(std::rand()));
+        fs::create_directories(home);
+        setenv("HOME", home.c_str(), 1);
+#if !defined(__APPLE__)
+        const char* oldXdg = std::getenv("XDG_CONFIG_HOME");
+        const std::string savedXdg = oldXdg ? oldXdg : "";
+        unsetenv("XDG_CONFIG_HOME");
+#endif
+        st::reload();
+        CHECK_EQ(st::get().logLevel, std::string("debug"));
+        st::set("LogLevel", "warn");
+        st::set("progressDelayMs", "250,0");
+        st::set("language", "cs");
+        auto rejected = [](const char* n, const char* v) {
+            try {
+                st::set(n, v);
+            } catch (const gfm::Error& e) {
+                return e.code == "INVALID_PARAMETER";
+            }
+            return false;
+        };
+        CHECK(rejected("logLevel", "laut"));
+        CHECK(rejected("language", "ja"));
+        CHECK(rejected("logMaxMB", "0"));
+        CHECK(rejected("progressDelayMs", "-1"));
+        CHECK(rejected("farbe", "blau"));
+        st::reload();
+        const st::Values v = st::get();
+        CHECK_EQ(v.logLevel, std::string("warn"));
+        CHECK_EQ(v.progressDelayMs, 250);
+        CHECK_EQ(v.language, std::string("cs"));
+        CHECK_EQ(st::ui_language(), std::string("cs"));
+        CHECK(fs::exists(fs::u8path(st::settings_path())));
+        st::set("trace", "1");
+        CHECK(st::trace());
+        st::set("trace", "off");
+        CHECK(!st::trace());
+        // Engines: <config>/engines/<Version>
+        const fs::path eng = fs::u8path(st::config_dir()) / "engines";
+        for (const char* ver : {"0.14.7", "0.14.8", "0.15.0"}) {
+            fs::create_directories(eng / ver);
+            std::ofstream(eng / ver / "gfm-mail-engine") << std::string(1000, 'x');
+        }
+        const auto folders = st::engine_folders("0.15.0");
+        CHECK_EQ(folders.size(), static_cast<size_t>(3));
+        int current = 0;
+        for (const auto& f : folders) current += f.current ? 1 : 0;
+        CHECK_EQ(current, 1);
+        CHECK_EQ(st::delete_old_engine_folders("0.15.0"), 2);
+        CHECK(fs::exists(eng / "0.15.0"));
+        CHECK(!fs::exists(eng / "0.14.7"));
+        // freigegebene Programme
+        std::ofstream(fs::u8path(st::allowlist_path())) << R"({"programs":[{"path":"/usr/bin/true","sha256":"ab"},{"path":"/bin/echo"}]})";
+        CHECK_EQ(st::allowed_programs().size(), static_cast<size_t>(2));
+        std::error_code ec;
+        fs::remove_all(home, ec);
+        setenv("HOME", saved.c_str(), 1);
+#if !defined(__APPLE__)
+        if (!savedXdg.empty()) setenv("XDG_CONFIG_HOME", savedXdg.c_str(), 1);
+#endif
+        st::reload();
+    }
+#endif
+    // Texte: jeder Schlüssel in jeder Sprache
+    int missing = 0;
+    for (const std::string& k : gfm::i18n::keys())
+        for (const std::string& l : st::languages())
+            if (!gfm::i18n::complete(l, k)) {
+                ++missing;
+                std::printf("   fehlt: %s/%s\n", l.c_str(), k.c_str());
+            }
+    CHECK_EQ(missing, 0);
+    CHECK(gfm::i18n::keys().size() > 50);
+    CHECK_EQ(gfm::i18n::text("de", "cancel"), std::string("Abbrechen"));
+    CHECK_EQ(gfm::i18n::text("en", "cancel"), std::string("Cancel"));
+    CHECK_EQ(gfm::i18n::text("xx", "cancel"), std::string("Cancel"));        // unbekannte Sprache → Englisch
+    CHECK_EQ(gfm::i18n::text("de", "gibt.es.nicht"), std::string("gibt.es.nicht"));
+    CHECK_EQ(gfm::i18n::language_name("cs"), std::string("\xC4\x8C" "e\xC5\xA1tina"));
+    CHECK_EQ(gfm::i18n::site_url("de", ""), std::string("https://gofilemaker.de/plugins/gfm-core/"));
+    CHECK_EQ(gfm::i18n::site_url("fr", "dokumentation/"), std::string("https://gofilemaker.de/fr/plugins/gfm-core/dokumentation/"));
+    // Platzhalter %1/%2 bleiben in allen Übersetzungen erhalten
+    for (const char* k : {"info.functions.value", "engines.old", "engines.confirm", "set.language.auto", "engines.current", "allow.count"})
+        for (const std::string& l : st::languages()) {
+            const std::string de = gfm::i18n::text("de", k), t = gfm::i18n::text(l, k);
+            for (const char* ph : {"%1", "%2"})
+                if ((de.find(ph) != std::string::npos) != (t.find(ph) != std::string::npos)) {
+                    std::printf("   Platzhalter %s fehlt: %s/%s\n", ph, l.c_str(), k);
+                    CHECK(false);
+                }
+        }
+}
+
 void test_archive_paths() {
     using gfm::archive::safe_relative;
     CHECK_EQ(safe_relative("a/./b/"), std::string("a/b"));
@@ -1494,6 +1647,7 @@ int main(int argc, char** argv) {
     test_pdf_fuzz();
     test_image_pdf();
     test_biz();
+    test_settings();
     std::printf("%d Prüfungen bestanden, %d fehlgeschlagen\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

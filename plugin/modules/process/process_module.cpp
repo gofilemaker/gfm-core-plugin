@@ -11,6 +11,7 @@
 // Rückrufe (Process.OnData, Core.ScheduleScript) laufen über den Idle-Aufruf von FileMaker:
 // Das Script startet erst, wenn FileMaker kein Script ausführt, und je Idle-Aufruf höchstens eins.
 #include "core/fmx.h"
+#include "core/settings.h"
 #include "process/process.h"
 
 #include <chrono>
@@ -72,18 +73,8 @@ std::shared_ptr<proc::Process> get(Context& ctx, fmx::uint32 i) {
 
 // ---- Pfade --------------------------------------------------------------------------------
 fs::path config_dir() {
-#if defined(__APPLE__)
-    const char* home = std::getenv("HOME");
-    return home ? fs::u8path(home) / "Library" / "Application Support" / "gFM Core" : fs::path();
-#elif defined(_WIN32)
-    const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
-    return base ? fs::path(base) / L"gFM Core" : fs::path();
-#else
-    const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    if (xdg && *xdg) return fs::u8path(xdg) / "gfm-core";
-    const char* home = std::getenv("HOME");
-    return home ? fs::u8path(home) / ".config" / "gfm-core" : fs::path();
-#endif
+    const std::string d = settings::config_dir();  // seit 0.15.0 gemeinsam mit settings.json
+    return d.empty() ? fs::path() : fs::u8path(d);
 }
 
 // Ordner des Plugins: macOS ".../gFM Core.fmplugin", sonst der Ordner der Bibliothek

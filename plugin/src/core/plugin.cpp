@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "core/fmx.h"
+#include "core/settings.h"
 #if defined(_WIN32)
 #include "util/win.h"
 #endif
@@ -18,22 +19,24 @@ FMX_ExternCallPtr gFMX_ExternCallPtr = nullptr;
 namespace {
 
 constexpr short kFunctionIdGFM = 100;
-// Optionen: ID "GFMC", '1', keine Einstellungen ('n'), 'n', Init/Shutdown ('Y'),
-// Idle ('Y' – Script-Rückrufe von Process.OnData/Core.ScheduleScript), Sitzungs-/Dateiende ('Y'), 'n'.
-constexpr const char* kOptions = "GFMC1nnYYYn";
+// Optionen: ID "GFMC", '1', Einstellungsdialog ('Y', seit 0.15.0: „Konfigurieren …“ in den FileMaker-
+// Einstellungen), 'n', Init/Shutdown ('Y'), Idle ('Y' – Script-Rückrufe von Process.OnData/Core.ScheduleScript),
+// Sitzungs-/Dateiende ('Y'), 'n'.
+constexpr const char* kOptions = "GFMC1YnYYYn";
 constexpr const char* kName = "gFM Core";
 
 fmx::QuadCharUniquePtr plugin_id() { return fmx::QuadCharUniquePtr('G', 'F', 'M', 'C'); }
 
-// Ablaufverfolgung für Abstürze beim Laden: nur mit der Umgebungsvariable GFM_CORE_TRACE=1 (FileMaker aus
-// einer Konsole mit gesetzter Variable starten). Schreibt jeden Aufruf von FileMaker ins Protokoll, Idle nur
-// die ersten 40 Male. Eingeführt in Block 11, Etappe 7 (Absturz von FileMaker Pro 21 beim Kaltstart).
+// Ablaufverfolgung für Abstürze beim Laden: mit der Umgebungsvariable GFM_CORE_TRACE=1 (FileMaker aus einer
+// Konsole mit gesetzter Variable starten) oder seit 0.15.0 über „Diagnose aufzeichnen“ im Einstellungsdialog
+// bzw. Core.SetSetting ( "trace" ; 1 ) bis zum Neustart. Schreibt jeden Aufruf von FileMaker ins Protokoll,
+// Idle nur die ersten 40 Male. Eingeführt in Block 11, Etappe 7 (Absturz von FileMaker Pro 21 beim Kaltstart).
 bool trace_on() {
-    static const bool on = [] {
+    static const bool env = [] {
         const char* v = std::getenv("GFM_CORE_TRACE");
         return v && v[0] == '1';
     }();
-    return on;
+    return env || gfm::settings::trace();
 }
 
 std::string thread_tag() {
@@ -215,13 +218,25 @@ void do_shutdown() {
 }
 
 void do_get_string(FMX_ExternCallPtr pb) {
-    const char* s = nullptr;
-    switch (pb->parm1) {
-        case kFMXT_NameStr: s = kName; break;
-        case kFMXT_AppConfigStr: s = "gFM Core – Plugin für gFM-Business"; break;
-        case kFMXT_OptionsStr: s = kOptions; break;
-        case kFMXT_HelpURLStr: s = ""; break;
-        default: s = ""; break;
+    std::string s;
+    try {
+        // parm2: Sprache der FileMaker-Oberfläche als Windows-LANGID (auch unter macOS)
+        const unsigned langid = static_cast<unsigned>(pb->parm2 & 0xFFFF);
+        gfm::settings::set_filemaker_langid(langid);
+        static std::atomic<bool> langLogged{false};
+        if (!langLogged.exchange(true))
+            gfm::write_log("debug", "FileMaker-Sprache: LANGID " + std::to_string(langid) + " -> " +
+                                        gfm::settings::filemaker_language() + ", Plugin-Fenster: " + gfm::settings::ui_language());
+        switch (pb->parm1) {
+            case kFMXT_NameStr: s = kName; break;
+            case kFMXT_AppConfigStr: s = gfm::i18n::text("appconfig"); break;
+            case kFMXT_OptionsStr: s = kOptions; break;
+            case kFMXT_HelpURLStr: s = gfm::i18n::site_url(gfm::settings::ui_language(), "dokumentation/funktionsreferenz/"); break;
+            default: break;
+        }
+    } catch (...) {
+        if (pb->parm1 == kFMXT_NameStr) s = kName;
+        else if (pb->parm1 == kFMXT_OptionsStr) s = kOptions;
     }
     try {
         fmx::TextUniquePtr t;
@@ -257,6 +272,15 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
         case kFMXT_Init: do_init(pb); break;
         case kFMXT_Shutdown: do_shutdown(); break;
         case kFMXT_GetString: do_get_string(pb); break;
+        case kFMXT_DoAppPreferences:
+            try {
+                gfm::show_preferences();
+            } catch (const std::exception& e) {
+                gfm::write_log("error", std::string("Einstellungsdialog: ") + e.what());
+            } catch (...) {
+                gfm::write_log("error", "Einstellungsdialog: unbekannte Ausnahme");
+            }
+            break;
         case kFMXT_Idle:
             if (!pb->unsafeCalls) {
                 try {

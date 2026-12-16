@@ -19,6 +19,7 @@
 #import <Quartz/Quartz.h>
 
 #include "core/fmx.h"
+#include "core/settings.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -440,7 +441,7 @@ void scan_select_device(Context& ctx) {
     require_main_thread(ctx);
     BusyGuard busy;
     hub();
-    const std::string title = ctx.args.text(0, "Scanner auswählen");
+    const std::string title = ctx.args.text(0, i18n::text("scan.pick.title"));  // Vorgabe in der Sprache der Plugin-Fenster
     const CGFloat w = 460, h = 380;
     NSPanel* panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
                                                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
@@ -460,13 +461,13 @@ void scan_select_device(Context& ctx) {
     view.mode = IKDeviceBrowserViewDisplayModeTable;
     view.delegate = picker;
 
-    NSButton* ok = [NSButton buttonWithTitle:@"Auswählen" target:picker action:@selector(choose:)];
+    NSButton* ok = [NSButton buttonWithTitle:ns(i18n::text("scan.choose")) target:picker action:@selector(choose:)];
     ok.frame = NSMakeRect(w - 130, 12, 110, 30);
     ok.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
     ok.keyEquivalent = @"\r";
     ok.enabled = NO;
     picker.okButton = ok;
-    NSButton* cancel = [NSButton buttonWithTitle:@"Abbrechen" target:picker action:@selector(cancel:)];
+    NSButton* cancel = [NSButton buttonWithTitle:ns(i18n::text("cancel")) target:picker action:@selector(cancel:)];
     cancel.frame = NSMakeRect(w - 250, 12, 110, 30);
     cancel.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
     cancel.keyEquivalent = @"\033";
@@ -657,7 +658,7 @@ void scan_panel(Context& ctx) {
                                                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
-    panel.title = ns(opt_text(o, "title", "Scannen"));
+    panel.title = ns(opt_text(o, "title", i18n::text("scan.title")));
     panel.releasedWhenClosed = NO;
     GFMScanPanelController* ctl = [[GFMScanPanelController alloc] init];
     panel.delegate = ctl;
@@ -673,7 +674,7 @@ void scan_panel(Context& ctx) {
     view.downloadsDirectory = folder;
     view.documentName = name;
     view.scannerDevice = d;  // assign: d bleibt über die Geräteliste erhalten
-    NSButton* done = [NSButton buttonWithTitle:@"Fertig" target:ctl action:@selector(done:)];
+    NSButton* done = [NSButton buttonWithTitle:ns(i18n::text("done")) target:ctl action:@selector(done:)];
     done.frame = NSMakeRect(w - 130, 12, 110, 30);
     done.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
     done.keyEquivalent = @"\033";

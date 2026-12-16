@@ -164,8 +164,13 @@ Runtime& runtime();
 // Modulregistrierung
 // Hängt eine Zeile an gfm-core.log an (Ordner siehe Core.Log); wirft nie.
 bool write_log(const std::string& level, std::string text) noexcept;
-// Ablaufverfolgung an? (Umgebungsvariable GFM_CORE_TRACE=1, siehe plugin.cpp)
+// Ablaufverfolgung an? (Umgebungsvariable GFM_CORE_TRACE=1 oder Diagnose im Einstellungsdialog, siehe plugin.cpp)
 bool trace_enabled() noexcept;
+// Inhalt von Core.Info (JSON); auch für den Info-Dialog
+std::string core_info_json();
+// Info- und Einstellungsdialog (FileMaker-Einstellungen > Plugins > „Konfigurieren …“; macOS prefs_mac.mm,
+// Windows prefs_win.cpp, sonst ohne Wirkung). Nur auf dem Hauptthread von FileMaker Pro.
+void show_preferences();
 
 void register_core_module();
 void register_sql_module();
