@@ -23,7 +23,17 @@
 #include "biz/text.h"
 #include "biz/xml_reader.h"
 #include "core/settings.h"
+#include "core/typeahead.h"
 #include "image/image.h"
+#if !defined(GFM_NO_LICENSE)  // ohne Lizenzserver übersetzt (GFM_OHNE_LIZENZ=1): keine Lizenztests
+#include "license/claims.h"
+#include "license/evaluate.h"
+#include "license/jws.h"
+#include "license/hostid.h"
+#include "license/protocol.h"
+#include "license/sales.h"
+#include "license/secret_store.h"
+#endif
 #include "pdf/image_pdf.h"
 #include "pdf/pdf.h"
 #include "pdf/pdfa.h"
@@ -957,6 +967,49 @@ std::string with_xref_stream() {
     return out;
 }
 
+// PDF aus Objekttexten (Nummern ab 1, Katalog = 1) mit stimmenden Querverweisen
+std::string from_objects(const std::vector<std::string>& objs) {
+    std::string out = "%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";
+    std::vector<size_t> off;
+    for (size_t k = 0; k < objs.size(); ++k) {
+        off.push_back(out.size());
+        out += std::to_string(k + 1) + " 0 obj\n" + objs[k] + "\nendobj\n";
+    }
+    const size_t x = out.size();
+    out += "xref\n0 " + std::to_string(objs.size() + 1) + "\n0000000000 65535 f \n";
+    char line[32];
+    for (size_t o : off) { std::snprintf(line, sizeof line, "%010zu 00000 n \n", o); out += line; }
+    out += "trailer\n<< /Size " + std::to_string(objs.size() + 1) + " /Root 1 0 R >>\nstartxref\n" + std::to_string(x) +
+           "\n%%EOF\n";
+    return out;
+}
+
+std::string stream_obj(const std::string& dict, const std::string& data) {
+    return "<< " + dict + " /Length " + std::to_string(data.size()) + " >>\nstream\n" + data + "\nendstream";
+}
+
+// Eine Seite (Objekte 1–4), weitere Objekte ab Nummer 5
+std::string mini(const std::string& catExtra, const std::string& pageExtra, const std::string& content,
+                 const std::vector<std::string>& more = {}, const std::string& contentDict = "") {
+    std::vector<std::string> objs = {
+        "<< /Type /Catalog /Pages 2 0 R " + catExtra + " >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R " + pageExtra + " >>",
+        stream_obj(contentDict, content)};
+    objs.insert(objs.end(), more.begin(), more.end());
+    return from_objects(objs);
+}
+
+// ICC-Kopf genügt für die Prüfung (Geräteklasse, Farbraum, Version)
+std::string fake_icc(const char* cls, const char* cs) {
+    std::string h(132, '\0');
+    h[8] = 2;
+    h.replace(12, 4, cls);
+    h.replace(16, 4, cs);
+    h.replace(36, 4, "acsp");
+    return h;
+}
+
 }  // namespace pdftest
 
 void test_pdf_basics() {
@@ -1190,6 +1243,198 @@ void test_pdf_einvoice() {
     }
 }
 
+// PDF/A-Prüfung fremder PDFs: Befunde, sichere Korrekturen, Ausgabeprofil der Vorlage (seit 0.15.1)
+void test_pdfa_conformance() {
+    using namespace gfm::pdf;
+    using namespace pdftest;
+    PdfaOptions o;
+    o.now = "2026-12-17T12:00:00+01:00";
+    auto codes = [](const std::vector<PdfaIssue>& v) {
+        std::set<std::string> c;
+        for (const PdfaIssue& i : v) c.insert(i.code);
+        return c;
+    };
+    auto has = [&](const std::vector<PdfaIssue>& v, const char* c) { return codes(v).count(c) > 0; };
+    // Saubere Vorlage: möglich, nur das Druck-Flag der Link-Anmerkung wird gesetzt
+    {
+        const PdfaReport r = check_pdfa3(handmade(), o);
+        CHECK(r.possible() && r.problems.empty() && r.pages == 1);
+        CHECK(codes(r.fixes) == std::set<std::string>({"ANNOTATION_FLAGS"}));
+        CHECK(r.outputIntentSource == "builtin" && r.outputComponents == 3 && r.outputIntent == "sRGB IEC61966-2.1");
+        CHECK(make_pdfa3(handmade(), "", o).fixes.size() == 1);
+        CHECK(issues_json(r.fixes).find("\"code\":\"ANNOTATION_FLAGS\"") != std::string::npos);
+    }
+    // CMYK ohne CMYK-Profil: abgelehnt (mit Seite); mit CMYK-Profil möglich; ungeeignetes Profil
+    {
+        const std::string cmyk = mini("", "", "0 0 0 1 k 10 10 50 50 re f");
+        const PdfaReport r = check_pdfa3(cmyk, o);
+        CHECK(!r.possible() && has(r.problems, "DEVICE_CMYK"));
+        CHECK(!r.problems.empty() && r.problems[0].pages == std::vector<int>({1}));
+        CHECK(throws_code([&] { make_pdfa3(cmyk, "", o); }, "PDF_PDFA_NOT_POSSIBLE"));
+        PdfaOptions oc = o;
+        oc.icc = fake_icc("prtr", "CMYK");
+        CHECK(check_pdfa3(cmyk, oc).possible() && check_pdfa3(cmyk, oc).outputIntentSource == "parameter");
+        CHECK(has(check_pdfa3(handmade(), oc).problems, "DEVICE_RGB"));  // 0 0 1 rg mit CMYK-Profil
+        oc.icc = fake_icc("scnr", "RGB ");
+        CHECK(throws_code([&] { check_pdfa3(cmyk, oc); }, "INVALID_PARAMETER"));
+    }
+    // Nur benutzte Farbräume zählen; Sonderfarbe mit CMYK-Ersatz; Bild; Inline-Bild mit "EI" in den Daten
+    {
+        const std::string res = "/Resources << /ColorSpace << /CS0 [/Separation /Gold /DeviceCMYK 5 0 R] >> >>";
+        const std::string fn = "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.2 1 0] /N 1 >>";
+        CHECK(check_pdfa3(mini("", res, "0 g 10 10 50 50 re f", {fn}), o).possible());
+        CHECK(has(check_pdfa3(mini("", res, "/CS0 cs 1 scn 10 10 50 50 re f", {fn}), o).problems, "DEVICE_CMYK"));
+        const std::string img = mini("", "/Resources << /XObject << /Im1 5 0 R >> >>", "q 50 0 0 50 0 0 cm /Im1 Do Q",
+                                     {stream_obj("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceCMYK "
+                                                 "/BitsPerComponent 8 /Interpolate true /Alternates []",
+                                                 std::string(4, '\0'))});
+        const PdfaReport ri = check_pdfa3(img, o);
+        CHECK(has(ri.problems, "DEVICE_CMYK") && has(ri.fixes, "IMAGE_INTERPOLATE") && has(ri.fixes, "IMAGE_ALTERNATES"));
+        const std::string inl = mini("", "", "q BI /W 8 /H 1 /CS /G /BPC 8 ID a EI \x80\x81\x82 EI Q 0 0 0 1 k");
+        CHECK(codes(check_pdfa3(inl, o).problems) == std::set<std::string>({"DEVICE_CMYK"}));
+        CHECK(has(check_pdfa3(mini("", "", "10 10 m 20 20 l S foo"), o).problems, "CONTENT_OPERATOR"));
+        CHECK(has(check_pdfa3(mini("", "", "BI /W 1 /H 1 /CS /RGB /BPC 8 /F /LZW ID abc EI"), o).problems,
+                  "INLINE_IMAGE_FILTER"));
+    }
+    // Formular: Feld mit JavaScript und Erscheinungsbild wird bereinigt; ohne Erscheinungsbild und signiert abgelehnt
+    {
+        const std::string form = mini(
+            "/AcroForm << /Fields [5 0 R] /NeedAppearances true /XFA 7 0 R >>", "/Annots [5 0 R]", "",
+            {"<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /Rect [10 10 100 30] /F 4 /AP << /N 6 0 R /D 6 0 R >> "
+             "/AA << /K << /S /JavaScript /JS (1) >> >> /A << /S /JavaScript /JS (app.alert\\(1\\)) >> >>",
+             stream_obj("/Type /XObject /Subtype /Form /BBox [0 0 90 20]", "0 g 0 0 90 20 re f"), stream_obj("", "<xdp/>")});
+        const PdfaReport r = check_pdfa3(form, o);
+        CHECK(r.possible());
+        for (const char* c : {"WIDGET_ACTIONS", "FORM_NEED_APPEARANCES", "FORM_XFA", "APPEARANCE_STATES"}) CHECK(has(r.fixes, c));
+        const std::string out = make_pdfa3(form, "", o).pdf;
+        CHECK(out.find("JavaScript") == std::string::npos && out.find("/XFA") == std::string::npos &&
+              out.find("NeedAppearances") == std::string::npos);
+        CHECK(check_pdfa3(out, o).fixes.empty());  // zweiter Lauf: nichts mehr zu tun
+        const std::string noAp = mini("/AcroForm << /Fields [5 0 R] >>", "/Annots [5 0 R]", "",
+                                      {"<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /Rect [10 10 100 30] /F 4 >>"});
+        CHECK(has(check_pdfa3(noAp, o).problems, "APPEARANCE_MISSING"));
+        const std::string sig = mini("/AcroForm << /Fields [5 0 R] /SigFlags 3 >>", "/Annots [5 0 R]", "",
+                                     {"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Sig) /Rect [0 0 0 0] /F 4 /V 6 0 R >>",
+                                      "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <00> /ByteRange [0 1 2 3] >>"});
+        CHECK(has(check_pdfa3(sig, o).problems, "SIGNED"));
+        try {
+            make_pdfa3(sig, "", o);
+            CHECK(false);
+        } catch (const gfm::Error& e) {
+            CHECK(e.code == "PDF_PDFA_NOT_POSSIBLE");
+            CHECK(e.detail.find("\"SIGNED\"") != std::string::npos);
+        }
+        CHECK(has(check_pdfa3(mini("/AcroForm << /Fields [] /XFA 5 0 R >>", "", "", {stream_obj("", "<xdp/>")}), o).problems,
+                  "FORM_XFA_ONLY"));
+    }
+    // Aktionen: JavaScript und Programmstart weg, Web-Link bleibt (ohne JavaScript-Folgeaktion)
+    {
+        const std::string act = mini(
+            "/OpenAction << /S /JavaScript /JS (x) >> /AA << /WC << /S /JavaScript /JS (y) >> >> /Names << /JavaScript 7 0 R >>",
+            "/AA << /O << /S /JavaScript /JS (z) >> >> /Annots [5 0 R 6 0 R]", "",
+            {"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A << /S /Launch /F (calc.exe) >> >>",
+             "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /F 4 /A << /S /URI /URI (https://example.org) "
+             "/Next << /S /JavaScript /JS (n) >> >> >>",
+             "<< /Names [(a) << /S /JavaScript /JS (w) >>] >>"});
+        const PdfaReport r = check_pdfa3(act, o);
+        CHECK(r.possible());
+        for (const char* c : {"ACTIONS", "DOCUMENT_ACTIONS", "DOCUMENT_JAVASCRIPT", "PAGE_ACTIONS"}) CHECK(has(r.fixes, c));
+        const std::string out = make_pdfa3(act, "", o).pdf;
+        CHECK(out.find("JavaScript") == std::string::npos && out.find("Launch") == std::string::npos);
+        CHECK(out.find("example.org") != std::string::npos);
+    }
+    // Ausgeblendete Anmerkung entfällt, Multimedia-Anmerkung verhindert PDF/A
+    {
+        const PdfaResult r = make_pdfa3(
+            mini("", "/Annots [5 0 R]", "", {"<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /F 2 >>"}), "", o);
+        CHECK(has(r.fixes, "ANNOTATION_HIDDEN") && r.pdf.find("/Square") == std::string::npos);
+        CHECK(has(check_pdfa3(mini("", "/Annots [5 0 R]", "", {"<< /Type /Annot /Subtype /Movie /Rect [0 0 10 10] /F 4 >>"}), o)
+                      .problems,
+                  "ANNOTATION_TYPE"));
+    }
+    // Ebenen: Name ergänzt, AS entfernt, Reihenfolge vollständig
+    {
+        const PdfaResult r = make_pdfa3(mini("/OCProperties << /OCGs [5 0 R 6 0 R] /D << /Order [5 0 R] /AS [] >> >>", "", "",
+                                             {"<< /Type /OCG /Name (A) >>", "<< /Type /OCG /Name (B) >>"}),
+                                        "", o);
+        CHECK(has(r.fixes, "OPTIONAL_CONTENT"));
+        const Document d = Document::parse(r.pdf);
+        const Object ocp = d.resolve(*d.catalog().get("OCProperties"));
+        const Object dd = d.resolve(*ocp.get("D"));
+        CHECK(dd.get("Name") && !dd.get("AS") && d.resolve(*dd.get("Order")).arr->size() == 2);
+    }
+    // Anhang der Vorlage ohne Beziehung, MIME-Typ und Verknüpfung; dazu die Rechnungsdaten
+    {
+        const std::string att = mini("/Names << /EmbeddedFiles << /Names [(notiz.txt) 5 0 R] >> >>", "", "",
+                                     {"<< /Type /Filespec /F (notiz.txt) /EF << /F 6 0 R >> >>",
+                                      stream_obj("/Type /EmbeddedFile", "Hallo")});
+        const PdfaResult r = make_pdfa3(att, cii("urn:cen.eu:en16931:2017"), o);
+        for (const char* c : {"ATTACHMENT_NAMES", "ATTACHMENT_RELATIONSHIP", "ATTACHMENT_MIME", "ATTACHMENT_ASSOCIATION"})
+            CHECK(has(r.fixes, c));
+        const std::vector<Attachment> a = attachments(Document::parse(r.pdf));
+        CHECK(a.size() == 2);
+        for (const Attachment& x : a) {
+            CHECK(x.inAF && x.inNameTree);
+            if (x.filename == "notiz.txt")
+                CHECK(x.relationship == "Unspecified" && x.mimeType == "application/octet-stream");
+        }
+    }
+    // LZW-Inhalt wird zu Flate, Seiten-Metadaten entfallen, Transferfunktionen; ungültige Zahl zählt als Operator
+    {
+        const std::string lzwContent("\x80\x0C\x04\x10\x21\x88\x80\xE4\x67\x10\x0C\x60\x90\x21\xAC\x32\x04\x72\x32\x88\x0C\xD0\x10",
+                                     23);  // "0 0 1 rg 10 10 50 50 re f"
+        CHECK(has(check_pdfa3(mini("", "", "-----A---B"), o).problems, "CONTENT_OPERATOR"));
+        const PdfaResult r = make_pdfa3(mini("", "/Metadata 5 0 R", lzwContent,
+                                             {stream_obj("/Type /Metadata /Subtype /XML", "<x:xmpmeta xmlns:x='adobe:ns:meta/'/>")},
+                                             "/Filter /LZWDecode"),
+                                        "", o);
+        CHECK(has(r.fixes, "STREAM_LZW") && has(r.fixes, "METADATA"));
+        const Document d = Document::parse(r.pdf);
+        const Object pages = d.resolve(*d.catalog().get("Pages"));
+        const Object page = d.resolve((*d.resolve(*pages.get("Kids")).arr)[0]);
+        const Object content = d.resolve(*page.get("Contents"));
+        CHECK(content.get("Filter") && content.get("Filter")->is_name("FlateDecode") && d.decode(content) == "0 0 1 rg 10 10 50 50 re f");
+        CHECK(!page.get("Metadata"));
+        const PdfaReport t = check_pdfa3(
+            mini("", "/Resources << /ExtGState << /GS1 5 0 R /GS2 6 0 R >> >>", "/GS1 gs /GS2 gs",
+                 {"<< /Type /ExtGState /TR /Identity >>", "<< /Type /ExtGState /TR 7 0 R >>",
+                  "<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >>"}),
+            o);
+        CHECK(has(t.fixes, "TRANSFER_IDENTITY") && codes(t.problems) == std::set<std::string>({"TRANSFER_FUNCTION"}));
+    }
+    // Ausgabeprofil der Vorlage (PDF/X mit CMYK-Profil) wird übernommen; PDF/X-Kennung bleibt mit demselben Profil
+    {
+        const std::string x =
+            mini("/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (FOGRA39) "
+                 "/DestOutputProfile 5 0 R >>]",
+                 "", "0 0 0 1 k 10 10 50 50 re f", {stream_obj("/N 4", fake_icc("prtr", "CMYK"))});
+        const PdfaReport r = check_pdfa3(x, o);
+        CHECK(r.possible() && r.outputIntentSource == "pdf" && r.outputComponents == 4 && r.outputIntent == "FOGRA39");
+        const Document d = Document::parse(make_pdfa3(x, "", o).pdf);
+        const Object ois = d.resolve(*d.catalog().get("OutputIntents"));
+        CHECK(ois.is(Object::Type::Array) && ois.arr->size() == 2);
+        if (ois.is(Object::Type::Array) && ois.arr->size() == 2) {
+            const Object a = d.resolve((*ois.arr)[0]), b = d.resolve((*ois.arr)[1]);
+            CHECK(a.get("S")->is_name("GTS_PDFA1") && b.get("S")->is_name("GTS_PDFX"));
+            CHECK(a.get("DestOutputProfile")->ref.num == b.get("DestOutputProfile")->ref.num);
+        }
+    }
+    // Schriften fehlen: weiterhin PDF_FONTS_NOT_EMBEDDED, Detail nennt auch die übrigen Befunde
+    {
+        const std::string f = mini("", "/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>",
+                                   "BT /F1 12 Tf 0 0 0 1 k (x) Tj ET");
+        try {
+            make_pdfa3(f, "", o);
+            CHECK(false);
+        } catch (const gfm::Error& e) {
+            CHECK(e.code == "PDF_FONTS_NOT_EMBEDDED");
+            CHECK(e.detail.find("DEVICE_CMYK") != std::string::npos);
+        }
+        const PdfaReport r = check_pdfa3(f, o);
+        CHECK(!r.possible() && r.fontsNotEmbedded == std::vector<std::string>({"Helvetica"}));
+    }
+}
+
 // Zufällig beschädigte PDFs: nie abstürzen, nur gfm::Error (deterministischer Zufall)
 // Bilder → PDF (Scan unter Windows): je Bild eine Seite, Größe aus dpi; eigener Leser und Apple lesen es
 void test_image_pdf() {
@@ -1273,6 +1518,7 @@ void test_pdf_fuzz() {
                 if (a.stream.is(Object::Type::Stream)) d.decode(a.stream);
             read_xmp_ids(d);
             make_pdfa3(s, "", PdfaOptions{});
+            check_pdfa3(s, PdfaOptions{});
         } catch (const gfm::Error&) {
         } catch (const std::exception& e) {
             ++foreign;
@@ -1285,8 +1531,51 @@ void test_pdf_fuzz() {
 }
 
 #include "biz_tests.inc"
+#if !defined(GFM_NO_LICENSE)
+#include "license_tests.inc"
+#endif
 
 // Einstellungen und Texte des Einstellungsdialogs (seit 0.15.0)
+void test_typeahead() {
+    namespace ta = gfm::typeahead;
+    // Feste Nummern: Stichproben, die sich nie ändern dürfen (gespeicherte Formeln hängen daran)
+    CHECK_EQ(ta::number_of("Archive.Extract"), short(1001));
+    CHECK_EQ(ta::number_of("Core.Version"), short(1039));
+    CHECK_EQ(ta::number_of("EInvoice.Create"), short(1053));
+    CHECK_EQ(ta::number_of("PDF.CheckPDFA"), short(1143));
+    CHECK_EQ(ta::number_of("XML.XPathAll"), short(1211));
+    CHECK_EQ(ta::number_of("Gibt.EsNicht"), short(0));
+    // Tabelle: Namen und Nummern eindeutig, Nummern im erlaubten Bereich, ohne Lizenzmodul keine License.*
+    std::map<std::string, int> names;
+    std::map<int, int> ids;
+    bool range_ok = true, license_free = true;
+    for (std::size_t i = 0; i < ta::number_count(); ++i) {
+        const auto& n = ta::numbers()[i];
+        ++names[n.name];
+        ++ids[n.id];
+        if (n.id < 1001) range_ok = false;
+        if (std::string(n.name).rfind("License.", 0) == 0) license_free = false;
+    }
+    CHECK_EQ(names.size(), ta::number_count());
+    CHECK_EQ(ids.size(), ta::number_count());
+    CHECK(range_ok);
+#if defined(GFM_NO_LICENSE)
+    CHECK(license_free);
+#else
+    CHECK(!license_free);
+#endif
+    // Name, Musteraufruf und Suchwörter
+    CHECK_EQ(ta::alias_name("PDF.CheckPDFA"), std::string("GFM_PDF_CheckPDFA"));
+    CHECK_EQ(ta::prototype("PDF.CheckPDFA", "PDF.CheckPDFA ( pdf { ; icc } )"), std::string("GFM_PDF_CheckPDFA ( pdf { ; icc } )"));
+    CHECK_EQ(ta::prototype("Core.Version", "Core.Version"), std::string("GFM_Core_Version"));
+    CHECK_EQ(ta::prototype("Calendar.Access", "Calendar.Access { ( anfordern ) }"),
+             std::string("GFM_Calendar_Access { ( anfordern ) }"));
+    CHECK_EQ(ta::prototype("Text.Format", "etwas anderes"), std::string("GFM_Text_Format"));
+    CHECK_EQ(ta::words("PDF.CheckPDFA"), std::string("GFM PDF CheckPDFA Check PDFA PDF.CheckPDFA"));
+    CHECK_EQ(ta::words("EInvoice.Create"), std::string("GFM EInvoice Create EInvoice.Create"));
+    CHECK_EQ(ta::words("HTTP.GetHTTPHeader"), std::string("GFM HTTP GetHTTPHeader Get Header HTTP.GetHTTPHeader"));
+}
+
 void test_settings() {
     namespace st = gfm::settings;
     // Sprache aus der Windows-LANGID, die FileMaker in kFMXT_GetString übergibt
@@ -1579,7 +1868,29 @@ int main(int argc, char** argv) {
                                                    {"file", gfm::json::quote(r.profile.filename)},
                                                    {"family", gfm::json::quote(r.profile.family)},
                                                    {"pages", gfm::json::number(r.pages)},
-                                                   {"annotationsFixed", gfm::json::number(r.annotationsFixed)}}).c_str());
+                                                   {"annotationsFixed", gfm::json::number(r.annotationsFixed)},
+                                                   {"fixes", gfm::pdf::issues_json(r.fixes)}}).c_str());
+        } catch (const gfm::Error& e) {
+            std::printf("%s\n", gfm::error_json(e, "pdfa").c_str());
+            return 1;
+        }
+        return 0;
+    }
+    // --pdfa-pruefen <eingabe.pdf> [icc]  → JSON wie PDF.CheckPDFA
+    if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--pdfa-pruefen") {
+        std::string pdf;
+        gfm::pdf::PdfaOptions o;
+        if (!slurp(argv[2], pdf) || (argc == 4 && !slurp(argv[3], o.icc))) return 2;
+        try {
+            const gfm::pdf::PdfaReport r = gfm::pdf::check_pdfa3(pdf, o);
+            std::vector<std::string> fonts;
+            for (const std::string& f : r.fontsNotEmbedded) fonts.push_back(gfm::json::quote(f));
+            std::printf("%s\n", gfm::json::object({{"possible", gfm::json::boolean(r.possible())},
+                                                   {"outputIntent", gfm::json::quote(r.outputIntent)},
+                                                   {"outputIntentSource", gfm::json::quote(r.outputIntentSource)},
+                                                   {"fontsNotEmbedded", gfm::json::array(fonts)},
+                                                   {"problems", gfm::pdf::issues_json(r.problems)},
+                                                   {"fixes", gfm::pdf::issues_json(r.fixes)}}).c_str());
         } catch (const gfm::Error& e) {
             std::printf("%s\n", gfm::error_json(e, "pdfa").c_str());
             return 1;
@@ -1644,10 +1955,15 @@ int main(int argc, char** argv) {
     test_pdf_basics();
     test_pdf_profiles_and_icc();
     test_pdf_einvoice();
+    test_pdfa_conformance();
     test_pdf_fuzz();
     test_image_pdf();
     test_biz();
     test_settings();
+    test_typeahead();
+#if !defined(GFM_NO_LICENSE)
+    test_license();
+#endif
     std::printf("%d Prüfungen bestanden, %d fehlgeschlagen\n", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

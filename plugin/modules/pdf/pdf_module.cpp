@@ -220,6 +220,15 @@ std::string load_xml(Context& ctx, fmx::uint32 i) {
     return ctx.args.required(i, "xml");
 }
 
+// Änderungen an der Vorlage ins Protokoll (Stufe info), z. B. "PDF.ToPDFA: ANNOTATION_FLAGS×2, WIDGET_ACTIONS×1"
+void log_fixes(const char* fn, const pdf::PdfaResult& r) {
+    if (r.fixes.empty()) return;
+    std::string line = std::string(fn) + ": PDF/A-3b, Änderungen an der Vorlage: ";
+    for (size_t k = 0; k < r.fixes.size(); ++k)
+        line += (k ? ", " : "") + r.fixes[k].code + "\xC3\x97" + std::to_string(r.fixes[k].count);
+    write_log("info", line);
+}
+
 // GFM ( "PDF.EInvoice" ; pdf ; xml { ; ergebnisname ; profil ; sprache ; icc } )  → PDF/A-3b-Container
 void pdf_einvoice(Context& ctx) {
     std::string inName;
@@ -232,6 +241,7 @@ void pdf_einvoice(Context& ctx) {
     o.icc = load_icc(ctx, 5);
     o.producer = std::string("gFM Core ") + kVersion;
     const pdf::PdfaResult r = pdf::make_pdfa3(in.bytes, xml, o);
+    log_fixes("PDF.EInvoice", r);
     set_file(ctx.result, "PDF ", r.pdf, result_name(ctx.args.text(2), inName));
 }
 
@@ -243,7 +253,27 @@ void pdf_to_pdfa(Context& ctx) {
     o.icc = load_icc(ctx, 3);
     o.producer = std::string("gFM Core ") + kVersion;
     const pdf::PdfaResult r = pdf::make_pdfa3(in.bytes, "", o);
+    log_fixes("PDF.ToPDFA", r);
     set_file(ctx.result, "PDF ", r.pdf, result_name(ctx.args.text(1), in.filename));
+}
+
+// GFM ( "PDF.CheckPDFA" ; pdf { ; icc } )  → JSON: ob PDF.ToPDFA die PDF umwandeln kann, was es dabei ändert
+// und was die Umwandlung verhindert (dieselbe Prüfung wie bei PDF.ToPDFA und PDF.EInvoice, ohne Ergebnis-PDF)
+void pdf_check_pdfa(Context& ctx) {
+    const Input in = load_input(ctx, 0, "pdf", {"PDF ", "FILE"}, err::PdfNotAPdf);
+    pdf::PdfaOptions o;
+    o.icc = load_icc(ctx, 1);
+    const pdf::PdfaReport r = pdf::check_pdfa3(in.bytes, o);
+    std::vector<std::string> fonts;
+    for (const std::string& f : r.fontsNotEmbedded) fonts.push_back(json::quote(f));
+    set_text(ctx.result, json::object({{"possible", json::boolean(r.possible())},
+                                       {"pages", json::number(r.pages)},
+                                       {"outputIntent", json::quote(r.outputIntent)},
+                                       {"outputIntentSource", json::quote(r.outputIntentSource)},
+                                       {"colorComponents", json::number(r.outputComponents)},
+                                       {"fontsNotEmbedded", json::array(fonts)},
+                                       {"problems", pdf::issues_json(r.problems)},
+                                       {"fixes", pdf::issues_json(r.fixes)}}));
 }
 
 // GFM ( "PDF.InvoiceProfile" ; xml )  → JSON {family, level, filename, relationship, guideline, syntax}
@@ -280,6 +310,9 @@ void register_pdf_module() {
                        true, pdf_einvoice});
     register_function({"PDF.ToPDFA", "PDF.ToPDFA ( pdf { ; ergebnisname ; sprache ; icc } )",
                        "PDF in PDF/A-3b umwandeln (Metadaten, OutputIntent) als Container", 1, 4, all, true, pdf_to_pdfa});
+    register_function({"PDF.CheckPDFA", "PDF.CheckPDFA ( pdf { ; icc } )",
+                       "Prüft, ob sich eine PDF in PDF/A-3b umwandeln lässt, und nennt Befunde und Änderungen (JSON)", 1, 2,
+                       all, true, pdf_check_pdfa});
 }
 
 }  // namespace gfm

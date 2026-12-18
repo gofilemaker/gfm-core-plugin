@@ -1,23 +1,23 @@
 ---
-title: "gFM Core 0.15.0 – function reference for AI agents"
+title: "gFM Core 0.15.1 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.15.0
+version: 0.15.1
 language: en
-date: 2026-12-16
-functions: 193
+date: 2026-12-18
+functions: 194
 modules: 31
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
 repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.15.0 – function reference for AI agents
+# gFM Core 0.15.1 – function reference for AI agents
 
-gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 193 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
+gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 194 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.15.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.15.1):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -88,12 +88,12 @@ So far, gFM Core has been tested in FileMaker Pro 26 on macOS and in FileMaker P
 
 The plug-in file contains everything gFM Core needs, including the engines for Mail and MySQL. No further installation is required.
 
-Download gFM Core only from the official sources: the releases on GitHub ([github.com/gofilemaker/gfm-core-plugin/releases](https://github.com/gofilemaker/gfm-core-plugin/releases)) or gofilemaker.de. Each release includes a file `SHA256SUMS` with the checksums of all packages.
+Download gFM Core only from the official sources: the [download page on gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/download/) or the releases on GitHub ([github.com/gofilemaker/gfm-core-plugin/releases](https://github.com/gofilemaker/gfm-core-plugin/releases)). Each release includes a file `SHA256SUMS` with the checksums of all packages.
 
 ### Installing manually in FileMaker Pro
 
-1. Quit FileMaker Pro.
-2. Copy the plug-in file to the `Extensions` folder:
+1. Quit FileMaker Pro. On macOS, open the disk image (`.dmg`); on Windows and Linux, unzip the ZIP file.
+2. Copy the plug-in file to the `Extensions` folder (on macOS, drag it out of the disk image window):
    - macOS: `~/Library/Application Support/FileMaker/Extensions` (for all FileMaker versions) or `~/Library/Application Support/FileMaker/FileMaker Pro/<Version>/Extensions` (for this version only)
    - Windows: `%LOCALAPPDATA%\FileMaker\Extensions` or `%LOCALAPPDATA%\FileMaker\FileMaker Pro\<Version>\Extensions`
 3. Start FileMaker Pro. In “Settings” (Windows: “Preferences”), on the “Plug-ins” tab, “gFM Core” must be selected.
@@ -149,7 +149,7 @@ On macOS, FileMaker Server loads only plug-ins with a valid signature (Developer
 | Windows | Authenticode for plug-in and engines | `signed`, `untrusted`, `unsigned`, `invalid` |
 | Linux | – | `unsupported` |
 
-The release packages for macOS are signed with a Developer ID and notarized by Apple, even in the pre-releases (0.x). On Windows, the pre-releases are not yet signed; signing with Authenticode is planned from version 1.0.0. The Linux packages are not signed.
+The release packages for macOS are signed with a Developer ID and notarized by Apple, even in the pre-releases (0.x). They come as a disk image (`.dmg`). If macOS reports “Apple could not verify ‘gFM Core.fmplugin’ is free of malware” when FileMaker starts, the plug-in usually comes from an older ZIP package: macOS 27.2 does not recognize the notarization of a plug-in installed this way when loading it. Delete it from the `Extensions` folder and install it again from the disk image. On Windows, the pre-releases are not yet signed; signing with Authenticode is planned from version 1.0.0. The Linux packages are not signed.
 
 ### About and settings
 
@@ -320,6 +320,22 @@ GFM ( "Modul.Funktion" ; parameter1 ; parameter2 ; … )
 - The function name always comes first, as text. Case does not matter: `"iban.check"` works the same as `"IBAN.Check"`.
 - The parameters follow in the order of the signature. In the function reference, optional parameters are shown in curly braces: `IBAN.Check ( iban { ; output } )`. You can simply omit optional parameters at the end. If you need a later parameter, specify the ones before it explicitly – preferably with their default values. Whether empty text `""` counts as the default is stated in the function reference for each parameter.
 - Too few or too many parameters result in `MISSING_PARAMETER` or `TOO_MANY_PARAMETERS`; `detail.signature` shows the correct form.
+
+### Standalone functions and suggestions while typing
+
+From version 0.15.1, every function is also available as a standalone function. Its name begins with `GFM_`, followed by the function name with `_` instead of the dot:
+
+```fm
+GFM_IBAN_Check ( "DE89 3704 0044 0532 0130 00" ; "valid" )
+```
+
+This works exactly like `GFM ( "IBAN.Check" ; "DE89 3704 0044 0532 0130 00" ; "valid" )`: same parameters, same result, same error codes.
+
+- **Suggestions:** In the calculation dialog, type part of the name, for example `CheckPDF` or `EInv`. FileMaker suggests the matching functions, and the list gets more precise with every letter. The short description of the highlighted function appears at the bottom. Press the Return key to accept the call with all its parameters; then replace the parameter names with your values.
+- **In the text after `GFM (`** FileMaker suggests nothing: to FileMaker, the function name in quotation marks is just text.
+- **Function list:** Under the external functions in the calculation dialog, you will find all standalone functions with their parameters and descriptions. The search field above the list finds them as well.
+- **Updates:** Every standalone function keeps its name and its internal number permanently. Calculations that use them remain valid after an update.
+- **Older versions:** A file that uses standalone functions needs gFM Core 0.15.1 or later on every computer, and on the FileMaker Server where it runs. If a solution is also to run with older versions, stay with `GFM ( "Module.Function" ; … )`.
 
 ### Results
 
@@ -684,6 +700,7 @@ All functions, grouped by module in the order of the module sections below.
 | `OCR.Text` | `OCR.Text ( image { ; languages ; mode } )` | Recognizes the text in an image and returns it line by line in reading order. | macOS, Windows | yes |
 | `PDF.Attachment` | `PDF.Attachment ( pdf ; name\|number { ; output } )` | Returns a file embedded in a PDF as text or a container, or a single detail about it. | macOS, Windows, Linux | yes |
 | `PDF.Attachments` | `PDF.Attachments ( pdf )` | Lists all files embedded in a PDF as a JSON array. | macOS, Windows, Linux | yes |
+| `PDF.CheckPDFA` | `PDF.CheckPDFA ( pdf { ; icc } )` | Checks whether a PDF can be converted to PDF/A-3b, without converting it. | macOS, Windows, Linux | yes |
 | `PDF.EInvoice` | `PDF.EInvoice ( pdf ; xml { ; resultName ; profile ; language ; icc } )` | Turns a PDF and a finished invoice XML (CII) into a PDF/A-3b with an embedded invoice. | macOS, Windows, Linux | yes |
 | `PDF.Info` | `PDF.Info ( pdf )` | Returns the version, page count, metadata, PDF/A and e-invoice identification and the number of attachments of a PDF as JSON. | macOS, Windows, Linux | yes |
 | `PDF.InvoiceProfile` | `PDF.InvoiceProfile ( xml )` | Detects the profile, file name and syntax of an invoice XML (ZUGFeRD, Factur-X, XRechnung in CII). | macOS, Windows, Linux | yes |
@@ -3971,6 +3988,7 @@ A container (PDF) with the PDF/A-3b. The XML is embedded as `factur-x.xml`, or a
 | `EINVOICE_UNKNOWN_PROFILE` | The finished XML is not a CII invoice, or its profile is unknown. |
 | `XML_PARSE_ERROR` | The finished XML is not well-formed. |
 | `PDF_FONTS_NOT_EMBEDDED` | Fonts of the PDF are not embedded; `detail.fonts` lists them. |
+| `PDF_PDFA_NOT_POSSIBLE` | The PDF contains something that PDF/A prohibits and that cannot be fixed without redrawing; `detail.problems` lists it (since 0.15.1, see `PDF.CheckPDFA`). |
 | `PDF_PARSE_ERROR` | The structure of the PDF cannot be read. |
 | `PDF_ENCRYPTED` | The PDF is encrypted. |
 | `INVALID_PARAMETER` | `invoice` or `options` is not valid JSON, a container does not contain a file, or the profile forced via `format` does not match the ZUGFeRD version of the XML. |
@@ -7615,7 +7633,7 @@ The functions are stateless: the PDF goes in as a container or path, and the res
 
 **Terms:**
 
-- **PDF/A-3b:** ISO standard for long-term archiving. “b” means that the document will look exactly the same later as it does today. Version 3 allows embedded files, such as the invoice XML. Prerequisites are embedded fonts and no encryption.
+- **PDF/A-3b:** ISO standard for long-term archiving. “b” means that the document will look exactly the same later as it does today. Version 3 allows embedded files, such as the invoice XML. Prerequisites include embedded fonts, no encryption, colors that match the color profile of the output intent, and no active content such as JavaScript. `PDF.CheckPDFA` shows which of these a PDF meets, what gFM Core fixes itself during conversion, and what prevents PDF/A.
 - **ZUGFeRD / Factur-X:** hybrid e-invoice – a PDF for humans with the invoice XML (CII syntax) as an attachment. ZUGFeRD 2.1 and later and Factur-X 1.0 are technically identical. The profiles are called MINIMUM, BASIC WL, BASIC, EN 16931 (formerly COMFORT) and EXTENDED; in addition, there is XRECHNUNG for an XRechnung in CII syntax.
 - **CII / UBL:** the two XML syntaxes of the European standard EN 16931. Only CII is embedded in a PDF; UBL invoices (XRechnung UBL, Peppol) are sent as a separate XML file.
 
@@ -7748,6 +7766,118 @@ Let ( [
 
 `PDF.Attachment` with `output` = `size` returns the exact size of an attachment. Only the number of attachments is also available in `PDF.Info` (`attachments`).
 
+### PDF.CheckPDFA
+
+```fm
+PDF.CheckPDFA ( pdf { ; icc } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.15.1 · Status: stable · Parameters: 1–2
+
+Checks whether a PDF can be converted to PDF/A-3b, without converting it. The function runs through the same checks as `PDF.ToPDFA` and `PDF.EInvoice` and reports what prevents PDF/A and what the conversion would change in the source file.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `pdf` | Container or path | the PDF |
+| `icc` (optional) | Container or path | the color profile that you intend to pass to `PDF.ToPDFA` or `PDF.EInvoice` later. Default: as there |
+
+#### Return value
+
+JSON:
+
+| Key | Content |
+|---|---|
+| `possible` | `true` if the conversion would succeed |
+| `pages` | number of pages |
+| `outputIntent` | name of the output intent, e.g. `sRGB IEC61966-2.1` |
+| `outputIntentSource` | where the color profile would come from: `parameter` (the `icc` parameter), `pdf` (output intent of the source file, PDF/A or PDF/X) or `builtin` (built-in sRGB) |
+| `colorComponents` | color channels of the profile: `1` (grayscale), `3` (RGB) or `4` (CMYK) |
+| `fontsNotEmbedded` | names of the fonts that are not embedded (array) |
+| `problems` | findings that prevent PDF/A (array) |
+| `fixes` | changes that the conversion would make to the source file (array) |
+
+Each entry in `problems` and `fixes` has `code`, `rule` (section of ISO 19005-2/-3, e.g. `6.2.4.3`), `message` (description), `count` (number of occurrences) and `pages` (affected pages, at most 20; empty if it affects the document as a whole). Identical findings are combined into one entry.
+
+Findings in `problems` – they can be fixed only if the originating program writes the PDF differently:
+
+| Code | Finding |
+|---|---|
+| `DEVICE_CMYK` | CMYK colors, but no CMYK color profile. With a CMYK profile in the `icc` parameter, the conversion usually succeeds. |
+| `DEVICE_RGB` | RGB colors, but the color profile is not an RGB profile |
+| `APPEARANCE_MISSING` | Annotations or form fields without a stored appearance |
+| `APPEARANCE_FORM` | Appearance in a form that PDF/A does not permit |
+| `ANNOTATION_TYPE` | Annotations that PDF/A prohibits: 3D, sound, movie, screen |
+| `SIGNED` | The PDF is digitally signed; the conversion would invalidate the signature. Convert the unsigned version and sign it afterwards. |
+| `FORM_XFA_ONLY`, `FORM_XFA_DYNAMIC` | Form only in XFA (Adobe LiveCycle) or dynamic XFA form |
+| `FIELD_ACTIONS` | Actions on form fields that cannot be removed |
+| `TRANSFER_FUNCTION`, `HALFTONE` | Transfer functions or halftone specifications in the graphics state (prepress) |
+| `BLEND_MODE`, `RENDERING_INTENT` | unknown blend mode or unknown rendering intent |
+| `IMAGE_BITS`, `INLINE_IMAGE_FILTER`, `INLINE_IMAGE_INTERPOLATE` | Images with an unacceptable bit depth, compression or image smoothing |
+| `POSTSCRIPT` | PostScript objects |
+| `EXTERNAL_STREAM`, `STREAM_FILTER`, `STREAM_LZW` | Data in external files, unknown or encrypted compression, LZW data that cannot be repacked |
+| `PAGE_SIZE`, `NESTING` | Page smaller than 3 or larger than 14,400 points; graphics state nested more than 28 levels deep |
+| `CONTENT_OPERATOR`, `CONTENT_UNREADABLE` | Page content with unknown commands or unreadable |
+
+Changes in `fixes` – the conversion makes them itself; the appearance and content of the pages stay the same:
+
+| Code | Change |
+|---|---|
+| `ACTIONS`, `OUTLINE_ACTIONS` | JavaScript, program launch, multimedia, form reset and the like removed from links and bookmarks; web links and jumps within the document remain |
+| `DOCUMENT_ACTIONS`, `DOCUMENT_JAVASCRIPT`, `PAGE_ACTIONS` | automatic actions and JavaScript of the document and the pages removed |
+| `WIDGET_ACTIONS`, `FIELD_ACTIONS` | actions on form fields and buttons removed (calculate, validate, format, click) |
+| `FORM_XFA`, `FORM_NEED_APPEARANCES` | XFA data removed, the form keeps its fields; fields are shown with their stored appearance |
+| `ANNOTATION_FLAGS` | annotations made printable |
+| `ANNOTATION_HIDDEN` | hidden annotations removed (they were neither visible nor printed) |
+| `APPEARANCE_STATES` | additional appearances (mouse over, pressed) removed |
+| `OPTIONAL_CONTENT` | layer configuration added; hidden layers stay hidden |
+| `ATTACHMENT_NAMES`, `ATTACHMENT_MIME`, `ATTACHMENT_RELATIONSHIP`, `ATTACHMENT_ASSOCIATION` | file name, MIME type (`application/octet-stream`) and relationship (`Unspecified`) added to attachments and linked to the document |
+| `METADATA` | XMP metadata removed from pages, images or fonts; the document’s metadata remains |
+| `STREAM_LZW` | LZW compression replaced by Flate |
+| `TRANSFER_IDENTITY` | ineffective transfer functions removed |
+| `IMAGE_ALTERNATES`, `IMAGE_INTERPOLATE`, `OPI`, `FORM_POSTSCRIPT`, `REFERENCE_XOBJECT` | alternate images, image smoothing, references to prepress images, PostScript substitute data and references to pages of other files removed |
+| `PERMISSIONS` | extended usage rights for Adobe Reader removed; their signature would be invalid after the conversion |
+| `ALTERNATE_PRESENTATIONS`, `PRESENTATION_STEPS`, `REQUIREMENTS` | slide shows and requirements for the viewer removed |
+| `FONT_CHARSET` | incomplete character set information of font subsets removed (`/CIDSet`, `/CharSet`) |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `PDF_NOT_A_PDF` | The container is empty or contains no PDF, or the data does not begin with a PDF header. |
+| `PDF_PARSE_ERROR` | The structure of the PDF cannot be read. |
+| `PDF_ENCRYPTED` | The PDF is encrypted; PDF/A does not allow encryption. |
+| `PDF_UNSUPPORTED` | The PDF contains data compressed with an unsupported method. |
+| `PDF_TOO_LARGE` | The file is larger than 512 MB or a decompressed part is larger than 256 MB. |
+| `INVALID_PARAMETER` | The color profile is invalid or not suitable for output intents, or the container for `icc` contains no file. |
+| `FILE_NOT_FOUND` | A path (`pdf` or `icc`) does not point to a file. |
+
+Missing fonts and the findings in `problems` are not errors of this function; they appear in the result.
+
+#### Example
+
+```fm
+Let ( [
+  ~check = GFM ( "PDF.CheckPDFA" ; Receipts::PDF )
+] ;
+  If ( JSONGetElement ( ~check ; "possible" ) ;
+    "PDF/A möglich" ;
+    JSONGetElement ( ~check ; "problems[0].message" ) ) )
+```
+
+For a FileMaker PDF, the result is `PDF/A möglich`. For a PDF with CMYK colors, the message for `DEVICE_CMYK` appears there.
+
+#### Notes
+
+**When to check:** `PDF.ToPDFA` and `PDF.EInvoice` run the checks themselves and reject with `PDF_PDFA_NOT_POSSIBLE`; you do not have to call `PDF.CheckPDFA` beforehand. The function is useful for PDFs from other programs, for example when importing receipts, and when approving a layout with embedded PDFs (e.g. letterhead).
+
+**Limits:** The checks cover what can be determined from the PDF structure. Whether each font contains all the characters used and whether its width information is correct is not checked by gFM Core; FileMaker handles this correctly when saving as PDF. For approval, additionally check a few results with a PDF/A validator, e.g. veraPDF.
+
+#### Replaces
+
+The checking part of `DynaPDF.CheckConformance`. When converting, DynaPDF redraws pages on request; gFM Core does not: whatever could be fixed only by redrawing is listed here under `problems`.
+
 ### PDF.EInvoice
 
 ```fm
@@ -7767,7 +7897,7 @@ Turns a PDF and a finished invoice XML (CII) into a PDF/A-3b with an embedded in
 | `resultName` (optional) | Text | File name of the result container. Default: the file name of the PDF, otherwise `rechnung.pdf` |
 | `profile` (optional) | Text | Force a profile instead of reading it from the XML: `MINIMUM`, `BASIC WL`, `BASIC`, `EN 16931` (also `COMFORT`), `EXTENDED` or `XRECHNUNG`; not case-sensitive. For ZUGFeRD 2.0 only `MINIMUM`, `BASIC WL`, `BASIC`, `EXTENDED`; for ZUGFeRD 1.0 `BASIC`, `COMFORT`, `EXTENDED`. Default: from the XML |
 | `language` (optional) | Text | Language of the document, e.g. `de-DE`. Default: unchanged |
-| `icc` (optional) | Container or path | Custom color profile (ICC, RGB, CMYK or grayscale) for the output condition. Default: the built-in sRGB profile |
+| `icc` (optional) | Container or path | Custom color profile (ICC, RGB, CMYK or grayscale) for the output intent. Default: the color profile of a PDF/A or PDF/X output intent of the source file (since 0.15.1), otherwise the built-in sRGB profile |
 
 #### Return value
 
@@ -7792,10 +7922,11 @@ In addition, the function writes the PDF/A and invoice identification into the X
 | `PDF_ENCRYPTED` | The PDF is encrypted; PDF/A does not allow encryption. |
 | `PDF_UNSUPPORTED` | The PDF contains data compressed with an unsupported method. |
 | `PDF_TOO_LARGE` | The file is larger than 512 MB or a decompressed part is larger than 256 MB. |
-| `PDF_FONTS_NOT_EMBEDDED` | Fonts are not embedded in the PDF; `detail.fonts` lists them. |
+| `PDF_FONTS_NOT_EMBEDDED` | Fonts are not embedded in the PDF; `detail.fonts` lists them, `detail.problems` lists further findings (since 0.15.1). |
+| `PDF_PDFA_NOT_POSSIBLE` | The PDF contains something that PDF/A prohibits and that cannot be fixed without redrawing, such as CMYK colors without a CMYK color profile or a signature; `detail.problems` lists each finding as `PDF.CheckPDFA` does (since 0.15.1). |
 | `EINVOICE_UNKNOWN_PROFILE` | The XML is not a CII invoice (e.g. UBL) or its profile is unknown. |
 | `XML_PARSE_ERROR` | The XML is not well-formed. |
-| `INVALID_PARAMETER` | `profile` is unknown or does not match the ZUGFeRD version, the color profile is invalid or has a different color space, or a container for `xml` or `icc` contains no file. |
+| `INVALID_PARAMETER` | `profile` is unknown or does not match the ZUGFeRD version, the color profile is invalid or not suitable for output intents, or a container for `xml` or `icc` contains no file. |
 | `FILE_NOT_FOUND` | A path (`pdf` or `icc`) does not point to a file. |
 
 #### Example
@@ -7814,9 +7945,11 @@ The result is a container `RE-2026-0001.pdf`. `PDF.Info` shows whether everythin
 
 **Fonts:** PDF/A requires embedded fonts. The function does not embed fonts afterwards but reports `PDF_FONTS_NOT_EMBEDDED`. In the layout, use fonts that are embedded when saving as PDF.
 
-**What changes in the PDF:** header version 1.7; JavaScript, automatic document actions and open actions with JavaScript or program launch are removed; annotations are made printable and visible; incomplete character set information of font subsets (`/CIDSet`, `/CharSet`) is removed. The content and appearance of the pages remain unchanged. The function does not create a structure tree (tagged PDF); PDF/A-3b does not require one.
+**What changes in the PDF:** header version 1.7; JavaScript, automatic document actions and open actions with JavaScript or program launch are removed; annotations are made printable; incomplete character set information of font subsets (`/CIDSet`, `/CharSet`) is removed. From 0.15.1, the function fixes everything that can be fixed without redrawing, such as impermissible actions on links, bookmarks and form fields, XFA form data, LZW compression, or missing information on attachments; hidden annotations are removed. The complete list is under `fixes` for `PDF.CheckPDFA`. What the function has changed, it writes to the log as an entry with the level `info` (see `Core.Log`); for PDFs from FileMaker, this is usually only `FONT_CHARSET`. The content and appearance of the pages remain unchanged. The function does not create a structure tree (tagged PDF); PDF/A-3b does not require one.
 
-**Color profile:** FileMaker PDFs are RGB; the built-in sRGB profile is suitable for them. You need a custom profile only for PDFs with CMYK content.
+**What prevents PDF/A (since 0.15.1):** Some things can be fixed only by redrawing the pages, and gFM Core does not do that. Instead of writing a file that calls itself PDF/A but is not, the function then reports `PDF_PDFA_NOT_POSSIBLE`. The most common reasons are CMYK colors without a CMYK color profile (for example from an embedded letterhead), form fields without a stored appearance, and signed PDFs. You can check this beforehand with `PDF.CheckPDFA`.
+
+**Color profile:** FileMaker PDFs are RGB; the built-in sRGB profile is suitable for them. You need a custom profile only for PDFs with CMYK content. If the source file already has a PDF/A or PDF/X output intent, the function uses its profile (since 0.15.1).
 
 Create an invoice from the JSON model and embed it in one step: `EInvoice.PDF`.
 
@@ -8024,7 +8157,7 @@ Converts a PDF to PDF/A-3b without embedding invoice data – for example for ar
 | `pdf` | Container or path | The PDF |
 | `resultName` (optional) | Text | File name of the result container. Default: the file name of the PDF, otherwise `rechnung.pdf` |
 | `language` (optional) | Text | Language of the document, e.g. `de-DE`. Default: unchanged |
-| `icc` (optional) | Container or path | Custom color profile (ICC, RGB, CMYK or grayscale). Default: the built-in sRGB profile |
+| `icc` (optional) | Container or path | Custom color profile (ICC, RGB, CMYK or grayscale). Default: the color profile of a PDF/A or PDF/X output intent of the source file (since 0.15.1), otherwise the built-in sRGB profile |
 
 #### Return value
 
@@ -8039,8 +8172,9 @@ A container (PDF) with the PDF/A-3b. XMP metadata with the PDF/A identification,
 | `PDF_ENCRYPTED` | The PDF is encrypted; PDF/A does not allow encryption. |
 | `PDF_UNSUPPORTED` | The PDF contains data compressed with an unsupported method. |
 | `PDF_TOO_LARGE` | The file is larger than 512 MB or a decompressed part is larger than 256 MB. |
-| `PDF_FONTS_NOT_EMBEDDED` | Fonts are not embedded in the PDF; `detail.fonts` lists them. |
-| `INVALID_PARAMETER` | The color profile is invalid or has a different color space, or the container for `icc` contains no file. |
+| `PDF_FONTS_NOT_EMBEDDED` | Fonts are not embedded in the PDF; `detail.fonts` lists them, `detail.problems` lists further findings (since 0.15.1). |
+| `PDF_PDFA_NOT_POSSIBLE` | The PDF contains something that PDF/A prohibits and that cannot be fixed without redrawing, such as CMYK colors without a CMYK color profile or a signature; `detail.problems` lists each finding as `PDF.CheckPDFA` does (since 0.15.1). |
+| `INVALID_PARAMETER` | The color profile is invalid or not suitable for output intents, or the container for `icc` contains no file. |
 | `FILE_NOT_FOUND` | A path (`pdf` or `icc`) does not point to a file. |
 
 #### Example
@@ -8053,7 +8187,7 @@ The result is a container `brief-archiv.pdf`; for this container, `PDF.Info` rep
 
 #### Notes
 
-The notes on fonts and on changes to the PDF under `PDF.EInvoice` apply in the same way. For e-invoices, `PDF.EInvoice` or `EInvoice.PDF` is the right way: `PDF.ToPDFA` does not write an invoice identification into the metadata. Existing attachments are kept.
+The notes on fonts, changes to the PDF and color profile under `PDF.EInvoice` apply in the same way; a PDF can be checked beforehand with `PDF.CheckPDFA`. For e-invoices, `PDF.EInvoice` or `EInvoice.PDF` is the right way: `PDF.ToPDFA` does not write an invoice identification into the metadata. Existing attachments are kept.
 
 ## Payment module
 
@@ -12145,6 +12279,7 @@ Let ( [
 | `PDF_ATTACHMENT_NOT_FOUND` | 7005 | The specified attachment does not exist in the PDF. |
 | `PDF_TOO_LARGE` | 7006 | The decompressed data exceed the safety limit. |
 | `PDF_FONTS_NOT_EMBEDDED` | 7007 | PDF/A is not possible because fonts are not embedded. Embed the fonts when saving as PDF in FileMaker. |
+| `PDF_PDFA_NOT_POSSIBLE` | 7008 | PDF/A is not possible without redrawing, for example because of CMYK colors without a CMYK color profile, form fields without an appearance, or a signature; `detail.problems` lists each finding (since 0.15.1). |
 | `EINVOICE_UNKNOWN_PROFILE` | 7010 | The profile of the e-invoice was not recognized. |
 | `EINVOICE_INVALID` | 7011 | The invoice data are incomplete or contradictory; `detail.problems` lists each location. |
 | `EINVOICE_UNSUPPORTED_FORMAT` | 7012 | The requested format is unknown. |

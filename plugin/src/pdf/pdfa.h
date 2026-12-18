@@ -7,6 +7,13 @@
 // Ergänzt werden XMP-Metadaten (pdfaid 3/B, Dublin Core, Erweiterungsschema fx bzw. zf),
 // OutputIntent mit ICC-Profil (eingebautes sRGB oder übergebenes Profil), Info passend zu XMP,
 // Dokument-ID, die XML-Datei als EmbeddedFile mit AFRelationship im /AF-Array und im Namensbaum.
+//
+// Seit 0.15.1 prüft make_pdfa3 die Vorlage vorher auf die Regeln der ISO 19005-2/-3, die sich ohne
+// Neuzeichnen prüfen lassen (Farbräume gegen das Ausgabeprofil, Formulare, Aktionen, Anmerkungen,
+// Signaturen, Filter, Grafikzustand, optionale Inhalte, Anhänge). Was sich ohne Änderung des Aussehens
+// beheben lässt, wird behoben und in PdfaResult::fixes gemeldet; alles andere führt zu
+// PDF_PDFA_NOT_POSSIBLE mit der Liste der Befunde. Nicht geprüft werden die Schriftprogramme selbst
+// (Breiten, Glyphen, cmap) und JPEG-2000-Daten.
 #pragma once
 
 #include <string>
@@ -40,20 +47,49 @@ struct PdfaOptions {
     std::string now;            // Zeitpunkt ISO 8601 mit Zone (Tests); leer = jetzt
 };
 
+// Befund der PDF/A-Prüfung
+struct PdfaIssue {
+    std::string code;           // z. B. "DEVICE_CMYK", "WIDGET_ACTION"
+    std::string rule;           // Abschnitt der ISO 19005-2/-3, z. B. "6.2.4.3"
+    std::string message;        // Beschreibung
+    int count = 0;              // Vorkommen
+    std::vector<int> pages;     // betroffene Seiten ab 1 (höchstens 20), leer = dokumentweit
+};
+
+struct PdfaReport {
+    std::vector<std::string> fontsNotEmbedded;
+    std::vector<PdfaIssue> problems;    // verhindern PDF/A
+    std::vector<PdfaIssue> fixes;       // behebt make_pdfa3 beim Umwandeln
+    std::string outputIntent;           // Kennung des Ausgabeprofils
+    std::string outputIntentSource;     // "builtin" (sRGB), "parameter" (icc) oder "pdf" (aus der Vorlage)
+    int outputComponents = 0;           // 1 (Grau), 3 (RGB), 4 (CMYK)
+    int pages = 0;
+    bool possible() const { return fontsNotEmbedded.empty() && problems.empty(); }
+};
+
 struct PdfaResult {
     std::string pdf;
     Profile profile;            // leer, wenn ohne XML
     int pages = 0;
     int annotationsFixed = 0;   // Anmerkungen, deren Druck-Flag gesetzt wurde
     int fontSetsRemoved = 0;    // /CIDSet bzw. /CharSet entfernt (optional, aber oft unvollständig)
+    std::vector<PdfaIssue> fixes;  // Änderungen an der Vorlage (siehe PdfaReport::fixes)
 };
 
 // Schriften, deren Programm nicht in der Datei steckt (BaseFont-Namen, ohne Typ-3-Schriften).
 // Prüft die von Root erreichbaren Schriften; PDF/A verlangt eingebettete Schriften.
 std::vector<std::string> fonts_not_embedded(const Document& doc);
 
-// xml leer → nur PDF/A-3b ohne Rechnungsdaten. Wirft PDF_* bzw. EINVOICE_UNKNOWN_PROFILE.
+// xml leer → nur PDF/A-3b ohne Rechnungsdaten. Wirft PDF_* bzw. EINVOICE_UNKNOWN_PROFILE,
+// PDF_FONTS_NOT_EMBEDDED (Detail: fonts, problems) und PDF_PDFA_NOT_POSSIBLE (Detail: problems).
 PdfaResult make_pdfa3(const std::string& pdf, const std::string& xml, const PdfaOptions& options);
+
+// Dieselbe Prüfung ohne Umwandlung (options: nur icc wird ausgewertet). Wirft nur, wenn die PDF nicht
+// lesbar oder verschlüsselt ist bzw. das ICC-Profil ungültig.
+PdfaReport check_pdfa3(const std::string& pdf, const PdfaOptions& options);
+
+// Befunde als JSON-Array [{code, rule, message, count, pages}]
+std::string issues_json(const std::vector<PdfaIssue>& issues);
 
 // PDF/A- und E-Rechnungs-Kennung aus den XMP-Metadaten des Katalogs (leer, wenn nicht vorhanden)
 struct XmpIds {

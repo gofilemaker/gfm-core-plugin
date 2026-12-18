@@ -47,7 +47,8 @@ inline std::string engines_text(const std::string& lang, const json::Value* list
     for (const auto& e : list->items) {
         const std::string name = e.get("name") ? e.get("name")->text() : "";
         const bool present = e.get("present") && e.get("present")->b;
-        const std::string label = name == "gfm-mail-engine" ? "Mail Engine" : name == "gfm-sql-engine" ? "SQL Engine" : name;
+        const std::string label = name == "gfm-mail-engine" ? "Mail Engine" : name == "gfm-sql-engine" ? "SQL Engine"
+                                  : name == "gfm-license-engine" ? "License Engine" : name;
         if (!out.empty()) out += "  \xC2\xB7  ";
         out += label + (lang == "fr" ? "\xC2\xA0: " : ": ") + T(lang, present ? "engine.present" : "engine.missing");
     }

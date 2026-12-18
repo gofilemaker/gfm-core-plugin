@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -148,6 +149,13 @@ std::vector<Attachment> attachments(const Document& doc);
 
 // PDF-Datum "D:20261209153000+01'00'" → "2026-12-09T15:30:00+01:00" ("" wenn nicht lesbar)
 std::string date_to_iso(const std::string& pdfDate);
+
+// ---- Inhaltsströme ------------------------------------------------------------------------------------
+// Zerlegt einen (entpackten) Inhaltsstrom: fn(operator, operanden) je Operator. Inline-Bilder kommen als
+// Operator "BI" mit ihrem Dictionary als einzigem Operanden (Bilddaten werden übersprungen).
+// Wirft PDF_PARSE_ERROR bei einem Strom, der sich nicht zerlegen lässt.
+void scan_content(const std::string& data,
+                  const std::function<void(const std::string& op, const std::vector<Object>& operands)>& fn);
 
 // ---- Flate --------------------------------------------------------------------------------------------
 std::string inflate(const std::string& in, size_t limit = kMaxDecoded);

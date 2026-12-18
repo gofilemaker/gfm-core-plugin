@@ -1364,4 +1364,82 @@ std::vector<Attachment> attachments(const Document& doc) {
     return out;
 }
 
+// ===================================================================================== Inhaltsströme
+void scan_content(const std::string& d,
+                  const std::function<void(const std::string&, const std::vector<Object>&)>& fn) {
+    Parser p(d, 0);
+    std::vector<Object> operands;
+    for (;;) {
+        p.skip_ws();
+        if (p.eof()) break;
+        const unsigned char c = static_cast<unsigned char>(d[p.pos()]);
+        if (operands.size() >= 4096) fail("Inhaltsstrom: zu viele Operanden", static_cast<long long>(p.pos()));
+        if (c == '/' || c == '(' || c == '<' || c == '[') {
+            operands.push_back(p.parse());
+            continue;
+        }
+        if (!is_regular(c)) {  // einzelnes ")", ">", "]", "{", "}" (defekter Erzeuger): überspringen
+            p.seek(p.pos() + 1);
+            continue;
+        }
+        const std::string t = p.token();
+        // Zahl nach ISO 32000-1, 7.3.3 (Inhaltsströme enthalten keine Referenzen); alles andere ist ein Operator
+        {
+            size_t k = (t[0] == '+' || t[0] == '-') ? 1 : 0, digits = 0, dots = 0;
+            for (; k < t.size(); ++k) {
+                if (t[k] >= '0' && t[k] <= '9') ++digits;
+                else if (t[k] == '.') ++dots;
+                else break;
+            }
+            if (k == t.size() && digits > 0 && dots <= 1) {
+                if (dots == 0 && t.size() < 18) operands.push_back(Object::integer(std::strtoll(t.c_str(), nullptr, 10)));
+                else operands.push_back(Object::real(std::strtod(t.c_str(), nullptr)));
+                continue;
+            }
+        }
+        if (t == "true" || t == "false") { operands.push_back(Object::boolean(t == "true")); continue; }
+        if (t == "null") { operands.push_back(Object::null()); continue; }
+        if (t == "BI") {
+            Dict dict;
+            for (;;) {
+                p.skip_ws();
+                if (p.eof()) fail("Inline-Bild ohne ID", static_cast<long long>(p.pos()));
+                if (d[p.pos()] == '/') {
+                    Object k = p.parse();
+                    Object v = p.parse();
+                    dict.emplace_back(k.s, std::move(v));
+                    continue;
+                }
+                const std::string t2 = p.token();
+                if (t2 == "ID") break;
+                if (t2.empty()) p.seek(p.pos() + 1);
+                else fail("Inline-Bild: unerwartetes " + t2.substr(0, 16), static_cast<long long>(p.pos()));
+            }
+            // Nach ID ein Leerzeichen, dann die Bilddaten bis "EI" (mit Leerraum davor und Klartext dahinter)
+            size_t q = p.pos();
+            if (q < d.size() && is_ws(static_cast<unsigned char>(d[q]))) ++q;
+            size_t e = q;
+            for (;;) {
+                e = d.find("EI", e);
+                if (e == std::string::npos) fail("Inline-Bild ohne EI", static_cast<long long>(q));
+                const bool before = e > q && is_ws(static_cast<unsigned char>(d[e - 1]));
+                const bool after = e + 2 >= d.size() || !is_regular(static_cast<unsigned char>(d[e + 2]));
+                bool text = true;  // dahinter folgen Operatoren, keine Binärdaten
+                for (size_t k = e + 2; k < d.size() && k < e + 34; ++k) {
+                    const unsigned char b = static_cast<unsigned char>(d[k]);
+                    if (b > 126 || (b < 32 && !is_ws(b))) { text = false; break; }
+                }
+                if (before && after && text) break;
+                e += 2;
+            }
+            p.seek(e + 2);
+            fn("BI", {Object::dictionary(std::move(dict))});
+            operands.clear();
+            continue;
+        }
+        fn(t, operands);
+        operands.clear();
+    }
+}
+
 }  // namespace gfm::pdf

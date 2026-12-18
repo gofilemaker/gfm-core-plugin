@@ -51,7 +51,11 @@ std::vector<std::string> module_names() {
 std::string engines_json(const std::string& dir) {
     namespace fs = std::filesystem;
     std::vector<std::string> items;
+#if defined(GFM_NO_LICENSE)
     for (const char* name : {"gfm-mail-engine", "gfm-sql-engine"}) {
+#else
+    for (const char* name : {"gfm-mail-engine", "gfm-sql-engine", "gfm-license-engine"}) {
+#endif
 #if defined(_WIN32)
         const fs::path p = fs::u8path(dir) / (std::string(name) + ".exe");
 #else

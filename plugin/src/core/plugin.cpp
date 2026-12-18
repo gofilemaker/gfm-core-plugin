@@ -7,9 +7,12 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "core/fmx.h"
 #include "core/settings.h"
+#include "core/typeahead.h"
 #if defined(_WIN32)
 #include "util/win.h"
 #endif
@@ -55,22 +58,27 @@ void trace(const std::string& text) {
 #endif
 }
 
-FMX_PROC(fmx::errcode) Dispatch(short /*functionId*/, const fmx::ExprEnv& env, const fmx::DataVect& parms,
-                      fmx::Data& result) {
+// Ein Aufruf: GFM ( "Modul.Funktion" ; … ) mit fixedName = nullptr (Name im ersten Parameter), sonst ein
+// Einzelfunktion GFM_Modul_Funktion mit festem Namen und allen Parametern als Argumente.
+fmx::errcode run(const fmx::ExprEnv& env, const fmx::DataVect& parms, fmx::Data& result, const std::string* fixedName) {
     std::string name;
     fmx::ptrtype session = 0;
     try {
         session = env.SessionID();
-        if (parms.Size() < 1)
-            throw gfm::Error(gfm::err::MissingParameter, "Funktionsname fehlt");
-        name = gfm::to_utf8(parms.AtAsText(0));
+        if (fixedName) {
+            name = *fixedName;
+        } else {
+            if (parms.Size() < 1)
+                throw gfm::Error(gfm::err::MissingParameter, "Funktionsname fehlt");
+            name = gfm::to_utf8(parms.AtAsText(0));
+        }
         trace("GFM " + name);
         const gfm::FunctionInfo* f = gfm::find_function(name);
         if (!f)
             throw gfm::Error(gfm::err::UnknownFunction, "Unbekannte Funktion: " + name,
                              gfm::json::object({{"hint", gfm::json::quote("GFM ( \"Core.Functions\" ) listet alle Funktionen")}}));
         name = f->name;
-        gfm::Args args(parms, 1);
+        gfm::Args args(parms, fixedName ? 0 : 1);
         const int n = static_cast<int>(args.size());
         if (n < f->minArgs)
             throw gfm::Error(gfm::err::MissingParameter, "Zu wenige Parameter für " + f->name,
@@ -106,6 +114,70 @@ FMX_PROC(fmx::errcode) Dispatch(short /*functionId*/, const fmx::ExprEnv& env, c
     }
     // Fehler werden im Ergebnis gemeldet; FileMaker bekommt immer 0, damit Formeln nicht "?" liefern.
     return 0;
+}
+
+FMX_PROC(fmx::errcode) Dispatch(short /*functionId*/, const fmx::ExprEnv& env, const fmx::DataVect& parms,
+                      fmx::Data& result) {
+    return run(env, parms, result, nullptr);
+}
+
+// Einzelfunktionen für die Vorschlagsliste (seit 0.15.1, siehe core/typeahead.h): jede Funktion zusätzlich als
+// GFM_Modul_Funktion mit fester Nummer aus core/function_numbers.inc. Die Beschreibung beginnt mit den
+// Suchwörtern („Wörter|Text“, SDK ab FileMaker 15), damit FileMaker sie beim Tippen findet.
+std::vector<std::pair<short, std::string>>& alias_table() {  // Nummer → "Modul.Funktion", nach Nummer sortiert
+    static std::vector<std::pair<short, std::string>> v;
+    return v;
+}
+
+FMX_PROC(fmx::errcode) DispatchAlias(short functionId, const fmx::ExprEnv& env, const fmx::DataVect& parms,
+                           fmx::Data& result) {
+    const auto& v = alias_table();
+    const auto it = std::lower_bound(v.begin(), v.end(), functionId,
+                                     [](const std::pair<short, std::string>& x, short id) { return x.first < id; });
+    if (it == v.end() || it->first != functionId) return 0;
+    return run(env, parms, result, &it->second);
+}
+
+void register_aliases() {
+    auto& table = alias_table();
+    table.clear();
+    int ok = 0;
+    std::string without, failed;
+    for (const gfm::FunctionInfo* f : gfm::all_functions()) {
+        const short id = gfm::typeahead::number_of(f->name);
+        if (id == 0) {  // tools/funktionsnummern.py pruefen verhindert das im Build
+            without += (without.empty() ? "" : ", ") + f->name;
+            continue;
+        }
+        fmx::uint32 flags = fmx::ExprEnv::kDisplayInAllDialogs;
+        const std::string pl = "," + f->platforms + ",";
+        if (pl.find(",mac,") != std::string::npos) flags |= fmx::ExprEnv::kMacCompatible;
+        if (pl.find(",win,") != std::string::npos) flags |= fmx::ExprEnv::kWinCompatible;
+        if (f->server) flags |= fmx::ExprEnv::kServerCompatible;
+        fmx::TextUniquePtr n, pr, d;
+        gfm::assign_utf8(*n, gfm::typeahead::alias_name(f->name));
+        gfm::assign_utf8(*pr, gfm::typeahead::prototype(f->name, f->signature));
+        gfm::assign_utf8(*d, gfm::typeahead::words(f->name) + "|" + f->description);
+        const fmx::errcode e = fmx::ExprEnv::RegisterExternalFunctionEx(
+            *plugin_id(), id, *n, *pr, *d, static_cast<short>(f->minArgs), static_cast<short>(f->maxArgs), flags,
+            DispatchAlias);
+        if (e == 0) {
+            ++ok;
+            table.emplace_back(id, f->name);
+        } else {
+            failed += (failed.empty() ? "" : ", ") + f->name + " (" + std::to_string(int(e)) + ")";
+        }
+    }
+    std::sort(table.begin(), table.end());
+    gfm::write_log(failed.empty() && without.empty() ? "info" : "warn",
+                   "Einzelfunktionen: " + std::to_string(ok) + " angemeldet" +
+                       (without.empty() ? "" : "; ohne Funktionsnummer: " + without) +
+                       (failed.empty() ? "" : "; abgelehnt: " + failed));
+}
+
+void unregister_aliases() {
+    for (const auto& a : alias_table()) fmx::ExprEnv::UnRegisterExternalFunction(*plugin_id(), a.first);
+    alias_table().clear();
 }
 
 void do_init(FMX_ExternCallPtr pb) {
@@ -157,6 +229,10 @@ void do_init(FMX_ExternCallPtr pb) {
         trace("Init: mail");
         gfm::register_mysql_module();
         trace("Init: mysql");
+#if !defined(GFM_NO_LICENSE)  // Build ohne Lizenzserver: GFM_OHNE_LIZENZ=1 (tools/build-mac.sh, build-cross.sh)
+        gfm::register_license_module();
+        trace("Init: license");
+#endif
 #if defined(__APPLE__)
         gfm::register_pim_module();
         trace("Init: pim");
@@ -175,6 +251,7 @@ void do_init(FMX_ExternCallPtr pb) {
         const fmx::errcode e = fmx::ExprEnv::RegisterExternalFunctionEx(
             *plugin_id(), kFunctionIdGFM, *name, *prototype, *description, 1, -1, flags, Dispatch);
         if (e == 0) pb->result = static_cast<FMX_PtrType>(kCurrentExtnVersion);
+        if (e == 0) register_aliases();
         gfm::write_log(e == 0 ? "info" : "error",
                        std::string("Init ") + gfm::kVersion + ": host=" + std::to_string(int(pb->parm1)) +
                            " app=\"" + rt.appVersion + "\" extn=" + std::to_string(int(pb->extnVersion)) +
@@ -197,6 +274,12 @@ void do_shutdown() {
         gfm::mysql_shutdown();
     } catch (...) {
     }
+#if !defined(GFM_NO_LICENSE)
+    try {
+        gfm::license_shutdown();
+    } catch (...) {
+    }
+#endif
 #if defined(__APPLE__) || defined(_WIN32)
     try {
         gfm::scan_shutdown();
@@ -213,6 +296,10 @@ void do_shutdown() {
     }
     try {
         fmx::ExprEnv::UnRegisterExternalFunction(*plugin_id(), kFunctionIdGFM);
+    } catch (...) {
+    }
+    try {
+        unregister_aliases();
     } catch (...) {
     }
 }
@@ -298,6 +385,12 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
                 gfm::process_release_session(static_cast<fmx::ptrtype>(pb->parm2));
             } catch (...) {
             }
+#if !defined(GFM_NO_LICENSE)
+            try {
+                gfm::license_release_session(static_cast<fmx::ptrtype>(pb->parm2));
+            } catch (...) {
+            }
+#endif
             break;
         default: break;
     }

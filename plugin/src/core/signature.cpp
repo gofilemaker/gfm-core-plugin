@@ -191,7 +191,11 @@ std::string signature_info_json(const std::string&) {
     if (plugin.empty()) return json::object({{"status", json::quote("unknown")}});
     std::vector<std::pair<fs::path, std::string>> files = {{plugin, plugin.filename().u8string()}};
     const std::string engines = plugin_engine_dir();
+#if defined(GFM_NO_LICENSE)
     for (const char* e : {"gfm-mail-engine.exe", "gfm-sql-engine.exe"})
+#else
+    for (const char* e : {"gfm-mail-engine.exe", "gfm-sql-engine.exe", "gfm-license-engine.exe"})
+#endif
         files.emplace_back(fs::u8path(engines) / e, std::string("gFM Core Engines/") + e);
 
     std::string worst = "signed", signer;

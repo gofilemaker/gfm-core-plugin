@@ -44,7 +44,9 @@ add_library(gfm_util STATIC src/util/util.cpp src/util/archive.cpp src/xml/xml.c
   src/biz/decimal.cpp src/biz/iban.cpp src/biz/text.cpp src/biz/payment.cpp src/biz/bank.cpp src/biz/xml_reader.cpp src/biz/einvoice_read.cpp src/biz/einvoice_calc.cpp src/biz/einvoice_write.cpp src/biz/einvoice_view.cpp src/biz/einvoice_normalize.cpp src/biz/einvoice_map.cpp src/biz/einvoice_catalog.cpp
   src/biz/einvoice_swissqr.cpp src/biz/swissqr.cpp
   # Einstellungen und Texte in 10 Sprachen (seit 0.15.0), SDK-frei
-  src/core/settings.cpp src/core/i18n.cpp)
+  src/core/settings.cpp src/core/i18n.cpp
+  # Einzelfunktionen GFM_Modul_Funktion mit festen Nummern (seit 0.15.1), SDK-frei
+  src/core/typeahead.cpp)
 target_include_directories(gfm_util PUBLIC include src)
 set_target_properties(gfm_util PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # libxml2 (MIT): macOS bringt sie mit; Windows z. B. über vcpkg (libxml2:x64-windows-static),
@@ -102,6 +104,45 @@ target_link_libraries(gfm_pdf PUBLIC gfm_util ZLIB::ZLIB)
 target_include_directories(gfm_pdf PUBLIC include src)
 set_target_properties(gfm_pdf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# ---- Lizenzmodul: Mbed TLS (nur TF-PSA-Crypto, Apache-2.0) und SDK-freier Kern --------------
+# Quelltext über tools/hole-mbedtls.sh (feste Prüfsumme); Bausteine in third_party/mbedtls_config_gfm.h.
+# GFM_WITH_LICENSE=OFF: ohne License.*, Lizenztests und Mbed TLS (wie GFM_OHNE_LIZENZ=1 in tools/build-mac.sh).
+option(GFM_WITH_LICENSE "Lizenzmodul (License.*) mitbauen" OFF)
+if(GFM_WITH_LICENSE)
+set(MBEDTLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../_local/third_party/mbedtls-4.1.2" CACHE PATH "Mbed-TLS-Quelltext")
+set(GFM_MBED "${MBEDTLS_DIR}/tf-psa-crypto")
+if(NOT EXISTS "${GFM_MBED}/include/psa/crypto.h")
+  message(FATAL_ERROR "Mbed TLS fehlt in ${MBEDTLS_DIR} – zuerst tools/hole-mbedtls.sh ausführen oder -DMBEDTLS_DIR setzen.")
+endif()
+file(GLOB GFM_MBED_SOURCES "${GFM_MBED}/core/*.c" "${GFM_MBED}/drivers/builtin/src/*.c" "${GFM_MBED}/extras/*.c"
+     "${GFM_MBED}/platform/*.c" "${GFM_MBED}/utilities/*.c")
+add_library(gfm_mbedcrypto STATIC ${GFM_MBED_SOURCES})
+target_compile_definitions(gfm_mbedcrypto PUBLIC TF_PSA_CRYPTO_CONFIG_FILE="mbedtls_config_gfm.h")
+target_include_directories(gfm_mbedcrypto SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/third_party" "${GFM_MBED}/include"
+                           "${GFM_MBED}/drivers/builtin/include")
+target_include_directories(gfm_mbedcrypto PRIVATE "${GFM_MBED}/core" "${GFM_MBED}/dispatch" "${GFM_MBED}/extras"
+                           "${GFM_MBED}/platform" "${GFM_MBED}/utilities" "${GFM_MBED}/drivers/builtin/src")
+set_target_properties(gfm_mbedcrypto PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+if(MSVC)
+  target_compile_options(gfm_mbedcrypto PRIVATE /W0)
+else()
+  target_compile_options(gfm_mbedcrypto PRIVATE -w)
+endif()
+add_library(gfm_license STATIC src/license/claims.cpp src/license/jws.cpp src/license/evaluate.cpp src/license/protocol.cpp
+            src/license/hostid.cpp src/license/secret_store.cpp src/license/sales.cpp)
+target_link_libraries(gfm_license PUBLIC gfm_util gfm_mbedcrypto)
+set_target_properties(gfm_license PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(APPLE)
+  target_link_libraries(gfm_license PUBLIC "-framework Security" "-framework IOKit" "-framework CoreFoundation")
+elseif(WIN32)
+  target_link_libraries(gfm_license PUBLIC advapi32 bcrypt)
+endif()
+set(GFM_LICENSE_LIB gfm_license)
+else()
+  add_compile_definitions(GFM_NO_LICENSE=1)
+  set(GFM_LICENSE_LIB "")
+endif()
+
 # Kindprozesse mit Pipes (POSIX: posix_spawn; Windows: CreateProcessW mit Job-Objekt)
 add_library(gfm_process STATIC src/process/process.cpp)
 # Client für die Engines (Mail, SQL) – braucht die FMX-Hilfen (fmx.h), daher im Plugin-Ziel:
@@ -118,7 +159,7 @@ if(APPLE)
   set_source_files_properties(tests/media_probe_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 endif()
 add_executable(gfm_unit_tests ${GFM_TEST_SOURCES})
-target_link_libraries(gfm_unit_tests PRIVATE gfm_util gfm_image gfm_pdf gfm_process)
+target_link_libraries(gfm_unit_tests PRIVATE gfm_util gfm_image gfm_pdf gfm_process ${GFM_LICENSE_LIB})
 if(APPLE)
   target_link_libraries(gfm_unit_tests PRIVATE "-framework CoreText")
 endif()
@@ -157,6 +198,9 @@ set(GFM_PLUGIN_SOURCES
   modules/biz/einvoice_module.cpp
   modules/biz/swissqr_module.cpp
   src/engine/engine_client.cpp)
+if(GFM_WITH_LICENSE)
+  list(APPEND GFM_PLUGIN_SOURCES modules/license/license_module.cpp)
+endif()
 if(APPLE)
   list(APPEND GFM_PLUGIN_SOURCES modules/ui/ui_mac.mm modules/ui/prefs_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm
        modules/scan/scan_mac.mm)
@@ -224,4 +268,4 @@ else()
 endif()
 
 target_include_directories(gfm_plugin PRIVATE include src)
-target_link_libraries(gfm_plugin PRIVATE gfm_image gfm_pdf gfm_process)
+target_link_libraries(gfm_plugin PRIVATE gfm_image gfm_pdf gfm_process ${GFM_LICENSE_LIB})

@@ -37,18 +37,54 @@ ZINT_DIR="${ZINT_DIR:-$ROOT/_local/third_party/zint-2.16.0}"
 if [ ! -f "$ZINT_DIR/backend/zint.h" ]; then
   echo "FEHLER: Zint fehlt in $ZINT_DIR – zuerst tools/hole-zint.sh ausführen" >&2; exit 1
 fi
+# Mbed TLS (nur TF-PSA-Crypto, Lizenzmodul): MBEDTLS_DIR, Vorgabe _local/third_party/mbedtls-4.1.2 (tools/hole-mbedtls.sh)
+MBEDTLS_DIR="${MBEDTLS_DIR:-$ROOT/_local/third_party/mbedtls-4.1.2}"
+MBED="$MBEDTLS_DIR/tf-psa-crypto"
+# Ohne Lizenzserver (GFM_OHNE_LIZENZ=1): Plugin und Unit-Tests ohne License.*, Lizenz-Engine und Mbed TLS – für
+# Veröffentlichungen, solange der Lizenzserver nicht freigegeben ist.
+OHNE_LIZENZ="${GFM_OHNE_LIZENZ:-1}"
+if [ "$OHNE_LIZENZ" != 1 ] && [ ! -f "$MBED/include/psa/crypto.h" ]; then
+  echo "FEHLER: Mbed TLS fehlt in $MBEDTLS_DIR – zuerst tools/hole-mbedtls.sh ausführen" >&2; exit 1
+fi
+MBED_DEF=(-DTF_PSA_CRYPTO_CONFIG_FILE='"mbedtls_config_gfm.h"')
+MBED_INC=(-I"$ROOT/plugin/third_party" -isystem "$MBED/include" -isystem "$MBED/drivers/builtin/include")
 CC="${CC:-clang}"
 ZINT_CFLAGS=(-O2 -g -w -arch arm64 -arch x86_64 -mmacosx-version-min="$MACOS_MIN" -DZINT_NO_PNG)
 COMMON=(-std=c++17 -Wall -Wextra -Wpedantic -O2 -g
         -arch arm64 -arch x86_64 -mmacosx-version-min="$MACOS_MIN"
-        -DGFM_VERSION="\"$VERSION\"" -DGFM_BUILD="\"$BUILD_TIME\"" -I"$ROOT/plugin/include" -I"$ROOT/plugin/src" -isystem "$ZINT_DIR/backend" -isystem "$(xcrun --show-sdk-path)/usr/include/libxml2")
+        -DGFM_VERSION="\"$VERSION\"" -DGFM_BUILD="\"$BUILD_TIME\"" -I"$ROOT/plugin/include" -I"$ROOT/plugin/src" -isystem "$ZINT_DIR/backend" -isystem "$(xcrun --show-sdk-path)/usr/include/libxml2"
+        "${MBED_DEF[@]}" "${MBED_INC[@]}")
 
-mkdir -p "$OUT" "$OBJ" "$OBJ/zint"
+mkdir -p "$OUT" "$OBJ" "$OBJ/zint" "$OBJ/mbedtls"
 
 # Frameworks für Bild (ImageIO/CoreGraphics), Texterkennung (Vision) und Drucker (PrintCore)
 MEDIA_FRAMEWORKS=(-framework Foundation -framework ImageIO -framework CoreGraphics -framework Vision
                   -framework ApplicationServices)
 ZINT_OBJS=()
+MBED_OBJS=()
+
+# Lizenzmodul: SDK-freier Kern, auch in Unit-Tests
+LICENSE_SOURCES=(
+  "$ROOT/plugin/src/license/claims.cpp"
+  "$ROOT/plugin/src/license/jws.cpp"
+  "$ROOT/plugin/src/license/evaluate.cpp"
+  "$ROOT/plugin/src/license/protocol.cpp"
+  "$ROOT/plugin/src/license/sales.cpp"
+)
+
+PLUGIN_LICENSE=("$ROOT/plugin/modules/license/license_module.cpp" "$ROOT/plugin/src/license/hostid.cpp"
+                "$ROOT/plugin/src/license/secret_store.cpp" "${LICENSE_SOURCES[@]}")
+TEST_LICENSE=("${LICENSE_SOURCES[@]}" "$ROOT/plugin/src/license/hostid.cpp" "$ROOT/plugin/src/license/secret_store.cpp")
+PLUGIN_DEFS=()
+if [ "$OHNE_LIZENZ" = 1 ]; then
+  PLUGIN_LICENSE=()
+  TEST_LICENSE=()
+  PLUGIN_DEFS=(-DGFM_NO_LICENSE=1)
+fi
+# Feste Funktionsnummern der Einzelfunktionen (plugin/src/core/function_numbers.inc); fehlt im öffentlichen Export
+if [ -f "$ROOT/tools/funktionsnummern.py" ] && [ -f "$ROOT/tools/doku.py" ]; then
+  python3 -I "$ROOT/tools/funktionsnummern.py" pruefen
+fi
 
 # Komfortbefehle: SDK-freier Kern, auch in Unit-Tests und gfm_biz_tool
 BIZ_SOURCES=(
@@ -88,20 +124,44 @@ build_zint() {
   echo "   Zint: ${#ZINT_OBJS[@]} Dateien ($n neu übersetzt)"
 }
 
+# Übersetzt TF-PSA-Crypto einmal (nur geänderte Dateien) nach build/mac/obj/mbedtls/.
+build_mbedtls() {
+  MBED_OBJS=()
+  local n=0 c o cfg="$ROOT/plugin/third_party/mbedtls_config_gfm.h"
+  for c in "$MBED"/core/*.c "$MBED"/drivers/builtin/src/*.c "$MBED"/extras/*.c "$MBED"/platform/*.c "$MBED"/utilities/*.c; do
+    o="$OBJ/mbedtls/$(basename "$(dirname "$c")")_$(basename "${c%.c}").o"
+    if [ ! -f "$o" ] || [ "$c" -nt "$o" ] || [ "$cfg" -nt "$o" ]; then
+      "$CC" -std=c99 -O2 -g -w -ffunction-sections -fdata-sections -arch arm64 -arch x86_64 -mmacosx-version-min="$MACOS_MIN" \
+        "${MBED_DEF[@]}" -I"$ROOT/plugin/third_party" -I"$MBED/include" -I"$MBED/drivers/builtin/include" -I"$MBED/core" \
+        -I"$MBED/dispatch" -I"$MBED/extras" -I"$MBED/platform" -I"$MBED/utilities" -I"$MBED/drivers/builtin/src" -c "$c" -o "$o"
+      n=$((n + 1))
+    fi
+    MBED_OBJS+=("$o")
+  done
+  echo "   Mbed TLS: ${#MBED_OBJS[@]} Dateien ($n neu übersetzt)"
+}
+
 build_tests() {
   echo "== Unit-Tests"
   build_zint
+  local mbed=()
+  if [ "$OHNE_LIZENZ" = 1 ]; then
+    echo "   ohne Lizenzserver (GFM_OHNE_LIZENZ=1): ohne Lizenztests"
+  else
+    build_mbedtls
+    mbed=("${MBED_OBJS[@]}")
+  fi
   "$CXX" "${COMMON[@]}" -x objective-c++ -fobjc-arc -c "$ROOT/plugin/src/image/image_mac.mm" -o "$OBJ/test_image_mac.o"
   "$CXX" "${COMMON[@]}" -x objective-c++ -fobjc-arc -c "$ROOT/plugin/tests/media_probe_mac.mm" -o "$OBJ/test_media_probe.o"
-  "$CXX" "${COMMON[@]}" \
+  "$CXX" "${COMMON[@]}" ${PLUGIN_DEFS[@]+"${PLUGIN_DEFS[@]}"} \
     "$ROOT/plugin/src/util/util.cpp" "$ROOT/plugin/src/util/archive.cpp" "$ROOT/plugin/src/xml/xml.cpp" "$ROOT/plugin/src/xml/xsd.cpp" \
     "$ROOT/plugin/src/image/image.cpp" "$ROOT/plugin/src/barcode/barcode.cpp" \
     "$ROOT/plugin/src/pdf/pdf.cpp" "$ROOT/plugin/src/pdf/pdfa.cpp" "$ROOT/plugin/src/pdf/image_pdf.cpp" \
-    "$ROOT/plugin/src/process/process.cpp" "${BIZ_SOURCES[@]}" \
-    "$ROOT/plugin/src/core/settings.cpp" "$ROOT/plugin/src/core/i18n.cpp" \
-    "$OBJ/test_image_mac.o" "$OBJ/test_media_probe.o" "${ZINT_OBJS[@]}" \
+    "$ROOT/plugin/src/process/process.cpp" "${BIZ_SOURCES[@]}" ${TEST_LICENSE[@]+"${TEST_LICENSE[@]}"} \
+    "$ROOT/plugin/src/core/settings.cpp" "$ROOT/plugin/src/core/i18n.cpp" "$ROOT/plugin/src/core/typeahead.cpp" \
+    "$OBJ/test_image_mac.o" "$OBJ/test_media_probe.o" "${ZINT_OBJS[@]}" ${mbed[@]+"${mbed[@]}"} \
     "$ROOT/plugin/tests/unit_tests.cpp" \
-    -framework CoreFoundation "${MEDIA_FRAMEWORKS[@]}" -framework CoreText -lxml2 -lz -o "$OUT/gfm_unit_tests"
+    -framework CoreFoundation "${MEDIA_FRAMEWORKS[@]}" -framework CoreText -framework Security -framework IOKit -lxml2 -lz -o "$OUT/gfm_unit_tests"
   "$OUT/gfm_unit_tests"
   echo "== Prüfwerkzeug Komfortbefehle (gfm_biz_tool)"
   "$CXX" "${COMMON[@]}" "$ROOT/plugin/src/util/util.cpp" "$ROOT/plugin/src/xml/xml.cpp" "$ROOT/plugin/src/xml/xsd.cpp" "$ROOT/plugin/src/pdf/pdf.cpp" \
@@ -133,7 +193,23 @@ find_framework_dir() {
 
 # Engines (Rust, engine/mail und engine/sql) als Universal-Binaries nach build/mac/<name>.
 # Rust kommt aus _local/third_party/rust (projektlokal, ADR-0006) oder aus dem PATH.
-ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine)
+ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine license:gfm-license-engine)
+if [ "$OHNE_LIZENZ" = 1 ]; then ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine); fi
+
+# Kopf der Fremdlizenzen; ohne Lizenzmodul (GFM_OHNE_LIZENZ=1) ohne den letzten Abschnitt (Mbed TLS).
+notices_kopf() {
+  local src="$ROOT/plugin/third_party/THIRD_PARTY_NOTICES.txt"
+  if [ "$OHNE_LIZENZ" = 1 ]; then
+    python3 -I -c '
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+i = t.find("\n" + "=" * 80 + "\nMbed TLS ")
+if i < 0: i = len(t)  # öffentlicher Export: Abschnitt schon entfernt
+sys.stdout.write(t[:i].rstrip("\n") + "\n")' "$src"
+  else
+    cat "$src"
+  fi
+}
 build_engine() {
   echo "== Engines"
   local rdir="${RUST_DIR:-$ROOT/_local/third_party/rust}"
@@ -170,6 +246,7 @@ build_plugin() {
     "$ROOT/plugin/src/core/plugin.cpp"
     "$ROOT/plugin/src/core/settings.cpp"
     "$ROOT/plugin/src/core/i18n.cpp"
+    "$ROOT/plugin/src/core/typeahead.cpp"
     "$ROOT/plugin/modules/core/core_module.cpp"
     "$ROOT/plugin/modules/sql/sql_module.cpp"
     "$ROOT/plugin/modules/file/file_module.cpp"
@@ -192,6 +269,7 @@ build_plugin() {
     "$ROOT/plugin/modules/process/process_module.cpp"
     "$ROOT/plugin/modules/mail/mail_module.cpp"
     "$ROOT/plugin/modules/mysql/mysql_module.cpp"
+    ${PLUGIN_LICENSE[@]+"${PLUGIN_LICENSE[@]}"}
     "$ROOT/plugin/modules/biz/biz_io.cpp"
     "$ROOT/plugin/modules/biz/payment_module.cpp"
     "$ROOT/plugin/modules/biz/text_module.cpp"
@@ -200,13 +278,20 @@ build_plugin() {
     "${BIZ_SOURCES[@]}"
   )
   build_zint
+  local mbed=()
+  if [ "$OHNE_LIZENZ" = 1 ]; then
+    echo "   ohne Lizenzserver (GFM_OHNE_LIZENZ=1): kein License.*, keine Lizenz-Engine, kein Mbed TLS"
+  else
+    build_mbedtls
+    mbed=("${MBED_OBJS[@]}")
+  fi
   local objs=()
   for s in "${sources[@]}"; do
     local base="$(basename "$s")"
     local o="$OBJ/${base%.*}.o"
     local extra=()
     case "$s" in *.mm) extra=(-x objective-c++ -fobjc-arc) ;; esac
-    "$CXX" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} -iframework "$fw" -c "$s" -o "$o"
+    "$CXX" "${COMMON[@]}" ${PLUGIN_DEFS[@]+"${PLUGIN_DEFS[@]}"} ${extra[@]+"${extra[@]}"} -iframework "$fw" -c "$s" -o "$o"
     objs+=("$o")
   done
 
@@ -217,7 +302,7 @@ build_plugin() {
   # zur Linkzeit (macOS 14); sie wird ausgefiltert, alle anderen Meldungen bleiben sichtbar.
   "$CXX" "${COMMON[@]}" -bundle -F"$fw" -weak_framework FMWrapper -framework CoreFoundation -framework AppKit -framework QuartzCore -framework EventKit -framework Contacts -framework ImageCaptureCore -framework Quartz -framework Security -framework IOKit -framework SystemConfiguration "${MEDIA_FRAMEWORKS[@]}" -lxml2 -lz \
     -Wl,-exported_symbol,_FMExternCallProc \
-    "${objs[@]}" "${ZINT_OBJS[@]}" -o "$bundle/Contents/MacOS/gFM Core" 2>&1 \
+    "${objs[@]}" "${ZINT_OBJS[@]}" ${mbed[@]+"${mbed[@]}"} -o "$bundle/Contents/MacOS/gFM Core" 2>&1 \
     | { grep -v "linking with dylib '@rpath/FMWrapper.framework" || true; } >&2
 
   sed -e 's/\${MACOSX_BUNDLE_EXECUTABLE_NAME}/gFM Core/' \
@@ -234,7 +319,8 @@ build_plugin() {
   # Lizenzhinweise: Kopf (Zint …) plus alle Rust-Pakete der Engines mit ihren Lizenztexten.
   local edirs=() e
   for e in "${ENGINES[@]}"; do edirs+=("$ROOT/engine/${e%%:*}"); done
-  python3 -I "$ROOT/tools/lizenzen.py" --kopf "$ROOT/plugin/third_party/THIRD_PARTY_NOTICES.txt" \
+  notices_kopf > "$OBJ/notices-kopf.txt"
+  python3 -I "$ROOT/tools/lizenzen.py" --kopf "$OBJ/notices-kopf.txt" \
     --ziel aarch64-apple-darwin --ziel x86_64-apple-darwin \
     --ausgabe "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.txt" "${edirs[@]}"
   mkdir -p "$bundle/Contents/Helpers"

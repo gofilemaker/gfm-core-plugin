@@ -93,6 +93,7 @@ inline constexpr Code PdfUnsupported        {"PDF_UNSUPPORTED", 7004};      // F
 inline constexpr Code PdfAttachmentNotFound {"PDF_ATTACHMENT_NOT_FOUND", 7005};
 inline constexpr Code PdfTooLarge           {"PDF_TOO_LARGE", 7006};        // Grenze für entpackte Daten
 inline constexpr Code PdfFontsNotEmbedded   {"PDF_FONTS_NOT_EMBEDDED", 7007};  // PDF/A unmöglich: Schriften fehlen in der Datei
+inline constexpr Code PdfaNotPossible       {"PDF_PDFA_NOT_POSSIBLE", 7008};   // PDF/A unmöglich ohne Neuzeichnen (Detail: problems)
 inline constexpr Code EInvoiceProfile       {"EINVOICE_UNKNOWN_PROFILE", 7010};  // XML-Profil nicht erkannt
 inline constexpr Code EInvoiceInvalid       {"EINVOICE_INVALID", 7011};          // Rechnungsdaten unvollständig/widersprüchlich (detail.problems)
 inline constexpr Code EInvoiceFormat        {"EINVOICE_UNSUPPORTED_FORMAT", 7012};  // gewünschtes Format unbekannt
