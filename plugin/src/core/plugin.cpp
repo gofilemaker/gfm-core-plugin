@@ -229,6 +229,8 @@ void do_init(FMX_ExternCallPtr pb) {
         trace("Init: mail");
         gfm::register_mysql_module();
         trace("Init: mysql");
+        gfm::register_ai_module();
+        trace("Init: ai");
 #if !defined(GFM_NO_LICENSE)  // Build ohne Lizenzserver: GFM_OHNE_LIZENZ=1 (tools/build-mac.sh, build-cross.sh)
         gfm::register_license_module();
         trace("Init: license");
@@ -252,6 +254,7 @@ void do_init(FMX_ExternCallPtr pb) {
             *plugin_id(), kFunctionIdGFM, *name, *prototype, *description, 1, -1, flags, Dispatch);
         if (e == 0) pb->result = static_cast<FMX_PtrType>(kCurrentExtnVersion);
         if (e == 0) register_aliases();
+        if (e == 0) gfm::ui_startup();  // Absturzschutz nach dem Austausch einer älteren Version (macOS)
         gfm::write_log(e == 0 ? "info" : "error",
                        std::string("Init ") + gfm::kVersion + ": host=" + std::to_string(int(pb->parm1)) +
                            " app=\"" + rt.appVersion + "\" extn=" + std::to_string(int(pb->extnVersion)) +
@@ -272,6 +275,10 @@ void do_shutdown() {
     }
     try {
         gfm::mysql_shutdown();
+    } catch (...) {
+    }
+    try {
+        gfm::ai_shutdown();
     } catch (...) {
     }
 #if !defined(GFM_NO_LICENSE)
@@ -373,6 +380,7 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
                 try {
                     gfm::mail_on_idle();
                     gfm::mysql_on_idle();
+                    gfm::ai_on_idle();
                     gfm::process_on_idle(pb->parm1);
                     gfm::sql_on_idle(pb->parm1);
                 } catch (...) {
@@ -383,6 +391,10 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
             gfm::clear_session(static_cast<fmx::ptrtype>(pb->parm2));
             try {
                 gfm::process_release_session(static_cast<fmx::ptrtype>(pb->parm2));
+            } catch (...) {
+            }
+            try {
+                gfm::ai_release_session(static_cast<fmx::ptrtype>(pb->parm2));
             } catch (...) {
             }
 #if !defined(GFM_NO_LICENSE)

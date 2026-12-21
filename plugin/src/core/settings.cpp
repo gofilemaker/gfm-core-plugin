@@ -17,6 +17,13 @@
 #elif defined(_WIN32)
 #include "util/win.h"
 #endif
+#if !defined(_WIN32)
+#include <dlfcn.h>
+#include <pwd.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+#endif
 
 namespace gfm::settings {
 namespace {
@@ -118,33 +125,141 @@ long long folder_bytes(const fs::path& dir) {
 
 }  // namespace
 
-std::string config_dir() {
-#if defined(__APPLE__)
+#if !defined(_WIN32)
+namespace {
+// Heimatordner: $HOME, sonst der des Kontos aus der Benutzerdatenbank. FileMaker Server unter Linux startet seine
+// Dienste über systemd ohne HOME (Umgebung nur LANG/LC_MESSAGES); ohne diesen Rückgriff gäbe es dort keinen
+// Einstellungsordner, also weder settings.json noch ai-policy.json noch ausgepackte Engines.
+std::string home_dir() {
     const char* home = std::getenv("HOME");
-    return home && *home ? (fs::u8path(home) / "Library" / "Application Support" / "gFM Core").u8string() : std::string();
-#elif defined(_WIN32)
+    if (home && *home) return home;
+    long n = sysconf(_SC_GETPW_R_SIZE_MAX);
+    std::vector<char> buf(n > 0 ? static_cast<size_t>(n) : 16384);
+    struct passwd pw{};
+    struct passwd* res = nullptr;
+    if (getpwuid_r(getuid(), &pw, buf.data(), buf.size(), &res) == 0 && res && res->pw_dir && *res->pw_dir)
+        return res->pw_dir;
+    return std::string();
+}
+
+#if defined(__APPLE__)
+constexpr const char* kFallbackName = "gFM Core";
+constexpr const char* kFallbackLogs = "Logs";
+#else
+constexpr const char* kFallbackName = "gfm-core";
+constexpr const char* kFallbackLogs = "logs";
+#endif
+
+// Ersatzordner neben dem Plugin, wenn es keinen nutzbaren Heimatordner gibt: Das Installationsprogramm von FileMaker
+// Server unter Linux legt das Konto fmserver mit /home/fmserver an, aber nicht den Ordner. Linux:
+// „<Ordner von gFM Core.fmx>/gfm-core“ (auf dem Server …/Database Server/Extensions/gfm-core), macOS:
+// „<Ordner von gFM Core.fmplugin>/gFM Core“ – nie im signierten Paket.
+std::string fallback_dir() {
+    static const std::string dir = [] {
+        Dl_info info{};
+        if (!dladdr(reinterpret_cast<const void*>(&fallback_dir), &info) || !info.dli_fname) return std::string();
+        fs::path p = fs::u8path(info.dli_fname);
+        std::error_code ec;
+        const fs::path c = fs::weakly_canonical(p, ec);
+        if (!ec) p = c;
+        fs::path folder = p.parent_path();
+#if defined(__APPLE__)
+        // …/gFM Core.fmplugin/Contents/MacOS/gFM Core → Ordner, in dem das Paket liegt
+        if (folder.filename() == "MacOS" && folder.parent_path().filename() == "Contents")
+            folder = folder.parent_path().parent_path().parent_path();
+#endif
+        return folder.empty() ? std::string() : (folder / kFallbackName).u8string();
+    }();
+    return dir;
+}
+
+bool is_dir(const std::string& p) {
+    std::error_code ec;
+    return !p.empty() && fs::is_directory(fs::u8path(p), ec);
+}
+
+// Gibt den Einstellungsordner im Heimatordner zurück, wenn er nutzbar ist (vorhanden oder anlegbar), sonst leer.
+std::string home_config(const std::string& home) {
+    if (home.empty()) return std::string();
+#if defined(__APPLE__)
+    const std::string dir = (fs::u8path(home) / "Library" / "Application Support" / "gFM Core").u8string();
+#else
+    const std::string dir = (fs::u8path(home) / ".config" / "gfm-core").u8string();
+#endif
+    if (is_dir(dir)) return dir;
+    return is_dir(home) && ::access(home.c_str(), W_OK) == 0 ? dir : std::string();
+}
+
+// Reihenfolge: ein schon vorhandener Ersatzordner bleibt (sonst wanderten Einstellungen, Richtlinien und Lizenzdaten,
+// sobald jemand den Heimatordner nachträglich anlegt), dann der Heimatordner, dann der Ersatzordner.
+std::string resolved_config(bool* fallback) {
+    if (fallback) *fallback = false;
+    const std::string fb = fallback_dir();
+    if (is_dir(fb)) {
+        if (fallback) *fallback = true;
+        return fb;
+    }
+    const std::string home = home_dir();
+    const std::string primary = home_config(home);
+    if (!primary.empty()) return primary;
+    if (!fb.empty()) {
+        // Gleich anlegen, nur für das Konto des Dienstes (0700): Der Ordner von FileMaker Server ist für die Gruppe
+        // fmsadmin beschreibbar, der Ersatzordner enthält aber Richtlinien und Lizenzdaten. Angelegt bleibt die Wahl stabil.
+        ::mkdir(fb.c_str(), 0700);
+        if (fallback) *fallback = true;
+        return fb;
+    }
+#if defined(__APPLE__)
+    return home.empty() ? std::string() : (fs::u8path(home) / "Library" / "Application Support" / "gFM Core").u8string();
+#else
+    return home.empty() ? std::string() : (fs::u8path(home) / ".config" / "gfm-core").u8string();
+#endif
+}
+}  // namespace
+#endif
+
+std::string config_dir() {
+#if defined(_WIN32)
     const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
     return base && *base ? (fs::path(base) / L"gFM Core").u8string() : std::string();
 #else
+#if !defined(__APPLE__)
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     if (xdg && *xdg) return (fs::u8path(xdg) / "gfm-core").u8string();
-    const char* home = std::getenv("HOME");
-    return home && *home ? (fs::u8path(home) / ".config" / "gfm-core").u8string() : std::string();
+#endif
+    return resolved_config(nullptr);
 #endif
 }
 
 std::string log_dir() {
-#if defined(__APPLE__)
-    const char* home = std::getenv("HOME");
-    return home && *home ? (fs::u8path(home) / "Library" / "Logs" / "gFM Core").u8string() : std::string();
-#elif defined(_WIN32)
+#if defined(_WIN32)
     const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
     return base && *base ? (fs::path(base) / L"gFM Core" / L"Logs").u8string() : std::string();
 #else
-    const char* home = std::getenv("HOME");
-    return home && *home ? (fs::u8path(home) / ".local" / "state" / "gfm-core").u8string() : std::string();
+#if !defined(__APPLE__)
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    const bool explicitConfig = xdg && *xdg;
+#else
+    const bool explicitConfig = false;
+#endif
+    bool fallback = false;
+    const std::string cfg = explicitConfig ? std::string() : resolved_config(&fallback);
+    if (fallback) return (fs::u8path(cfg) / kFallbackLogs).u8string();
+    const std::string home = home_dir();
+    if (home.empty()) return std::string();
+#if defined(__APPLE__)
+    return (fs::u8path(home) / "Library" / "Logs" / "gFM Core").u8string();
+#else
+    return (fs::u8path(home) / ".local" / "state" / "gfm-core").u8string();
+#endif
 #endif
 }
+
+#if !defined(_WIN32)
+std::string fallback_config_dir() { return fallback_dir(); }
+#else
+std::string fallback_config_dir() { return std::string(); }
+#endif
 
 std::string settings_path() {
     const std::string d = config_dir();

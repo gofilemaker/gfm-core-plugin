@@ -134,8 +134,9 @@ std::vector<uint8_t> encode(const Bitmap& bmp, const std::string& format, int qu
         }
         CFPtr<CGImageRef> img = make_cgimage(*src);
         CFPtr<CFMutableDataRef> out(CFDataCreateMutable(nullptr, 0));
-        CFPtr<CGImageDestinationRef> dst(
-            CGImageDestinationCreateWithData(out.get(), jpeg ? CFSTR("public.jpeg") : CFSTR("public.png"), 1, nullptr));
+        // Typ zur Laufzeit erzeugt, kein CFSTR: ImageIO darf ihn über das Entladen des Plugins hinaus behalten.
+        CFPtr<CFStringRef> type(CFStringCreateWithCString(nullptr, jpeg ? "public.jpeg" : "public.png", kCFStringEncodingASCII));
+        CFPtr<CGImageDestinationRef> dst(CGImageDestinationCreateWithData(out.get(), type.get(), 1, nullptr));
         if (!dst) throw Error(err::ImageEncodeError, "Bildausgabe nicht verfügbar");
         const double q = std::clamp(quality, 0, 100) / 100.0;
         NSMutableDictionary* opts = [NSMutableDictionary dictionary];

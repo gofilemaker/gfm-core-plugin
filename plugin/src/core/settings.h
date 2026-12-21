@@ -19,10 +19,15 @@ struct Values {
 };
 
 // Ordner: macOS ~/Library/Application Support/gFM Core, Windows %LOCALAPPDATA%\gFM Core,
-// Linux $XDG_CONFIG_HOME/gfm-core bzw. ~/.config/gfm-core. Leer, wenn er sich nicht bestimmen lässt.
+// Linux $XDG_CONFIG_HOME/gfm-core bzw. ~/.config/gfm-core. Ohne HOME gilt der Heimatordner aus der Benutzerdatenbank;
+// ist der nicht nutzbar (FileMaker Server unter Linux: /home/fmserver fehlt) oder gibt es den Ersatzordner schon, der
+// Ersatzordner neben dem Plugin (fallback_config_dir). Leer, wenn er sich nicht bestimmen lässt.
 std::string config_dir();
-// Protokollordner: macOS ~/Library/Logs/gFM Core, Windows %LOCALAPPDATA%\gFM Core\Logs, Linux ~/.local/state/gfm-core
+// Protokollordner: macOS ~/Library/Logs/gFM Core, Windows %LOCALAPPDATA%\gFM Core\Logs, Linux ~/.local/state/gfm-core;
+// mit Ersatzordner <Ersatzordner>/Logs (macOS) bzw. /logs (Linux)
 std::string log_dir();
+// Ersatzordner neben dem Plugin, den config_dir() ohne nutzbaren Heimatordner nimmt (Linux, macOS; Windows: leer)
+std::string fallback_config_dir();
 std::string settings_path();  // <config_dir>/settings.json
 
 Values get();  // aktuelle Werte (beim ersten Aufruf aus settings.json gelesen)

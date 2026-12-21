@@ -5,6 +5,10 @@
 // Einstellungen (Sprache, Protokoll, Diagnose, Fortschrittsfenster, Engines, freigegebene Programme).
 // Änderungen gelten sofort und landen in settings.json (core/settings.cpp). Texte in 10 Sprachen (core/i18n.cpp);
 // wechselt die Sprache, baut sich das Fenster neu auf.
+//
+// Das Fenster kann das Entladen des Plugins überleben (mac_lifetime.h): Alle Zeichenketten entstehen zur Laufzeit,
+// die Ansichten sind reine AppKit-Klassen (Koordinaten von oben rechnet top_rect() um, statt einer eigenen
+// NSView-Unterklasse), und nach dem modalen Lauf baut retire_window() das Fenster ab.
 #import <AppKit/AppKit.h>
 
 #include <filesystem>
@@ -13,13 +17,22 @@
 
 #include "core/fmx.h"
 #include "core/settings.h"
+#include "mac_lifetime.h"
 #include "prefs_common.h"
 
 namespace {
 
+using gfm::mac::heap_string;
+
 NSString* ns(const std::string& s) {
     NSString* r = [NSString stringWithUTF8String:s.c_str()];
-    return r ? r : @"";
+    return r ? r : [NSString string];
+}
+
+// Rahmen mit y von oben in einer nicht gespiegelten Ansicht; bleibt oben, falls die Ansicht die Höhe ändert.
+void place(NSView* sub, NSView* in, CGFloat x, CGFloat y, CGFloat w, CGFloat h) {
+    sub.frame = NSMakeRect(x, in.frame.size.height - y - h, w, h);
+    sub.autoresizingMask = NSViewMinYMargin;
 }
 
 std::string str(NSString* s) { return s && s.UTF8String ? std::string(s.UTF8String) : std::string(); }
@@ -36,14 +49,6 @@ void open_folder(const std::string& dir) {
 
 }  // namespace
 
-@interface GFMFlippedView : NSView
-@end
-@implementation GFMFlippedView
-- (BOOL)isFlipped {
-    return YES;
-}
-@end
-
 @interface GFMPrefsController : NSObject <NSWindowDelegate>
 @property(nonatomic, strong) NSWindow* window;
 @property(nonatomic, strong) NSTabView* tabs;
@@ -58,10 +63,10 @@ void open_folder(const std::string& dir) {
     std::string _lang;
 }
 
-// ---- kleine Bausteine (Koordinaten von oben, GFMFlippedView) ----
+// ---- kleine Bausteine (Koordinaten von oben, place()) ----
 - (NSTextField*)label:(const std::string&)text in:(NSView*)v x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w {
     NSTextField* l = [NSTextField labelWithString:ns(text)];
-    l.frame = NSMakeRect(x, y, w, 20);
+    place(l, v, x, y, w, 20);
     l.lineBreakMode = NSLineBreakByTruncatingTail;
     [v addSubview:l];
     return l;
@@ -75,13 +80,14 @@ void open_folder(const std::string& dir) {
 
 - (NSButton*)button:(const std::string&)title in:(NSView*)v x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w action:(SEL)action {
     NSButton* b = [NSButton buttonWithTitle:ns(title) target:self action:action];
-    b.frame = NSMakeRect(x, y - 4, w, 30);
+    place(b, v, x, y - 4, w, 30);
     [v addSubview:b];
     return b;
 }
 
 - (NSPopUpButton*)popup:(NSView*)v x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w action:(SEL)action {
-    NSPopUpButton* p = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x, y - 3, w, 26) pullsDown:NO];
+    NSPopUpButton* p = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    place(p, v, x, y - 3, w, 26);
     p.target = self;
     p.action = action;
     [v addSubview:p];
@@ -110,7 +116,7 @@ void open_folder(const std::string& dir) {
                                                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
                                                     backing:NSBackingStoreBuffered
                                                       defer:NO];
-        self.window.title = @"gFM Core";
+        self.window.title = heap_string("gFM Core");
         self.window.releasedWhenClosed = NO;
         self.window.delegate = self;
     }
@@ -118,15 +124,15 @@ void open_folder(const std::string& dir) {
     for (NSView* sub in [content.subviews copy]) [sub removeFromSuperview];
 
     self.tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(12, 52, W - 24, H - 64)];
-    NSTabViewItem* info = [[NSTabViewItem alloc] initWithIdentifier:@"info"];
+    NSTabViewItem* info = [[NSTabViewItem alloc] initWithIdentifier:heap_string("info")];
     info.label = ns(T(_lang, "tab.info"));
-    NSTabViewItem* prefs = [[NSTabViewItem alloc] initWithIdentifier:@"settings"];
+    NSTabViewItem* prefs = [[NSTabViewItem alloc] initWithIdentifier:heap_string("settings")];
     prefs.label = ns(T(_lang, "tab.settings"));
     [self.tabs addTabViewItem:info];
     [self.tabs addTabViewItem:prefs];
     const NSRect inner = self.tabs.contentRect;
-    GFMFlippedView* iv = [[GFMFlippedView alloc] initWithFrame:NSMakeRect(0, 0, inner.size.width, inner.size.height)];
-    GFMFlippedView* sv = [[GFMFlippedView alloc] initWithFrame:NSMakeRect(0, 0, inner.size.width, inner.size.height)];
+    NSView* iv = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, inner.size.width, inner.size.height)];
+    NSView* sv = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, inner.size.width, inner.size.height)];
     info.view = iv;
     prefs.view = sv;
     [self buildInfo:iv];
@@ -136,7 +142,7 @@ void open_folder(const std::string& dir) {
 
     NSButton* close = [NSButton buttonWithTitle:ns(T(_lang, "close")) target:self action:@selector(close:)];
     close.frame = NSMakeRect(W - 132, 12, 120, 32);
-    close.keyEquivalent = @"\r";
+    close.keyEquivalent = heap_string("\r");
     [content addSubview:close];
 }
 
@@ -149,7 +155,7 @@ void open_folder(const std::string& dir) {
     }
     NSTextField* title = [self label:"gFM Core" in:v x:20 y:14 w:w - 40];
     title.font = [NSFont boldSystemFontOfSize:22];
-    title.frame = NSMakeRect(20, 12, w - 40, 30);
+    place(title, v, 20, 12, w - 40, 30);
     NSTextField* tag = [self label:T(_lang, "tagline") in:v x:20 y:44 w:w - 40];
     tag.textColor = NSColor.secondaryLabelColor;
 
@@ -187,7 +193,7 @@ void open_folder(const std::string& dir) {
     [self label:T(_lang, "set.language") in:v x:lx y:y w:lw];
     NSPopUpButton* lang = [self popup:v x:cx y:y w:260 action:@selector(changeLanguage:)];
     const std::string autoLang = gfm::settings::resolve_language("auto", gfm::settings::filemaker_language(), gfm::settings::os_language());
-    [self addItem:lang title:fill_in(T(_lang, "set.language.auto"), gfm::i18n::language_name(autoLang)) value:@"auto"];
+    [self addItem:lang title:fill_in(T(_lang, "set.language.auto"), gfm::i18n::language_name(autoLang)) value:heap_string("auto")];
     [lang.menu addItem:[NSMenuItem separatorItem]];
     for (const std::string& code : gfm::settings::languages()) [self addItem:lang title:gfm::i18n::language_name(code) value:ns(code)];
     [self select:lang value:ns(s.language)];
@@ -211,7 +217,7 @@ void open_folder(const std::string& dir) {
     [self button:T(_lang, "set.log.open") in:v x:cx + 130 y:y w:w - cx - 150 action:@selector(openLogFolder:)];
     y += 34;
     NSButton* trace = [NSButton checkboxWithTitle:ns(T(_lang, "set.trace")) target:self action:@selector(changeTrace:)];
-    trace.frame = NSMakeRect(lx - 2, y, w - 40, 22);  // volle Breite (lange Übersetzungen)
+    place(trace, v, lx - 2, y, w - 40, 22);  // volle Breite (lange Übersetzungen)
     trace.state = gfm::settings::trace() || gfm::trace_enabled() ? NSControlStateValueOn : NSControlStateValueOff;
     [v addSubview:trace];
 
@@ -251,7 +257,7 @@ void open_folder(const std::string& dir) {
 
     y += 34;
     NSTextField* note = [NSTextField wrappingLabelWithString:ns(T(_lang, "set.note"))];
-    note.frame = NSMakeRect(lx, y, w - 40, 36);
+    place(note, v, lx, y, w - 40, 36);
     note.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
     note.textColor = NSColor.secondaryLabelColor;
     [v addSubview:note];
@@ -348,10 +354,17 @@ void show_preferences() {
     @autoreleasepool {
         GFMPrefsController* c = [[GFMPrefsController alloc] init];
         [c build];
+        mac::track_window(c.window);
         [c.window center];
         [NSApp runModalForWindow:c.window];
-        [c.window orderOut:nil];
-        c.window.delegate = nil;
+        // Ein noch ausstehender Neuaufbau (Sprachwechsel) hielte den Controller fest und riefe später ins Image.
+        [NSObject cancelPreviousPerformRequestsWithTarget:c];
+        mac::retire_window(c.window);
+        c.window = nil;
+        c.tabs = nil;
+        c.copiedLabel = nil;
+        c.enginesLabel = nil;
+        c.enginesButton = nil;
     }
 }
 

@@ -42,7 +42,7 @@ MBEDTLS_DIR="${MBEDTLS_DIR:-$ROOT/_local/third_party/mbedtls-4.1.2}"
 MBED="$MBEDTLS_DIR/tf-psa-crypto"
 # Ohne Lizenzserver (GFM_OHNE_LIZENZ=1): Plugin und Unit-Tests ohne License.*, Lizenz-Engine und Mbed TLS – für
 # Veröffentlichungen, solange der Lizenzserver nicht freigegeben ist.
-OHNE_LIZENZ="${GFM_OHNE_LIZENZ:-1}"
+OHNE_LIZENZ="${GFM_OHNE_LIZENZ:-0}"
 if [ "$OHNE_LIZENZ" != 1 ] && [ ! -f "$MBED/include/psa/crypto.h" ]; then
   echo "FEHLER: Mbed TLS fehlt in $MBEDTLS_DIR – zuerst tools/hole-mbedtls.sh ausführen" >&2; exit 1
 fi
@@ -70,11 +70,15 @@ LICENSE_SOURCES=(
   "$ROOT/plugin/src/license/evaluate.cpp"
   "$ROOT/plugin/src/license/protocol.cpp"
   "$ROOT/plugin/src/license/sales.cpp"
+  "$ROOT/plugin/src/license/routing.cpp"
+  "$ROOT/plugin/src/license/manage.cpp"
 )
 
-PLUGIN_LICENSE=("$ROOT/plugin/modules/license/license_module.cpp" "$ROOT/plugin/src/license/hostid.cpp"
-                "$ROOT/plugin/src/license/secret_store.cpp" "${LICENSE_SOURCES[@]}")
-TEST_LICENSE=("${LICENSE_SOURCES[@]}" "$ROOT/plugin/src/license/hostid.cpp" "$ROOT/plugin/src/license/secret_store.cpp")
+PLUGIN_LICENSE=("$ROOT/plugin/modules/license/license_module.cpp" "$ROOT/plugin/modules/license/license_admin.cpp"
+                "$ROOT/plugin/src/license/hostid.cpp" "$ROOT/plugin/src/license/secret_store.cpp"
+                "$ROOT/plugin/src/license/device_key.cpp" "${LICENSE_SOURCES[@]}")
+TEST_LICENSE=("${LICENSE_SOURCES[@]}" "$ROOT/plugin/src/license/hostid.cpp" "$ROOT/plugin/src/license/secret_store.cpp"
+              "$ROOT/plugin/src/license/device_key.cpp")
 PLUGIN_DEFS=()
 if [ "$OHNE_LIZENZ" = 1 ]; then
   PLUGIN_LICENSE=()
@@ -106,6 +110,7 @@ BIZ_SOURCES=(
   "$ROOT/plugin/src/biz/swissqr.cpp"
   "$ROOT/plugin/src/biz/swissqr_bill.cpp"
   "$ROOT/plugin/src/image/png.cpp"
+  "$ROOT/plugin/src/ai/ai_util.cpp"
 )
 
 # Übersetzt das Zint-Backend einmal (nur geänderte Dateien) nach build/mac/obj/zint/.
@@ -193,8 +198,8 @@ find_framework_dir() {
 
 # Engines (Rust, engine/mail und engine/sql) als Universal-Binaries nach build/mac/<name>.
 # Rust kommt aus _local/third_party/rust (projektlokal, ADR-0006) oder aus dem PATH.
-ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine license:gfm-license-engine)
-if [ "$OHNE_LIZENZ" = 1 ]; then ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine); fi
+ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine ai:gfm-ai-engine license:gfm-license-engine)
+if [ "$OHNE_LIZENZ" = 1 ]; then ENGINES=(mail:gfm-mail-engine sql:gfm-sql-engine ai:gfm-ai-engine); fi
 
 # Kopf der Fremdlizenzen; ohne Lizenzmodul (GFM_OHNE_LIZENZ=1) ohne den letzten Abschnitt (Mbed TLS).
 notices_kopf() {
@@ -269,6 +274,7 @@ build_plugin() {
     "$ROOT/plugin/modules/process/process_module.cpp"
     "$ROOT/plugin/modules/mail/mail_module.cpp"
     "$ROOT/plugin/modules/mysql/mysql_module.cpp"
+    "$ROOT/plugin/modules/ai/ai_module.cpp"
     ${PLUGIN_LICENSE[@]+"${PLUGIN_LICENSE[@]}"}
     "$ROOT/plugin/modules/biz/biz_io.cpp"
     "$ROOT/plugin/modules/biz/payment_module.cpp"
@@ -304,6 +310,8 @@ build_plugin() {
     -Wl,-exported_symbol,_FMExternCallProc \
     "${objs[@]}" "${ZINT_OBJS[@]}" ${mbed[@]+"${mbed[@]}"} -o "$bundle/Contents/MacOS/gFM Core" 2>&1 \
     | { grep -v "linking with dylib '@rpath/FMWrapper.framework" || true; } >&2
+  # Keine CFString-Konstanten, die AppKit & Co. über das Entladen hinaus behalten (Absturz 16.12./19.12.)
+  python3 -I "$ROOT/tools/pruefe-cfstrings.py" "$bundle/Contents/MacOS/gFM Core"
 
   sed -e 's/\${MACOSX_BUNDLE_EXECUTABLE_NAME}/gFM Core/' \
       -e "s/\${MACOSX_BUNDLE_GUI_IDENTIFIER}/${GFM_BUNDLE_ID:-de.gfm-business.gfmcore}/" \

@@ -46,7 +46,9 @@ add_library(gfm_util STATIC src/util/util.cpp src/util/archive.cpp src/xml/xml.c
   # Einstellungen und Texte in 10 Sprachen (seit 0.15.0), SDK-frei
   src/core/settings.cpp src/core/i18n.cpp
   # Einzelfunktionen GFM_Modul_Funktion mit festen Nummern (seit 0.15.1), SDK-frei
-  src/core/typeahead.cpp)
+  src/core/typeahead.cpp
+  # Modul AI (Block 13): Nachrichten, Optionen, Script-Freigabe, SDK-frei
+  src/ai/ai_util.cpp)
 target_include_directories(gfm_util PUBLIC include src)
 set_target_properties(gfm_util PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # libxml2 (MIT): macOS bringt sie mit; Windows z. B. über vcpkg (libxml2:x64-windows-static),
@@ -107,7 +109,7 @@ set_target_properties(gfm_pdf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # ---- Lizenzmodul: Mbed TLS (nur TF-PSA-Crypto, Apache-2.0) und SDK-freier Kern --------------
 # Quelltext über tools/hole-mbedtls.sh (feste Prüfsumme); Bausteine in third_party/mbedtls_config_gfm.h.
 # GFM_WITH_LICENSE=OFF: ohne License.*, Lizenztests und Mbed TLS (wie GFM_OHNE_LIZENZ=1 in tools/build-mac.sh).
-option(GFM_WITH_LICENSE "Lizenzmodul (License.*) mitbauen" OFF)
+option(GFM_WITH_LICENSE "Lizenzmodul (License.*) mitbauen" ON)
 if(GFM_WITH_LICENSE)
 set(MBEDTLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../_local/third_party/mbedtls-4.1.2" CACHE PATH "Mbed-TLS-Quelltext")
 set(GFM_MBED "${MBEDTLS_DIR}/tf-psa-crypto")
@@ -129,13 +131,14 @@ else()
   target_compile_options(gfm_mbedcrypto PRIVATE -w)
 endif()
 add_library(gfm_license STATIC src/license/claims.cpp src/license/jws.cpp src/license/evaluate.cpp src/license/protocol.cpp
-            src/license/hostid.cpp src/license/secret_store.cpp src/license/sales.cpp)
+            src/license/hostid.cpp src/license/secret_store.cpp src/license/sales.cpp src/license/routing.cpp
+            src/license/manage.cpp src/license/device_key.cpp)
 target_link_libraries(gfm_license PUBLIC gfm_util gfm_mbedcrypto)
 set_target_properties(gfm_license PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(APPLE)
   target_link_libraries(gfm_license PUBLIC "-framework Security" "-framework IOKit" "-framework CoreFoundation")
 elseif(WIN32)
-  target_link_libraries(gfm_license PUBLIC advapi32 bcrypt)
+  target_link_libraries(gfm_license PUBLIC advapi32 bcrypt ncrypt)
 endif()
 set(GFM_LICENSE_LIB gfm_license)
 else()
@@ -192,6 +195,7 @@ set(GFM_PLUGIN_SOURCES
   modules/process/process_module.cpp
   modules/mail/mail_module.cpp
   modules/mysql/mysql_module.cpp
+  modules/ai/ai_module.cpp
   modules/biz/biz_io.cpp
   modules/biz/payment_module.cpp
   modules/biz/text_module.cpp
@@ -199,7 +203,7 @@ set(GFM_PLUGIN_SOURCES
   modules/biz/swissqr_module.cpp
   src/engine/engine_client.cpp)
 if(GFM_WITH_LICENSE)
-  list(APPEND GFM_PLUGIN_SOURCES modules/license/license_module.cpp)
+  list(APPEND GFM_PLUGIN_SOURCES modules/license/license_module.cpp modules/license/license_admin.cpp)
 endif()
 if(APPLE)
   list(APPEND GFM_PLUGIN_SOURCES modules/ui/ui_mac.mm modules/ui/prefs_mac.mm modules/printer/printer_mac.mm modules/pim/pim_mac.mm

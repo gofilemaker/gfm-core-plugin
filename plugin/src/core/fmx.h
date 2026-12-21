@@ -208,10 +208,15 @@ void mysql_shutdown();            // beendet die SQL Engine (schließt alle Verb
 void register_license_module();   // License.* (modules/license/license_module.cpp, spricht die Lizenz-Engine an)
 void license_release_session(fmx::ptrtype session);  // Sitzungszustand von License.Configure freigeben
 void license_shutdown();          // beendet die Lizenz-Engine
+void register_ai_module();        // AI.* (modules/ai/ai_module.cpp, spricht die AI Engine an)
+void ai_on_idle();                // Werkzeugaufrufe und onDone-Rückrufe von KI-Aufträgen ausliefern
+void ai_release_session(fmx::ptrtype session);  // Aufträge und Script-Freigaben einer Sitzung freigeben
+void ai_shutdown();               // beendet die AI Engine
 void register_pim_module();       // Calendar.*, Contacts.* (macOS: pim_mac.mm, EventKit/Contacts)
 void register_scan_module();      // Scan.* (macOS: scan_mac.mm, ImageCaptureCore/ImageKit; Windows: scan_win.cpp, WIA 2.0)
 void scan_shutdown();             // beendet die Scannersuche
-void ui_shutdown();               // schließt das Fortschrittsfenster (vor dem Entladen beim Plugin-Austausch)
+void ui_shutdown();               // baut die Fenster des Plugins ab (vor dem Entladen beim Plugin-Austausch)
+void ui_startup();                // nach dem Laden: verwaiste Fenster einer zuvor entladenen Version festhalten (macOS)
 
 // Versionsnummer kommt aus plugin/VERSION (Build-Skript bzw. CMake setzen GFM_VERSION).
 #ifndef GFM_VERSION

@@ -1,0 +1,26 @@
+[package]
+name = "gfm-ai-engine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+description = "gFM Core AI Engine: lokale KI über Ollama, den Schall AI Local Connector und OpenAI-kompatible Endpunkte, NDJSON auf stdin/stdout"
+publish = false
+
+[[bin]]
+name = "gfm-ai-engine"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+native-tls = "0.2"
+base64 = "0.22"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

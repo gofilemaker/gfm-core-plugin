@@ -1,23 +1,23 @@
 ---
-title: "gFM Core 0.15.1 – function reference for AI agents"
+title: "gFM Core 0.18.0 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.15.1
+version: 0.18.0
 language: en
-date: 2026-12-18
-functions: 194
-modules: 31
+date: 2026-12-21
+functions: 243
+modules: 34
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
 repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.15.1 – function reference for AI agents
+# gFM Core 0.18.0 – function reference for AI agents
 
-gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 194 functions in 31 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
+gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 243 functions in 34 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.15.1):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.18.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -29,6 +29,7 @@ This file is meant for AI agents and developers who write FileMaker calculations
 - [Fundamentals](#fundamentals)
 - [FileMaker essentials](#filemaker-essentials)
 - [Function index](#function-index)
+- [AI module](#ai-module)
 - [Archive module](#archive-module)
 - [Bank module](#bank-module)
 - [Barcode module](#barcode-module)
@@ -44,6 +45,8 @@ This file is meant for AI agents and developers who write FileMaker calculations
 - [Hash module](#hash-module)
 - [IBAN module](#iban-module)
 - [Image module](#image-module)
+- [License module](#license-module)
+- [LicenseAdmin module](#licenseadmin-module)
 - [Mail module](#mail-module)
 - [MySQL module](#mysql-module)
 - [OCR module](#ocr-module)
@@ -84,7 +87,7 @@ This file is meant for AI agents and developers who write FileMaker calculations
 | Operating system | macOS 10.15 (Intel) or 11 (Apple silicon) or later | Windows 10 or 11, 64-bit | x86_64 or arm64 with glibc 2.35 or later (e.g., Ubuntu 22.04) |
 | Plug-in file | `gFM Core.fmplugin` (one file for Intel and Apple silicon) | `gFM Core.fmx64` | `gFM Core.fmx` (one each for x86_64 and arm64) |
 
-So far, gFM Core has been tested in FileMaker Pro 26 on macOS and in FileMaker Pro 21 on Windows 10. FileMaker version 19 or later and the Linux builds for FileMaker Server are supported by design but not yet tested.
+So far, gFM Core has been tested in FileMaker Pro 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64). FileMaker version 19 or later and the Linux build for x86_64 are supported by design but not yet tested.
 
 The plug-in file contains everything gFM Core needs, including the engines for Mail and MySQL. No further installation is required.
 
@@ -134,6 +137,8 @@ Notes:
    - Linux: `/opt/FileMaker/FileMaker Server/Database Server/Extensions/`
 3. Enable “gFM Core” in Admin Console. Alternatively, the “Install Plug-In File” script step installs the plug-in from a server script if Admin Console allows this.
 4. Check: a server script that writes `GFM ( "Core.Version" )` to a field.
+
+On Linux, the FileMaker Server installer creates the account `fmserver` with the home folder `/home/fmserver`, but does not create the folder itself. In that case gFM Core keeps its settings, policies, license data, log and unpacked engines in the folder `gfm-core` next to the plug-in: `/opt/FileMaker/FileMaker Server/Database Server/Extensions/gfm-core`, readable only by the account `fmserver`. Policies such as `ai-policy.json` then belong there as well. `GFM ( "Core.Settings" )` shows which folder applies under `configFolder`. Updating the plug-in leaves the folder in place.
 
 There is no user interface on the server. Functions that need one (dialogs, clipboard, printers, scanners) return `NOT_SUPPORTED_ON_SERVER` there. The progress functions are the exception: on the server they display nothing and only count, so that the same script runs on client and server. For each function, the function reference states whether it runs on the server.
 
@@ -207,7 +212,7 @@ A plug-in runs with all the privileges of the FileMaker process. That is why gFM
 | Windows | `%LOCALAPPDATA%\gFM Core` |
 | Linux | `~/.config/gfm-core` |
 
-On FileMaker Server, the folder of the user account under which the server service runs is used.
+On FileMaker Server, the folder of the user account under which the server service runs is used. If this account has no usable home folder (the normal case on Linux after installing FileMaker Server), it is the folder `gfm-core` next to the plug-in.
 
 ### Overview
 
@@ -275,7 +280,7 @@ Without this file, **test mode** applies here too: only `localhost`, `127.0.0.1`
 
 ### Callbacks and the extended privilege `fmplugin`
 
-Some functions start a FileMaker script later: `Core.ScheduleScript`, `Process.OnData` and the asynchronous requests of Mail and MySQL. FileMaker runs such scripts only if the account has the extended privilege `fmplugin` – provided the file knows this privilege (new files have it). If it is missing, FileMaker rejects the call with error 825, and gFM Core records this in the log.
+Some functions start a FileMaker script later: `Core.ScheduleScript`, `Process.OnData`, the asynchronous requests of Mail and MySQL, and `onDone` and the script tools of the AI module. FileMaker runs such scripts only if the account has the extended privilege `fmplugin` – provided the file knows this privilege (new files have it). If it is missing, FileMaker rejects the call with error 825, and gFM Core records this in the log.
 
 Grant `fmplugin` only to the privilege sets whose accounts need callbacks.
 
@@ -577,6 +582,33 @@ All functions, grouped by module in the order of the module sections below.
 
 | Function | Signature | Purpose | Platforms | Server |
 |---|---|---|---|---|
+| `AI.AddMessage` | `AI.AddMessage ( history ; role ; content { ; options } )` | Appends a message to a history in OpenAI format, the format that FileMaker also uses for the message history. | macOS, Windows, Linux | yes |
+| `AI.AllowScripts` | `AI.AllowScripts ( scripts { ; file } )` | Allows FileMaker scripts that a model may call as a script tool in this session. | macOS, Windows, Linux | yes |
+| `AI.Cancel` | `AI.Cancel ( job )` | Cancels a running job. | macOS, Windows, Linux | yes |
+| `AI.Chat` | `AI.Chat ( connection ; model ; messages { ; options } )` | Sends messages to a language model and returns the response with all details. | macOS, Windows, Linux | yes |
+| `AI.Connect` | `AI.Connect ( name ; connection )` | Creates an AI connection under a name or replaces it. | macOS, Windows, Linux | yes |
+| `AI.Connections` | `AI.Connections` | Lists the connections that have been created, without API keys. | macOS, Windows, Linux | yes |
+| `AI.Disconnect` | `AI.Disconnect { ( name ) }` | Removes a connection. | macOS, Windows, Linux | yes |
+| `AI.Embed` | `AI.Embed ( connection ; model ; text { ; options } )` | Calculates embeddings. | macOS, Windows, Linux | yes |
+| `AI.Engine` | `AI.Engine` | Shows the state of the AI Engine. | macOS, Windows, Linux | yes |
+| `AI.EngineStop` | `AI.EngineStop` | Stops the AI Engine. | macOS, Windows, Linux | yes |
+| `AI.Generate` | `AI.Generate ( connection ; model ; prompt { ; options } )` | Like `AI.Chat`, but returns only the text of the response. | macOS, Windows, Linux | yes |
+| `AI.Hosts` | `AI.Hosts { ( connection ) }` | Lists the AI computers of a connection. | macOS, Windows, Linux | yes |
+| `AI.Image` | `AI.Image ( image { ; options } )` | Prepares an image as a message part. | macOS, Windows, Linux | yes |
+| `AI.JSON` | `AI.JSON ( connection ; model ; prompt { ; schema ; options } )` | Structured output. | macOS, Windows, Linux | yes |
+| `AI.Job` | `AI.Job ( job )` | Queries the state of a job. | macOS, Windows, Linux | yes |
+| `AI.Jobs` | `AI.Jobs` | Lists the jobs of the calling session. | macOS, Windows, Linux | yes |
+| `AI.ModelInfo` | `AI.ModelInfo ( connection ; model )` | Returns the capabilities and key data of a model. | macOS, Windows, Linux | yes |
+| `AI.Models` | `AI.Models { ( connection ; options ) }` | Lists the available models with capabilities, context length and load state. | macOS, Windows, Linux | yes |
+| `AI.Release` | `AI.Release ( job )` | Releases a job and cancels it if it is still running. | macOS, Windows, Linux | yes |
+| `AI.Result` | `AI.Result ( job )` | Fetches the result of a finished job. | macOS, Windows, Linux | yes |
+| `AI.Similarity` | `AI.Similarity ( a ; b )` | Calculates the cosine similarity of two vectors, e.g., two embeddings from `AI.Embed`. | macOS, Windows, Linux | yes |
+| `AI.Start` | `AI.Start ( function ; parameter1 { ; parameter2 ; … } )` | Starts `AI.Chat`, `AI.Generate`, `AI.JSON`, `AI.Embed` or `AI.Vision` as a job in the background and immediately returns the job number. | macOS, Windows, Linux | yes |
+| `AI.StartBatch` | `AI.StartBatch ( function ; connection ; model ; inputs { ; options } )` | Processes many prompts or texts in one job, several at the same time. | macOS, Windows, Linux | yes |
+| `AI.Status` | `AI.Status { ( connection ) }` | Checks whether the server of a connection responds and returns version, latency and key data. | macOS, Windows, Linux | yes |
+| `AI.ToolResult` | `AI.ToolResult ( job ; callId ; result )` | Delivers the result of a tool call to the waiting job. | macOS, Windows, Linux | yes |
+| `AI.Vision` | `AI.Vision ( connection ; model ; image ; prompt { ; options } )` | Image analysis. | macOS, Windows, Linux | yes |
+| `AI.Wait` | `AI.Wait ( job { ; timeoutMs } )` | Waits until a job delivers new text, reports a tool call or ends, for at most the given time. | macOS, Windows, Linux | yes |
 | `Archive.Extract` | `Archive.Extract ( archive ; fileList ; targetFolder )` | Extracts an archive from a container or a file into a folder, either completely or only selected entries. | macOS, Windows, Linux | yes |
 | `Bank.ReadStatement` | `Bank.ReadStatement ( statement { ; options } )` | Reads a bank statement in camt.052, camt.053, camt.054, MT940 or MT942 format and returns it as JSON. | macOS, Windows, Linux | yes |
 | `Barcode.Generate` | `Barcode.Generate ( type ; text { ; width ; height ; rotation ; scale ; transparent ; humanReadable ; encoding ; option1 ; option2 ; option3 ; fileName } )` | Generates a barcode or 2D code as a PNG container. | macOS, Windows, Linux | yes |
@@ -658,6 +690,28 @@ All functions, grouped by module in the order of the module sections below.
 | `Image.Rotate` | `Image.Rotate ( image ; degrees { ; filename } )` | Rotates an image clockwise by a multiple of 90 degrees. | macOS, Windows | yes |
 | `Image.Save` | `Image.Save ( image ; path { ; format ; quality } )` | Writes the image of a container to a file, converted to PNG or JPEG if desired. | macOS, Windows | yes |
 | `Image.Scale` | `Image.Scale ( image ; geometry { ; filename } )` | Changes the size of an image. | macOS, Windows | yes |
+| `License.Configure` | `License.Configure ( json )` | Sets the integration package and the solution for this FileMaker session. | macOS, Windows, Linux | yes |
+| `License.Activate` | `License.Activate ( key { ; options } )` | Activates this installation with a license key at the license server. | macOS, Windows, Linux | yes |
+| `License.Validate` | `License.Validate ( store )` | Renews the proofs at the license server. | macOS, Windows, Linux | yes |
+| `License.Deactivate` | `License.Deactivate ( store )` | Releases this installation at the license server. | macOS, Windows, Linux | yes |
+| `License.Verify` | `License.Verify ( store )` | Checks the license store **offline**. | macOS, Windows, Linux | yes |
+| `License.State` | `License.State` | The last state of this session from `Verify`, `Activate`, `Validate`, or `Deactivate`. | macOS, Windows, Linux | yes |
+| `License.Allowed` | `License.Allowed ( permission )` | Checks a permission against the last state of this session. | macOS, Windows, Linux | yes |
+| `License.Feature` | `License.Feature ( name )` | Reads an attribute of the plan from the last state of this session. | macOS, Windows, Linux | yes |
+| `License.HostHash` | `License.HostHash` | The identifier of this computer for this product. | macOS, Windows, Linux | yes |
+| `License.Forget` | `License.Forget ( installationId )` | Deletes the token and pending operations of an installation **only on this computer**, without asking the server. | macOS, Windows, Linux | yes |
+| `License.AvailablePlans` | `License.AvailablePlans ( { options } )` | Plans and add-on modules from the license server’s signed catalog, for example for a price table in the solution. | macOS, Windows, Linux | yes |
+| `License.CheckoutURL` | `License.CheckoutURL ( plan { ; options } )` | Purchase address for a plan. | macOS, Windows, Linux | yes |
+| `License.CheckoutStatus` | `License.CheckoutStatus ( purchaseId { ; options } )` | Queries the state of a purchase started by `License.CheckoutURL`. | macOS, Windows, Linux | yes |
+| `License.UpgradeURL` | `License.UpgradeURL ( store ; targetPlan { ; options } )` | Signed address for a change to your own license. | macOS, Windows, Linux | yes |
+| `License.PortalURL` | `License.PortalURL ( store { ; area } )` | Signed address of the license portal for this license. | macOS, Windows, Linux | yes |
+| `License.StartTrial` | `License.StartTrial ( { options } )` | Fetches a trial license or free license directly from the solution and activates this installation, without a license key. | macOS, Windows, Linux | yes |
+| `License.Diagnose` | `License.Diagnose` | Information for support, without secrets. | macOS, Windows, Linux | yes |
+| `LicenseAdmin.Pair` | `LicenseAdmin.Pair ( connection ; serverURL ; access { ; options } )` | Pairs this computer with a license server and stores the connection under a name. | macOS, Windows, Linux | yes |
+| `LicenseAdmin.Call` | `LicenseAdmin.Call ( connection ; method ; path { ; json { ; options } } )` | Sends a signed request to the management API of the license server. | macOS, Windows, Linux | yes |
+| `LicenseAdmin.Status` | `LicenseAdmin.Status ( { connection } )` | Shows the connections on this computer without asking the server. | macOS, Windows, Linux | yes |
+| `LicenseAdmin.Unpair` | `LicenseAdmin.Unpair ( connection )` | Unregisters this computer from the server and deletes the key and the connection. | macOS, Windows, Linux | yes |
+| `LicenseAdmin.ConsoleURL` | `LicenseAdmin.ConsoleURL ( connection ; totp )` | Returns a link that opens the license server’s web console without signing in again. | macOS, Windows, Linux | yes |
 | `Mail.Append` | `Mail.Append ( account ; folder ; message { ; options } )` | Stores a message in an IMAP folder, for example a sent message in the folder for sent messages, or a draft. | macOS, Windows, Linux | yes |
 | `Mail.Build` | `Mail.Build ( message { ; options } )` | Builds a finished message in EML format (MIME) from JSON without sending it. | macOS, Windows, Linux | yes |
 | `Mail.Close` | `Mail.Close { ( account ) }` | Immediately closes IMAP connections that are being kept open, instead of after 60 seconds. | macOS, Windows, Linux | yes |
@@ -771,6 +825,1224 @@ All functions, grouped by module in the order of the module sections below.
 | `XML.Validate` | `XML.Validate ( xml { ; schema ; output } )` | Validates XML against an XML schema (XSD 1.0). | macOS, Windows, Linux | yes |
 | `XML.XPath` | `XML.XPath ( xml ; xpath { ; namespaces ; asText } )` | Evaluates an XPath 1.0 expression and returns the first match as text. | macOS, Windows, Linux | yes |
 | `XML.XPathAll` | `XML.XPathAll ( xml ; xpath { ; namespaces ; format } )` | Evaluates an XPath 1.0 expression and returns all matches – as a JSON array or as a list with one value per line. | macOS, Windows, Linux | yes |
+
+## AI module
+
+Use local AI models directly from FileMaker: chat, structured JSON output, image analysis, embeddings and semantic search, tool calling, and background jobs with streaming, progress, batch processing and cancellation. The module talks directly to **Ollama**, to the **Schall AI Local Connector** through its local API, and to any **OpenAI-compatible endpoint** (e.g., Ollama `/v1/`, LM Studio, llama.cpp, vLLM).
+
+The AI module is **free and open source**. It needs no license and works in any FileMaker solution.
+
+**Platforms:** macOS, Windows and Linux, including on FileMaker Server. On the server, `onDone` and script tools are blocked (see `AI.Start`).
+
+**AI Engine:** The work is done by a separate program, the AI Engine. On macOS it is located in the plug-in bundle. On Windows and Linux it is embedded in the plug-in file and is unpacked into the gFM Core settings folder on first use. It starts on the first call of an `AI` function that needs a connection. This keeps network access, TLS and reading the responses outside FileMaker. If the engine crashes, the next call restarts it. Connections and jobs are then lost. `AI.Engine` shows the state, `AI.EngineStop` stops the engine.
+
+**Connections:** Without `AI.Connect`, Ollama on this computer applies (`http://127.0.0.1:11434`). Wherever a parameter `connection` appears, you choose a connection created with `AI.Connect` by its name. Empty means the connection `default`, or Ollama on this computer. Connections apply to all files and sessions until FileMaker quits.
+
+| Key | Meaning |
+|---|---|
+| `type` | `ollama` (default), `connector` (Schall AI Local Connector) or `openai` (any OpenAI-compatible endpoint) |
+| `url` | Address of the server. Defaults: Ollama `http://127.0.0.1:11434`, connector `http://127.0.0.1:57210`. Required for `openai`, e.g., `http://127.0.0.1:1234/v1/` |
+| `apiKey` | API key, sent as `Authorization: Bearer`. Required for the connector (`sac_lk_…`, created in the connector under *Local API*) |
+| `model` | Default model for chat and text when the parameter `model` is empty |
+| `embeddingModel`, `visionModel` | Default models for `AI.Embed` and for requests with images. If not given, `model` applies |
+| `host` | connector only: the AI computer to which the connector forwards requests (`id` from `AI.Hosts`). If not given, the connector chooses |
+| `timeoutMs` | Time limit of a request, 1000–3600000, default 600000 (10 minutes) |
+| `idleTimeoutMs` | longest pause between two parts of the response, 1000–1800000, default 300000 |
+| `connectTimeoutMs` | Time limit for establishing the connection, 200–60000, default 5000 |
+| `tlsPin` | SHA-256 fingerprint of the server certificate (64 hex characters). Counts as verification, even for self-signed certificates |
+| `verifyTls` | `false` = do not verify the certificate. Only with `allowInsecureTls` in the policy |
+| `allowCloudModels` | Ollama only: `true` allows cloud models (`…-cloud`, `:cloud`). Default `false` |
+
+API keys never appear in a result or in the log. Instead of the key, the result shows `"apiKey": "gesetzt"` (German for “set”). Prompts and responses are not logged either.
+
+**Policy `ai-policy.json`:** The engine connects only to permitted targets. If the file is missing, it reaches only this computer (`localhost`, `127.0.0.0/8`, `::1`), that is, Ollama and the connector on the same device, but nothing on the network. The file is located in the gFM Core settings folder (macOS: `~/Library/Application Support/gFM Core`, Windows: `%LOCALAPPDATA%\gFM Core`, Linux: `~/.config/gfm-core`), namely that of the user account under which FileMaker or FileMaker Server runs. The engine reads it at startup. After a change, call `AI.EngineStop`.
+
+| Key | Meaning |
+|---|---|
+| `mode` | `local` (default) or `lan`: additionally private addresses (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10). A name counts as private only if all of its addresses are private |
+| `allowHosts` | additional permitted hosts: names with `*` and `?` or IPv4 networks `a.b.c.d/n`, including public ones |
+| `allowPlaintext` | plain-text HTTP outside this computer: `true` or a list of host patterns. Default: HTTPS only |
+| `allowInsecureTls` | `true` allows `verifyTls: false`. Default `false` |
+| `maxParallel` | requests that the engine sends to servers at the same time, 1–16, default 4 |
+
+```json
+{"mode": "lan", "allowPlaintext": ["192.168.10.*"], "maxParallel": 4}
+```
+
+The engine never follows redirects (HTTP 3xx). A cloud is never reachable automatically: cloud models in Ollama require `allowCloudModels`, and the connector always rejects cloud models in its local API. The engine sends images only as data and does not load addresses.
+
+**Options (`options`):** The request functions take a JSON object with options as their last parameter. Unknown keys result in `INVALID_PARAMETER`.
+
+| Key | Meaning |
+|---|---|
+| `system` | system instruction |
+| `temperature`, `topP`, `topK`, `seed` | controlling the response (numbers; in FileMaker, write decimal values e.g. as `2 / 10`) |
+| `maxTokens` | maximum length of the response in tokens |
+| `numCtx` | Ollama only: context length |
+| `stop` | stop word or list of up to 8 stop words |
+| `format` | `"json"` or a JSON schema: the response as JSON. `AI.JSON` offers more |
+| `tools`, `toolChoice` | tools (see below) and `auto`, `none`, `required` or a specific tool |
+| `maxRounds` | maximum number of tool rounds with script tools, 1–32, default 8 |
+| `includeMessages` | `true` = return the complete history in `messages` |
+| `think` | thinking mode for models that support it: `true`, `false` or a level such as `"low"` |
+| `keepAlive` | Ollama only: how long the model stays loaded, e.g., `"10m"` |
+| `options` | further model options, passed unchanged to the server |
+| `timeoutMs` | time limit of this request (overrides the connection) |
+| `queueTimeoutMs` | how long the request waits for a free slot of the engine, default 600000 |
+| `full` | for `AI.Generate`, `AI.JSON`, `AI.Embed` and `AI.Vision`: `true` = the complete JSON result instead of just text, JSON or vector |
+| `retries`, `instruct`, `schema` | `AI.JSON` only |
+| `dimensions`, `normalize` | `AI.Embed` only |
+| `maxSize`, `quality`, `imageFormat` | image downscaling for `AI.Vision` and `AI.Image` |
+| `onDone`, `file`, `label`, `toolTimeoutMs`, `parallel` | `AI.Start` and `AI.StartBatch` only |
+
+**Messages:** Where `messages` appears, pass a text (one user message) or a history as a JSON array in OpenAI format, as “Generate Response from Model” stores it under “Save Message History To”: `[{"role":"user","content":"…"}, {"role":"assistant","content":"…"}]`. The roles are `system`, `user`, `assistant` and `tool`. `AI.AddMessage` builds a history step by step.
+
+**Tools (`tools`):** A JSON array with up to 64 tools. There are two kinds:
+
+- **Function tools** in OpenAI format (`{"type":"function","function":{"name","description","parameters"}}`) or in short form `{"name","description","parameters"}`. If the model calls them, the response comes back with `toolCalls`. You run the tool yourself and send the result along in the next request with `AI.AddMessage` (role `tool`).
+- **Script tools** `{"type":"script","name","description","parameters","script","file"}` call a FileMaker script. They run only in jobs (`AI.Start`) in FileMaker Pro, and only if the script was previously allowed in this session with `AI.AllowScripts`. Without `script`, `name` is taken as the script name; without `file`, the current file applies. The script receives `{"job","callId","name","arguments"}` as its parameter and returns its result with `AI.ToolResult`. The engine then runs the rounds itself until the model responds or `maxRounds` is reached.
+
+Tool names consist of A–Z, a–z, 0–9, `_` and `-` (at most 64 characters). The plug-in has no agent loop of its own: rounds run only for allowed scripts, and your script decides everything else.
+
+**Privileges:** Script tools and `onDone` start FileMaker scripts. If the file that contains the script has the extended privilege `fmplugin`, it must be enabled in the privilege set of the logged-in account (or `fmpluginGFMC`). New files contain it, but it is not enabled for any privilege set. If it is missing, FileMaker refuses to start the script (error 825), and gFM Core notes this in the log `gfm-core.log`. A tool call then remains unanswered until the job ends with `AI_TOOL` after `toolTimeoutMs`.
+
+**Jobs:** `AI.Start` and `AI.StartBatch` start a request in the background and immediately return a job number. FileMaker remains usable. You query progress with `AI.Job` (e.g., from an OnTimer script), wait with `AI.Wait` and fetch the result with `AI.Result`. A job belongs to the session that started it. States: `queued` (waiting for a slot), `running`, `waiting_tool` (waiting for `AI.ToolResult`), `done`, `error`, `cancelled`. Finished jobs remain retrievable for 30 minutes or until `AI.Release`. At most 256 jobs at the same time.
+
+**FileMaker 21 and 22:** For the native AI script steps, set up Ollama or the connector as the model provider **Custom**. This applies to “Configure AI Account”, “Insert Embedding in Found Set” and “Perform Semantic Find” from FileMaker 21 and to “Generate Response from Model” from FileMaker 22. The matching endpoint is provided by `AI.Connect`, `AI.Connections` and `AI.Status` under `nativeEndpoint`: `http://127.0.0.1:11434/v1/` for Ollama, `http://127.0.0.1:57210/v1/` for the connector. FileMaker requires an API key. For the connector, this is the key of the local API; Ollama does not check the key (any text will do). The local API is available from Connector 0.2.0. You turn it on in the connector app under “Local API” (tick “Turn on local API”, then “Apply”) and create a separate key there for each program. It offers `/v1/models`, `/v1/chat/completions` (also streamed), `/v1/responses` and `/v1/embeddings`. For “Generate Response from Model”, FileMaker Pro 26.1.2 calls only `/v1/chat/completions`.
+
+**Tools in the native step:** The agentic mode of “Generate Response from Model” is supported from FileMaker 26. In it, FileMaker itself runs custom functions and the predefined tools. FileMaker (tested with 26.1.2) reads the model’s tool call from the fields `name` and `parameters` of the response. The connector adds these fields. Ollama `/v1/` used directly returns only the OpenAI field `function`, and FileMaker stops with error 882 (“type must be string, but is null”). For tools in the native step you therefore need the connector. Responses without tools and streaming also work with Ollama directly. Write the tool definitions in OpenAI format `{"type":"function","function":{"name","description","parameters"}}`.
+
+**Thinking models:** Small thinking models such as `gemma4:e2b` sometimes put the answer to short questions only into the thinking text and leave the actual answer empty. `AI.Chat` then returns it under `thinking`, and “Generate Response from Model” returns an empty result without an error. Remedy: turn thinking off, with `think: false` for `AI.Chat` and with `{"reasoning_effort": "none"}` under “Parameters” in the native step (Ollama and the connector pass the value on). Or use a larger model.
+
+**Connection errors:** All functions that access a server report, as needed, `AI_CONNECT` (server not reachable), `AI_TLS`, `AI_AUTH` (key missing or wrong), `AI_TIMEOUT`, `AI_POLICY` (target or model not allowed), `AI_BUSY` (server or engine at capacity), `AI_SERVER` (other rejection, `detail.status` gives the HTTP status) and `AI_ENGINE`. `detail` contains the server’s message, where available.
+
+### AI.AddMessage
+
+```fm
+AI.AddMessage ( history ; role ; content { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3–4
+
+Appends a message to a history in OpenAI format, the format that FileMaker also uses for the message history. This lets you build conversations across several requests and return tool results.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `history` | JSON | previous history as a JSON array; empty starts a new one |
+| `role` | Text | `user`, `assistant`, `system` or `tool` |
+| `content` | Text or JSON | the text of the message. For `assistant`, also the result of `AI.Chat`: its `message` is then taken over, including tool calls. A finished message as a JSON object with the same role is taken over unchanged |
+| `options` (optional) | JSON | `images`: list of images (Base64, `data:` URL or result of `AI.Image`). `toolCallId`: required for `tool`, the `id` of the tool call. `name`: name of the tool |
+
+#### Return value
+
+The extended history as a JSON array.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `role` is missing, or for `tool`, `toolCallId` is missing. |
+| `INVALID_PARAMETER` | `history` is not a JSON array, the role is unknown, `options` contains other keys, or an adopted message has a different role. |
+| `IMAGE_NOT_AN_IMAGE` | An image in `images` is not a JPEG, PNG, GIF or WebP. |
+
+#### Example
+
+```fm
+GFM ( "AI.AddMessage" ; "" ; "user" ; "Hello" )
+```
+
+Result: `[{"role":"user","content":"Hello"}]`
+
+Returning a tool result:
+
+```fm
+Let ( [
+  ~history = GFM ( "AI.AddMessage" ; $history ; "assistant" ; $response ) ;
+  ~call = JSONGetElement ( $response ; "toolCalls[0]" )
+] ;
+  GFM ( "AI.AddMessage" ; ~history ; "tool" ; "Warehouse Hamburg: 12 units" ;
+    JSONSetElement ( "{}" ;
+      [ "toolCallId" ; JSONGetElement ( ~call ; "id" ) ; JSONString ] ;
+      [ "name" ; JSONGetElement ( ~call ; "name" ) ; JSONString ] ) )
+)
+```
+
+### AI.AllowScripts
+
+```fm
+AI.AllowScripts ( scripts { ; file } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Allows FileMaker scripts that a model may call as a script tool in this session. Without this permission, a job with a script tool is rejected.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `scripts` | Text or JSON | Script names, one per line or as a JSON array. Empty withdraws the permission for the file |
+| `file` (optional) | Text | File that contains the scripts. Default: the current file |
+
+#### Return value
+
+JSON `{"file", "scripts"}` with the file and the allowed scripts.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | The JSON array is malformed. |
+
+#### Example
+
+```fm
+GFM ( "AI.AllowScripts" ; "Werkzeug Kunde suchen¶Werkzeug Lagerbestand" )
+```
+
+Result: `{"file":"…","scripts":["Werkzeug Kunde suchen","Werkzeug Lagerbestand"]}`.
+
+#### Notes
+
+Each call replaces the list for this file. The permission applies only to the calling session and ends with it. Allow only scripts that are meant for a language model: the model determines the arguments. Check them in the script like any user input.
+
+### AI.Cancel
+
+```fm
+AI.Cancel ( job )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Cancels a running job. The job ends in the state `cancelled`. An `onDone` script receives this state.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number from `AI.Start` or `AI.StartBatch`; `*` cancels all jobs of this session |
+
+#### Return value
+
+JSON `{"job", "cancelled"}`: `cancelled` is `true` if the job was still running. For `*`: `{"cancelled": count}`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+
+#### Example
+
+```fm
+GFM ( "AI.Cancel" ; $$JOB )
+```
+
+### AI.Chat
+
+```fm
+AI.Chat ( connection ; model ; messages { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3–4
+
+Sends messages to a language model and returns the response with all details: text, tool calls, tokens, duration.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default (see the module introduction) |
+| `model` | Text | Model name; empty = `model` of the connection |
+| `messages` | Text or JSON | a user message or a history (see the module introduction) |
+| `options` (optional) | JSON | see the module introduction, e.g., `system`, `temperature`, `tools`, `format` |
+
+#### Return value
+
+JSON:
+
+| Key | Content |
+|---|---|
+| `text` | the response |
+| `message` | the response as an assistant message for the history (with `tool_calls`) |
+| `toolCalls` | tool calls as a list `{"id", "name", "arguments"}`, otherwise empty |
+| `finishReason` | e.g., `stop`, `length` or `tool_calls` |
+| `usage` | `promptTokens`, `completionTokens`, `totalTokens` |
+| `model`, `connection`, `host` | model, connection and (for the connector) the AI computer |
+| `durationMs`, `tokensPerSecond` | duration and speed |
+| `rounds` | number of tool rounds |
+| `thinking` | thinking models only: the thinking text |
+| `messages` | with `includeMessages` or after tool rounds: the complete history |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `messages` is missing. |
+| `INVALID_PARAMETER` | `options` is not a JSON object, contains an unknown key, or `tools` is malformed. |
+| `AI_NOT_CONFIGURED` | The connection does not exist, or no model is specified. |
+| `AI_MODEL_NOT_FOUND` | The model is not installed. |
+| `AI_MODEL_CAPABILITY` | The model does not support tools or images. |
+| `AI_SCRIPT_NOT_ALLOWED` | A script tool is not allowed with `AI.AllowScripts`. |
+| `AI_LIMIT` | More than 64 tools. |
+| `AI_RESPONSE` | The server’s response is unreadable or incomplete. |
+
+Plus the connection errors (see the module introduction).
+
+#### Example
+
+```fm
+Let ( [
+  ~options = JSONSetElement ( "{}" ;
+    [ "system" ; "Answer briefly and in English." ; JSONString ] ;
+    [ "temperature" ; 2 / 10 ; JSONNumber ] ) ;
+  ~response = GFM ( "AI.Chat" ; "" ; "llama3.2" ; "What does the abbreviation CSV stand for?" ; ~options )
+] ;
+  JSONGetElement ( ~response ; "text" )
+)
+```
+
+Result: the model’s response as text.
+
+#### Notes
+
+Script tools are not executed in `AI.Chat`; the calls come back in `toolCalls`. For rounds with scripts, start the request with `AI.Start`. FileMaker waits for the response, by default for up to 10 minutes. For long responses or streaming, use `AI.Start`.
+
+### AI.Connect
+
+```fm
+AI.Connect ( name ; connection )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Creates an AI connection under a name or replaces it. The target is checked against the policy right away. Whether the server responds is shown only by `AI.Status`.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name of the connection (at most 64 characters); empty = `default` |
+| `connection` (optional) | JSON | For the keys, see the module introduction. If not given: Ollama on this computer |
+
+#### Return value
+
+JSON with the connection: `name`, `type`, `url`, `apiKey` (`gesetzt` or `null`), `model`, `embeddingModel`, `visionModel`, `timeoutMs`, `idleTimeoutMs`, `tlsPin`, `verifyTls`, `host`, `allowCloudModels`, `implicit` and `nativeEndpoint` (endpoint for “Configure AI Account”).
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | `connection` is not a JSON object. |
+| `AI_INVALID_REQUEST` | Unknown key, invalid `type`, invalid `url`, `tlsPin` or `host`, missing `url` for `openai`, name too long. |
+| `AI_AUTH` | `apiKey` is missing for the connector. |
+| `AI_POLICY` | The policy does not allow the target, e.g., a computer on the network without `mode: "lan"`, or HTTP without `allowPlaintext`. |
+| `AI_CONNECT` | The name of the server cannot be resolved. |
+
+#### Example
+
+Connecting the Schall AI Local Connector using the key from a global variable:
+
+```fm
+GFM ( "AI.Connect" ; "local" ;
+  JSONSetElement ( "{}" ;
+    [ "type" ; "connector" ; JSONString ] ;
+    [ "apiKey" ; $$AI_API_KEY ; JSONString ] ;
+    [ "model" ; "llama3.2" ; JSONString ] ;
+    [ "embeddingModel" ; "embeddinggemma" ; JSONString ] ) )
+```
+
+Result: the connection with `"nativeEndpoint":"http://127.0.0.1:57210/v1/"`.
+
+#### Notes
+
+Do not store the API key in fields or scripts. Ask for it or read it from a protected location, and create the connection at the start of the session. The connection applies to all files until FileMaker quits or the engine restarts.
+
+### AI.Connections
+
+```fm
+AI.Connections
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+Lists the connections that have been created, without API keys. If `default` is missing, the built-in connection to Ollama on this computer comes first (`implicit: true`).
+
+#### Parameters
+
+none
+
+#### Return value
+
+JSON array of connections, structured as in `AI.Connect`.
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "AI.Connections" ) ; "[0].nativeEndpoint" )
+```
+
+Result: without connections of your own, `http://127.0.0.1:11434/v1/`.
+
+### AI.Disconnect
+
+```fm
+AI.Disconnect { ( name ) }
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–1
+
+Removes a connection. Running jobs that use this connection continue to run.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` (optional) | Text | Name of the connection; empty = `default` |
+
+#### Return value
+
+JSON `{"name", "removed"}`; `removed` is `false` if the connection did not exist.
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+GFM ( "AI.Disconnect" ; "local" )
+```
+
+### AI.Embed
+
+```fm
+AI.Embed ( connection ; model ; text { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3–4
+
+Calculates embeddings: vectors that represent the meaning of a text. You compare them with `AI.Similarity`, e.g., for a semantic search.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Embedding model; empty = `embeddingModel` or `model` of the connection |
+| `text` | Text or JSON | a text or a JSON array of up to 10000 texts |
+| `options` (optional) | JSON | `normalize`: scale vectors to length 1, default `true`. `dimensions`: desired length, if the model supports it. `full`: complete result |
+
+#### Return value
+
+Without `full`, the vector as a JSON array of numbers; for an array of texts, a list of vectors in the same order. With `full`, JSON with `embedding` or `embeddings`, `model`, `dimensions`, `count`, `normalized`, `usage`, `durationMs` and `connection`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `text` is missing. |
+| `AI_INVALID_REQUEST` | The array contains something other than texts. |
+| `AI_NOT_CONFIGURED` | The connection does not exist, or no model is specified. |
+| `AI_MODEL_NOT_FOUND` | The model is not installed. |
+| `AI_MODEL_CAPABILITY` | The model does not produce embeddings. |
+| `AI_LIMIT` | More than 10000 texts. |
+
+Plus the connection errors (see the module introduction).
+
+#### Example
+
+```fm
+GFM ( "AI.Embed" ; "" ; "embeddinggemma" ; Notes::Title & ¶ & Notes::Content )
+```
+
+Result: the vector as a JSON array, e.g., with 768 numbers. Store it in a text field.
+
+#### Notes
+
+Compare only vectors from the same model. For many texts, one call with an array is faster than many individual calls. In the background, this works with `AI.StartBatch` and `AI.Embed`.
+
+### AI.Engine
+
+```fm
+AI.Engine
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+Shows the state of the AI Engine: whether it is running, which version it is and which policy applies. The call does not start the engine.
+
+#### Parameters
+
+none
+
+#### Return value
+
+JSON:
+
+| Key | Content |
+|---|---|
+| `running` | `true` if the engine is running |
+| `pid` | process number, otherwise `null` |
+| `path` | path of the program |
+| `starts` | how often gFM Core has started the engine since the plug-in was loaded |
+| `hello` | only if it is running: `engine`, `version`, `protocol`, `pid`, `ops`, `ollamaDefault`, `connectorDefault` and `policy` with `mode` (`local` or `lan`), `file`, `loaded`, `problem`, `allowHosts`, `allowPlaintext`, `allowInsecureTls` and `maxParallel` |
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "AI.Engine" ) ; "hello.policy.mode" )
+```
+
+Result: `local` or `lan`, if the engine is running.
+
+### AI.EngineStop
+
+```fm
+AI.EngineStop
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+Stops the AI Engine. All connections and jobs are lost. The next call restarts the engine.
+
+#### Parameters
+
+none
+
+#### Return value
+
+Empty text.
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+GFM ( "AI.EngineStop" )
+```
+
+#### Notes
+
+This is necessary after a change to `ai-policy.json`, because the engine reads the policy only at startup. Running jobs with `onDone` then report the state `error` with `AI_ENGINE`.
+
+### AI.Generate
+
+```fm
+AI.Generate ( connection ; model ; prompt { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3–4
+
+Like `AI.Chat`, but returns only the text of the response. For simple questions and formulas.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Model name; empty = `model` of the connection |
+| `prompt` | Text or JSON | the question or a history |
+| `options` (optional) | JSON | as for `AI.Chat`; `full` returns the complete result of `AI.Chat` |
+
+#### Return value
+
+The text of the response.
+
+#### Errors
+
+As for `AI.Chat`.
+
+#### Example
+
+```fm
+GFM ( "AI.Generate" ; "" ; "llama3.2" ; "Suggest three short subject lines for an appointment confirmation." )
+```
+
+Result: the model’s response as text.
+
+### AI.Hosts
+
+```fm
+AI.Hosts { ( connection ) }
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–1
+
+Lists the AI computers of a connection. With the Local Connector, these are your own computer and the paired computers on the network; with Ollama and OpenAI-compatible endpoints, it is the one server.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` (optional) | Text | Name of the connection; empty = default |
+
+#### Return value
+
+JSON array. For the connector, the connector’s details for each computer (including `id`, `name`, reachability, models). For Ollama and `openai`, one entry with `id` (`local`), `name`, `url`, `type`, `reachable`, `version`, `latencyMs` and `error`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `AI_NOT_CONFIGURED` | The connection does not exist. |
+
+Plus, for the connector, the connection errors (see the module introduction).
+
+#### Example
+
+```fm
+GFM ( "AI.Hosts" ; "local" )
+```
+
+#### Notes
+
+With the `id` of a computer as `host` in `AI.Connect`, all requests of this connection go to that computer. Which computers the connector reaches and whether it forwards requests is set in the connector.
+
+### AI.Image
+
+```fm
+AI.Image ( image { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Prepares an image as a message part: downscaled, as JPEG or PNG, in Base64. You can use the result in `AI.AddMessage` (option `images`), in `AI.Vision` or in a history.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `image` | Container or text | Image in a container, Base64 or `data:` URL |
+| `options` (optional) | JSON | `maxSize`: longest side in pixels, default 1536 (0 = do not downscale). `quality`: JPEG quality 1–100, default 85. `imageFormat`: `jpeg` or `png`; default JPEG, PNG for transparency |
+
+#### Return value
+
+JSON `{"type":"image", "mime", "data", "width", "height"}`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `image` is missing. |
+| `INVALID_PARAMETER` | `image` is a path or an address, the `data:` URL is invalid, or `imageFormat` is neither `jpeg` nor `png`. |
+| `IMAGE_NOT_AN_IMAGE` | The container or Base64 does not contain an image. |
+| `NOT_SUPPORTED_ON_PLATFORM` | On Linux, if the image would have to be converted. |
+
+#### Example
+
+```fm
+GFM ( "AI.Image" ; Products::Photo ; JSONSetElement ( "{}" ; "maxSize" ; 1024 ; JSONNumber ) )
+```
+
+#### Notes
+
+The function deliberately does not load paths and addresses. Read files into a container first. On Linux there is no image conversion: JPEG, PNG, GIF and WebP pass through unchanged.
+
+### AI.JSON
+
+```fm
+AI.JSON ( connection ; model ; prompt { ; schema ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3–5
+
+Structured output: The model responds with JSON that matches a JSON schema. The engine checks the response against the schema and has it corrected if there are errors.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Model name; empty = `model` of the connection |
+| `prompt` | Text or JSON | the task or a history |
+| `schema` (optional) | JSON | JSON schema of the response; empty = any valid JSON |
+| `options` (optional) | JSON | as for `AI.Chat`, without `tools`. `retries`: correction rounds 0–3, default 1. `instruct`: `false` = do not write an instruction about the schema into the system instruction. `full`: complete result |
+
+#### Return value
+
+Without `full`, the JSON of the response. With `full`, the result of `AI.Chat` plus `json` and `attempts` (number of attempts).
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `prompt` is missing. |
+| `INVALID_PARAMETER` | `schema` is not a JSON object, or `options` contains `tools`. |
+| `AI_RESPONSE` | Even after the correction rounds, the response does not match the schema; `detail.problems` lists the deviations. |
+
+Plus the errors of `AI.Chat`.
+
+#### Example
+
+```fm
+Let ( [
+  ~schema = "{\"type\":\"object\",\"required\":[\"name\",\"city\"],\"properties\":{\"name\":{\"type\":\"string\"},\"city\":{\"type\":\"string\"}}}" ;
+  ~text = "Max Beispiel from Musterstadt asks for a callback."
+] ;
+  GFM ( "AI.JSON" ; "" ; "llama3.2" ; "Read the name and city from this text: " & ~text ; ~schema )
+)
+```
+
+Result: e.g., `{"name":"Max Beispiel","city":"Musterstadt"}`.
+
+#### Notes
+
+The check knows these JSON Schema keys: `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems` and `maxItems`. Other keys (e.g., `pattern`) are passed to the model but are not checked. The schema is also sent to the server as `format`; Ollama then keeps the response in shape while it is being generated.
+
+### AI.Job
+
+```fm
+AI.Job ( job )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Queries the state of a job. `delta` contains the text that has been added since the last query. This lets you display a response as it is being produced (streaming).
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number |
+
+#### Return value
+
+JSON:
+
+| Key | Content |
+|---|---|
+| `job`, `kind`, `label` | job number, kind (`chat`, `json`, `embed`, `batch`) and label |
+| `state`, `done` | state (see the module introduction) and `true` if the job has ended |
+| `delta`, `offset` | new text since the last query and total length in characters |
+| `progress` | `done` and `total` (for batches and embeddings), `tokens`, `tokensPerSecond`, `elapsedMs`, `queuedMs` |
+| `rounds` | number of tool rounds |
+| `pendingTools` | open tool calls `{"callId", "name", "arguments"}` |
+| `error` | for `error`: the error as `{"code", "num", "message", …}` |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+
+#### Example
+
+Appending the new text from an OnTimer script:
+
+```fm
+Let ( ~s = GFM ( "AI.Job" ; $$JOB ) ;
+  Settings::Response & JSONGetElement ( ~s ; "delta" )
+)
+```
+
+### AI.Jobs
+
+```fm
+AI.Jobs
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+Lists the jobs of the calling session.
+
+#### Parameters
+
+none
+
+#### Return value
+
+JSON array with the state of each job, structured as in `AI.Job`. If the engine is not running, an empty array.
+
+#### Errors
+
+No errors of its own.
+
+#### Example
+
+```fm
+ValueCount ( JSONListKeys ( GFM ( "AI.Jobs" ) ; "" ) )
+```
+
+Result: the number of jobs in this session.
+
+### AI.ModelInfo
+
+```fm
+AI.ModelInfo ( connection ; model )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 2
+
+Returns the capabilities and key data of a model.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Model name |
+
+#### Return value
+
+JSON with `name`, `capabilities` (e.g., `completion`, `vision`, `tools`, `embedding`, `thinking`), `contextLength`, `family`, `parameterSize`, `quantization`, `cloud` and, for Ollama, `parameters` (the model’s defaults). Which details are available depends on the server.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `AI_NOT_CONFIGURED` | The connection does not exist, or `model` is empty. |
+| `AI_MODEL_NOT_FOUND` | The model is not installed. |
+
+Plus the connection errors (see the module introduction).
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "AI.ModelInfo" ; "" ; "llama3.2" ) ; "capabilities" )
+```
+
+### AI.Models
+
+```fm
+AI.Models { ( connection ; options ) }
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–2
+
+Lists the available models with capabilities, context length and load state. This helps you find the right model for tools, images or embeddings.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` (optional) | Text | Name of the connection; empty = default |
+| `options` (optional) | JSON | `details`: for Ollama, query the capabilities of each model, default `true` (`false` is faster). `capability`: only models with this capability, e.g., `tools`, `vision` or `embedding` |
+
+#### Return value
+
+JSON array; for each model, among others, `name`, `capabilities`, `contextLength`, `loaded` (loaded), `cloud` (cloud model) and, depending on the server, `family`, `parameterSize`, `quantization`, `sizeBytes`; for the connector also `host` and `hostName`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | `options` contains keys other than `details` and `capability`. |
+| `AI_NOT_CONFIGURED` | The connection does not exist. |
+
+Plus the connection errors (see the module introduction).
+
+#### Example
+
+```fm
+GFM ( "AI.Models" ; "" ; JSONSetElement ( "{}" ; "capability" ; "embedding" ; JSONString ) )
+```
+
+Result: the installed embedding models.
+
+### AI.Release
+
+```fm
+AI.Release ( job )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Releases a job and cancels it if it is still running. Afterwards its result can no longer be retrieved.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number; `*` releases all jobs of this session |
+
+#### Return value
+
+JSON `{"released": job number}`; for `*`, the count.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+
+#### Example
+
+```fm
+GFM ( "AI.Release" ; $$JOB )
+```
+
+#### Notes
+
+When a session is closed, gFM Core releases its jobs itself.
+
+### AI.Result
+
+```fm
+AI.Result ( job )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Fetches the result of a finished job. If the job ended with an error or through cancellation, that error is returned.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number |
+
+#### Return value
+
+JSON like the result of the function that was started, with `full` (so for `AI.JSON` with `json`, for `AI.Embed` with `embedding` or `embeddings`). For batches, `{"results", "count", "failed"}`: `results` contains, for each input in the same order, the result or `{"error": …}`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+| `AI_JOB_RUNNING` | The job is still running. |
+| `AI_CANCELLED` | The job was cancelled. |
+
+Plus the error with which the job ended.
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "AI.Result" ; $$JOB ) ; "text" )
+```
+
+### AI.Similarity
+
+```fm
+AI.Similarity ( a ; b )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 2
+
+Calculates the cosine similarity of two vectors, e.g., two embeddings from `AI.Embed`. 1 means the same direction, 0 no similarity, −1 opposite.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `a` | JSON | first vector as a JSON array of numbers |
+| `b` | JSON | second vector, same length |
+
+#### Return value
+
+Number between −1 and 1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `a` or `b` is missing. |
+| `INVALID_PARAMETER` | Not an array of numbers, different lengths, empty, or a zero vector. |
+
+#### Example
+
+```fm
+GFM ( "AI.Similarity" ; "[3,4]" ; "[6,8]" )
+```
+
+Result: `1`
+
+#### Notes
+
+The function calculates locally in the plug-in and needs no connection. For a semantic search, calculate the embeddings of the records once and store them. To search, calculate only the embedding of the question and sort by similarity.
+
+### AI.Start
+
+```fm
+AI.Start ( function ; parameter1 { ; parameter2 ; … } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 2–6
+
+Starts `AI.Chat`, `AI.Generate`, `AI.JSON`, `AI.Embed` or `AI.Vision` as a job in the background and immediately returns the job number. Streaming, `onDone` callbacks and script tools run only in jobs.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `function` | Text | `AI.Chat`, `AI.Generate`, `AI.JSON`, `AI.Embed` or `AI.Vision` |
+| `parameter1` … | | the parameters of this function in the same order, options last. Additional options: `onDone` (script that is called at the end), `file` (file of the script, default the current one), `label` (label), `toolTimeoutMs` (time to wait for a tool result, default 120000) |
+
+#### Return value
+
+The job number.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `function` or a required parameter of the function is missing. |
+| `INVALID_PARAMETER` | Unknown function or malformed options. |
+| `AI_SCRIPT_NOT_ALLOWED` | A script tool is not allowed with `AI.AllowScripts`. |
+| `NOT_SUPPORTED_ON_SERVER` | `onDone` or script tools on FileMaker Server. |
+| `AI_LIMIT` | More than 256 jobs. |
+| `AI_NOT_CONFIGURED` | The connection does not exist. |
+
+Errors of the request itself are reported by the job (`AI.Job`, `AI.Result`).
+
+#### Example
+
+Streaming a response, with a callback at the end:
+
+```fm
+GFM ( "AI.Start" ; "AI.Chat" ; "" ; "llama3.2" ; Settings::Prompt ;
+  JSONSetElement ( "{}" ;
+    [ "onDone" ; "Job finished ( job ; state )" ; JSONString ] ;
+    [ "label" ; "stream" ; JSONString ] ) )
+```
+
+Result: the job number. An OnTimer script appends the new text with `AI.Job`. At the end, gFM Core calls the script “Job finished ( job ; state )” with the state of the job as its parameter (as in `AI.Job`).
+
+#### Notes
+
+gFM Core calls a script tool in the session that started the job, as soon as FileMaker is free. The script returns its result with `AI.ToolResult`. If no result arrives within `toolTimeoutMs`, the job ends with `AI_TOOL`. On FileMaker Server, script tools are blocked. There you query jobs with `AI.Wait` or `AI.Job` and work with function tools: the calls are in `toolCalls` of the response; you append the result to the history with `AI.AddMessage` (role `tool`) and send it again.
+
+### AI.StartBatch
+
+```fm
+AI.StartBatch ( function ; connection ; model ; inputs { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 4–5
+
+Processes many prompts or texts in one job, several at the same time. Example: summarize every note or embed all records.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `function` | Text | `AI.Chat`, `AI.Generate`, `AI.JSON` or `AI.Embed` |
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Model name; empty = default of the connection |
+| `inputs` | JSON | JSON array: one prompt (text) or history per entry; for `AI.Embed`, the texts |
+| `options` (optional) | JSON | as for the function, plus `parallel` (simultaneous requests, 1–16, default 2), `onDone`, `file`, `label`. Function tools are allowed, script tools are not. For `AI.JSON`, the schema goes under `schema` |
+
+#### Return value
+
+The job number. `AI.Job` shows progress in `progress.done` and `progress.total`; `AI.Result` returns `{"results", "count", "failed"}`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `function` or `inputs` is missing. |
+| `INVALID_PARAMETER` | `inputs` is not a non-empty JSON array, unknown function, or script tools in the options. |
+| `NOT_SUPPORTED_ON_SERVER` | `onDone` on FileMaker Server. |
+| `AI_LIMIT` | More than 256 jobs. |
+
+#### Example
+
+```fm
+GFM ( "AI.StartBatch" ; "AI.Generate" ; "" ; "llama3.2" ;
+  "[\"Summarize: text one\",\"Summarize: text two\"]" ;
+  JSONSetElement ( "{}" ; "parallel" ; 3 ; JSONNumber ) )
+```
+
+#### Notes
+
+How many requests actually run at the same time is additionally limited by `maxParallel` in the policy. Depending on its setting (`OLLAMA_NUM_PARALLEL`), Ollama processes requests for the same model one after another. An error for one input does not end the batch: it appears in `results` in its place and counts toward `failed`.
+
+### AI.Status
+
+```fm
+AI.Status { ( connection ) }
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–1
+
+Checks whether the server of a connection responds and returns version, latency and key data. A server that cannot be reached is not an error but appears in the result.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` (optional) | Text | Name of the connection; empty = default |
+
+#### Return value
+
+JSON:
+
+| Key | Content |
+|---|---|
+| `connection`, `type`, `url` | the connection |
+| `nativeEndpoint` | endpoint for “Configure AI Account” (model provider Custom) |
+| `reachable` | `true` if the server has responded |
+| `latencyMs` | response time |
+| `version` | version of the server (Ollama, connector) |
+| `loadedModels` | Ollama only: number of loaded models |
+| `models` | OpenAI-compatible: number of models |
+| `protocol`, `hosts`, `capacity`, `localApi`, `ollama`, `paused` | connector only: details from its status |
+| `engine` | `slotsInUse`, `maxParallel`, `jobs` |
+| `error` | for `reachable: false`, the error, e.g., with code `AI_CONNECT` or `AI_AUTH` |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `AI_NOT_CONFIGURED` | The connection does not exist. |
+| `AI_ENGINE` | The AI Engine is missing or does not start. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "AI.Status" ) ; "reachable" )
+```
+
+Result: `1` if Ollama is running on this computer, otherwise `0`.
+
+### AI.ToolResult
+
+```fm
+AI.ToolResult ( job ; callId ; result )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 3
+
+Delivers the result of a tool call to the waiting job. The script tool calls the function at its end. FileMaker Pro only, because FileMaker Server has no script tools.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number (`job` from the script parameter) |
+| `callId` | Text | Identifier of the call (`callId` from the script parameter) |
+| `result` | Text | the result for the model, as text or JSON |
+
+#### Return value
+
+JSON `{"job", "callId", "open"}`; `open` is the number of calls of this round that are still open.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` or `callId` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+| `AI_TOOL` | The job is not waiting for a tool result, the `callId` is unknown, or its result has already been delivered. |
+
+#### Example
+
+In the script tool:
+
+```fm
+Let ( [
+  ~p = Get ( ScriptParameter ) ;
+  ~query = JSONGetElement ( ~p ; "arguments.searchTerm" )
+] ;
+  GFM ( "AI.ToolResult" ; JSONGetElement ( ~p ; "job" ) ; JSONGetElement ( ~p ; "callId" ) ; $result )
+)
+```
+
+#### Notes
+
+Return a result even for errors, e.g., `No matches`. Otherwise the job waits until `toolTimeoutMs`.
+
+### AI.Vision
+
+```fm
+AI.Vision ( connection ; model ; image ; prompt { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 4–5
+
+Image analysis: sends an image with a question to a model that understands images and returns the response as text.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection; empty = default |
+| `model` | Text | Model with the capability `vision`; empty = `visionModel` or `model` of the connection |
+| `image` | Container or text | Image in a container (is downscaled), Base64, `data:` URL or result of `AI.Image` |
+| `prompt` | Text | the question about the image |
+| `options` (optional) | JSON | as for `AI.Chat`, plus `maxSize`, `quality`, `imageFormat` (see `AI.Image`) and `full` |
+
+#### Return value
+
+The text of the response; with `full`, the result of `AI.Chat`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `image` or `prompt` is missing. |
+| `INVALID_PARAMETER` | `image` is a path or an address, or the options are malformed. |
+| `IMAGE_NOT_AN_IMAGE` | The container or Base64 does not contain an image. |
+| `AI_MODEL_CAPABILITY` | The model does not understand images. |
+
+Plus the errors of `AI.Chat`.
+
+#### Example
+
+```fm
+GFM ( "AI.Vision" ; "" ; "gemma3" ; Receipt::Scan ; "What amount is shown on this receipt?" )
+```
+
+Result: the model’s response as text.
+
+### AI.Wait
+
+```fm
+AI.Wait ( job { ; timeoutMs } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Waits until a job delivers new text, reports a tool call or ends, for at most the given time. Afterwards, the function returns the state as `AI.Job` does. Intended for scripts on FileMaker Server and for loops without OnTimer.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `job` | Text | Job number |
+| `timeoutMs` (optional) | Number | maximum wait time in milliseconds, 0–60000, default 1000 |
+
+#### Return value
+
+JSON as for `AI.Job`, with `delta` since the last query.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `job` is missing. |
+| `AI_JOB_UNKNOWN` | The job does not exist (any more), or it belongs to another session. |
+
+#### Example
+
+In a script loop, until the job is finished:
+
+```fm
+JSONGetElement ( GFM ( "AI.Wait" ; $job ; 5000 ) ; "done" )
+```
+
+Result: `1` as soon as the job has ended.
+
+#### Notes
+
+FileMaker is busy while waiting. In FileMaker Pro, an OnTimer script with `AI.Job` is usually more pleasant, because the interface remains usable.
 
 ## Archive module
 
@@ -5274,6 +6546,930 @@ GFM ( "Image.Scale" ; $photo ; "300x300>" ; "vorschau.png" )
 #### Replaces
 
 MBS `GMImage.Scale` with the same geometry. MBS returned an image number or “OK”; gFM Core returns the scaled image as a container.
+
+## License module
+
+Licenses for your own FileMaker solutions through the Schall-AI-Lizenzserver (Lizenzserver 2). A solution activates itself with a license key, receives signed proofs from the server, and checks them at every start **without a network connection**. Only the regular renewal needs a connection.
+
+gFM Core itself remains free and needs no license. The module is for developers who distribute their own solution through a license server.
+
+**Flow in a solution:**
+
+1. On opening: `License.Configure` with the integration package from the license server, then `License.Verify` with the saved license store.
+2. If there is no license, the solution offers `License.Activate` (the user enters the license key).
+3. Once a day, `License.Validate`: the server renews the proofs, and the solution saves the new license store.
+4. Depending on the result, the solution works fully, read-only, or not at all.
+
+**Selling from within the solution:** `License.AvailablePlans` shows plans and offers, `License.CheckoutURL` opens the purchase in the browser, and `License.CheckoutStatus` collects the paid license and activates it. `License.StartTrial` fetches a trial license, and `License.UpgradeURL` and `License.PortalURL` lead to the upgrade and the license portal. Nobody has to type in a license key.
+
+The finished scripts for this are included as building blocks (`gfm.License.Starten`, `gfm.License.Karte`, and others; see the manual “Licensing Your Own Solutions”). On FileMaker Go and without the plugin, the custom function `gfm_License_Verify` checks the same proofs with `CryptVerifySignature`.
+
+The building block `gfm.License.Kaufseite` shows the license server's price table in a web viewer, with purchase, monthly and annual rental, in the language of gFM Core. “Buy now” opens the payment page in the browser; afterwards the solution activates itself. You maintain prices and texts only in the server's catalog.
+
+**Server mode:** On FileMaker Server one activation covers the whole hosted solution. The building blocks then run activation, renewal, release and purchase via “Perform Script on Server”; the token and the purchase intent are kept in the server's file store. At startup a client also asks for the state via “Perform Script on Server”, because the proofs are valid only for the server's computer; without the plug-in or without an answer from the server it checks offline with `gfm_License_Verify`. The license store then belongs in a field of a settings record, not in a global field.
+
+**Terms:**
+
+| Term | Meaning |
+|---|---|
+| Integration package | JSON from the license server (`format` `gfm-license-integration`): issuer, product, and the public verification keys. It contains no secrets and can be kept in the solution. |
+| License store (`store`) | JSON text that the solution keeps in a field: installation, activation, and the signed proofs. It contains **no** token and cannot be used to activate on another computer. |
+| Lease | A time-limited proof for operation. It is valid for a few days without a network connection (`offlineDays`) and is renewed daily. |
+| Version proof | A permanent proof of the version up to which a purchase license is valid. It remains valid even without the server. |
+| Token | This installation’s access to the server. It is kept only in the computer’s secure storage (Keychain, Windows Credential Manager, or a protected file) and never passes through FileMaker. |
+
+A missing, expired, or released license state is **not an error**: `License.Verify` then returns `access` `none` with a reason. Errors (`LICENSE_…`) occur only through incorrect use or malfunctions.
+
+The connection to the server runs through the license engine (`gfm-license-engine`) using the system’s certificates. It talks only to the issuer named in the integration package and only under `/v1/filemaker/` and `/v1/public/` (catalog).
+
+### License.Configure
+
+```fm
+License.Configure ( json )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Sets the integration package and the solution for this FileMaker session. All other commands except `License.State` and `License.Diagnose` require this call first.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `json` | JSON | `package`: the integration package. `solution`: `{name, version, releaseSeq}` of the running solution; `releaseSeq` is the sequential number of the version against which the version proof is compared. `mode` (optional): `single` (default on the client), `server` (default on FileMaker Server), or `development`. `store` (optional): `auto` (default), `keychain` or `credential` (both: the system’s secure storage, that is, Keychain on macOS and Credential Manager on Windows), or `file`. `test` (optional, only with test keys): `clock` (RFC 3339 or Unix seconds), `hostId`, `storeDir`. `files` (optional, since 0.18.0): further files of the same solution, file names without a path (at most 100; `.fmp12` and upper/lower case do not matter). |
+
+#### Return value
+
+JSON `{product, productName, issuer, environment, mode, store, hostHash, keys, files, solutions, test}`. `store` names the secure storage: `keychain` (macOS), `credential` (Windows), or `file` (FileMaker Server, Linux, and anywhere on request). `keys` is the number of verification keys. `files` are the files that belong to this solution (the calling file and the `files` option), `solutions` is the number of solutions configured in this FileMaker session.
+
+**Several solutions in one FileMaker (since 0.18.0):** Each solution calls `License.Configure` with its own integration package. The other commands find the solution through the file from which they are called. If only one solution is configured, it applies to all files. A further call for the same solution replaces its settings and leaves other solutions untouched.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_CONFIG_INVALID` | No integration package, verification key unreadable or under 3072 bits, or `mode`, `releaseSeq`, or `test` invalid (`detail.field`). |
+| `LICENSE_SECRET_STORE` | The requested secure storage is not available on this computer. |
+| `LICENSE_HOST_ID` | The computer’s identifier cannot be read. |
+| `MISSING_PARAMETER` | `json` is empty. |
+
+#### Example
+
+```fm
+GFM ( "License.Configure" ; JSONSetElement ( "{}" ;
+    [ "package" ; License::Package ; JSONObject ] ;
+    [ "solution.name" ; "My Solution" ; JSONString ] ;
+    [ "solution.version" ; "2.1.0" ; JSONString ] ;
+    [ "solution.releaseSeq" ; 210 ; JSONNumber ] ) )
+```
+
+#### Notes
+
+Always set version numbers as `JSONString`: `JSONSetElement` with `JSONRaw` turns `1.2.0` into the number 1.2.
+
+`test` takes effect only if all verification keys in the package begin with `test-`. With a real package, `License.Configure` rejects it; the clock and the computer therefore cannot be altered in a shipped solution.
+
+The setting applies to the FileMaker session. Each client and each server session calls `License.Configure` itself.
+
+### License.Activate
+
+```fm
+License.Activate ( key { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Activates this installation with a license key at the license server.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `key` | Text | the customer’s license key |
+| `options` (optional) | JSON | `installationId`: the previous installation (from the license store), so that a retry does not occupy a second seat. `newInstallation`: `true` if another installation is deliberately to be created, for example for a copy of the file. `hostLabel`: name of the computer for the customer and the vendor (stored encrypted). `locale`: language for messages from the server. |
+
+#### Return value
+
+JSON `{state, store}`. `state` is the result as in `License.Verify`; `store` is the new license store, which the solution saves in its field.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_SERVER` | The server rejects the request, for example `detail.code` `activation.limit_reached` (all seats in use), `activation.installation_in_use` (this installation is already running on another computer), or `entitlement.unavailable`. |
+| `LICENSE_NETWORK` | No connection or timeout. The retry sends the same operation; no duplicate activation is created. |
+| `LICENSE_RESPONSE_INVALID` | The response is not from the expected server (signature, binding). |
+| `LICENSE_SECRET_STORE` | The token cannot be stored securely. |
+| `LICENSE_ENGINE` | The license engine is missing or does not respond. |
+
+#### Example
+
+```fm
+Let ( [
+    ~r = GFM ( "License.Activate" ; $key ; JSONSetElement ( "{}" ; "hostLabel" ; Get ( SystemPlatform ) ; JSONString ) )
+] ;
+    If ( JSONGetElement ( ~r ; "error" ) = 1 ; ~r ; JSONGetElement ( ~r ; "store" ) )
+)
+```
+
+#### Notes
+
+If a file is copied and the copy is activated on a second computer, the server reports `activation.installation_in_use` and leaves the existing installation untouched. The solution then asks whether another installation should be created (`newInstallation`).
+
+### License.Validate
+
+```fm
+License.Validate ( store )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Renews the proofs at the license server: a new lease, the current version proof, and a revocation if applicable.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `store` | JSON | the saved license store |
+
+#### Return value
+
+JSON `{state, store}`. The solution saves the new `store`. If the vendor has released the installation, it contains the revocation, and `state.access` is `none`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_STORE_INVALID` | `store` is not a license store of this product. |
+| `LICENSE_NOT_ACTIVATED` | There is no token for the installation on this computer, for example with a copied file. The solution offers activation. |
+| `LICENSE_SERVER` | The server rejects the request (`detail.code`), for example `activation.host_mismatch`. |
+| `LICENSE_NETWORK` | No connection. The solution keeps working with the existing lease for as long as it is valid. |
+| `LICENSE_RESPONSE_INVALID` | The response does not match the request. |
+
+#### Example
+
+```fm
+Let ( ~r = GFM ( "License.Validate" ; License::Store ) ;
+    If ( JSONGetElement ( ~r ; "error" ) = 1 ; License::Store ; JSONGetElement ( ~r ; "store" ) ) )
+```
+
+#### Notes
+
+The building block `gfm.License.Starten` renews only if the lease is older than one day (`erneuernNachStunden`). A network error is then no cause for concern: the lease is valid for several days without a connection.
+
+### License.Deactivate
+
+```fm
+License.Deactivate ( store )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Releases this installation at the license server. The seat becomes free, for example for a new computer.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `store` | JSON | the saved license store |
+
+#### Return value
+
+JSON `{state, store}`. `state.access` is `none` with the reason `customer_deactivated`; `store` contains the revocation. The installation’s token and keys are deleted from the computer.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_STORE_INVALID` | `store` is not a license store of this product. |
+| `LICENSE_NOT_ACTIVATED` | There is no token for the installation on this computer. |
+| `LICENSE_SERVER` | The server rejects the request (`detail.code`). |
+| `LICENSE_NETWORK` | No connection. The operation stays open for up to 24 hours and is repeated identically on the next call. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "License.Deactivate" ; License::Store ) ; "state.reason" )
+```
+
+### License.Verify
+
+```fm
+License.Verify ( store )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Checks the license store **offline**: signatures, computer, deadlines, version, and revocation.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `store` | JSON | the saved license store |
+
+#### Return value
+
+JSON with:
+
+| Key | Meaning |
+|---|---|
+| `access` | `full`, `read_only`, or `none` |
+| `run`, `write`, `updates`, `support` | `true`/`false` |
+| `reason` | Reason, for example `trial`, `grace`, `offline`, `lease_expired`, `expired`, `trial_ended`, `version_not_covered`, `customer_deactivated`, `admin_deactivated`, `entitlement_unavailable`, `proof_invalid`, `not_activated`; empty for a full license with nothing special to report |
+| `accessUntil`, `updatesUntil`, `leaseUntil` | Deadlines (RFC 3339, UTC) or empty |
+| `offlineDays` | Days for which a lease is valid without a connection |
+| `maxReleaseSeq` | Highest version covered by the version proof |
+| `model`, `plan`, `edition`, `seats`, `features`, `licensee` | License model (`purchase`, `maintenance`, `subscription`, `trial`, `free`), plan, and attributes |
+| `addons` | Valid add-on modules |
+| `warnings` | For example `clock_behind`, `lease_expired`, or `proof_invalid:…` |
+| `stateSeq` | State sequence of the server |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_STORE_INVALID` | `store` is not valid JSON or belongs to a different product or issuer. |
+| `MISSING_PARAMETER` | `store` is empty. Without a license store, the solution is not activated; the building block `gfm.License.Starten` then reports `access` `none` with the reason `not_activated`. |
+
+#### Example
+
+```fm
+Let ( ~s = GFM ( "License.Verify" ; License::Store ) ;
+    JSONGetElement ( ~s ; "access" ) & " " & JSONGetElement ( ~s ; "reason" ) )
+```
+
+#### Notes
+
+A purchase license keeps working without the server: once the lease has expired, the version proof applies (`reason` `offline`). A rental, once it expires, becomes read-only or locked, depending on the plan.
+
+The computer’s clock is checked against the highest server time seen so far. Anyone who sets it back receives `clock_behind`.
+
+### License.State
+
+```fm
+License.State
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+The last state of this session from `Verify`, `Activate`, `Validate`, or `Deactivate`.
+
+#### Return value
+
+JSON as for `License.Verify`, or empty as long as nothing has been checked in this session.
+
+#### Example
+
+```fm
+IsEmpty ( GFM ( "License.State" ) )
+```
+
+#### Notes
+
+For permissions in formulas (record-level access, hiding objects), `License.Allowed` is more convenient.
+
+### License.Allowed
+
+```fm
+License.Allowed ( permission )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Checks a permission against the last state of this session.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `permission` | Text | `run`, `write`, `updates`, `support`, or the key of an add-on module |
+
+#### Return value
+
+1 if the permission applies, otherwise 0. Without a state in this session, always 0.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `permission` is empty. |
+
+#### Example
+
+```fm
+GFM ( "License.Allowed" ; "write" )
+```
+
+#### Notes
+
+For the “read-only” pattern: the script trigger `OnRecordCommit`, or the building block `gfm.License.Schreibschutz`, discards changes if `write` is 0. In an account’s record-level access, the same formula can be used as the condition for “Edit”.
+
+### License.Feature
+
+```fm
+License.Feature ( name )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Reads an attribute of the plan from the last state of this session.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | an attribute from `features` or one of the keys `seats`, `edition`, `model`, `plan`, `licensee`, `accessUntil`, `updatesUntil`, `leaseUntil`, `maxReleaseSeq`, `offlineDays`, `access`, `reason` |
+
+#### Return value
+
+The value as text or number (Boolean values as 1/0, lists as JSON); empty if the attribute does not exist.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `name` is empty. |
+
+#### Example
+
+```fm
+GFM ( "License.Feature" ; "seats" )
+```
+
+### License.HostHash
+
+```fm
+License.HostHash
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+The identifier of this computer for this product.
+
+#### Return value
+
+64 hex characters: SHA-256 of the issuer, the product, and the system’s machine identifier. The machine identifier itself never leaves the computer, and different vendors receive different values for the same computer.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+
+#### Example
+
+```fm
+Left ( GFM ( "License.HostHash" ) ; 12 )
+```
+
+### License.Forget
+
+```fm
+License.Forget ( installationId )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1
+
+Deletes the token and pending operations of an installation **only on this computer**, without asking the server.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `installationId` | Text | the installation (UUID) from the license store |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `INVALID_PARAMETER` | `installationId` is not a UUID. |
+| `LICENSE_SECRET_STORE` | The secure storage cannot be reached. |
+
+#### Example
+
+```fm
+GFM ( "License.Forget" ; JSONGetElement ( License::Store ; "installationId" ) )
+```
+
+#### Notes
+
+The seat on the server remains in use. To release it, use `License.Deactivate`, or the vendor releases the installation in their administration.
+
+### License.AvailablePlans
+
+```fm
+License.AvailablePlans ( { options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–1
+
+Plans and add-on modules from the license server’s signed catalog, for example for a price table in the solution. With a license store, the offers for this license are added: upgrade, renewal, modules, additional users.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `options` | JSON, optional | `locale` (two letters, e.g. `en`), `catalog` (the catalog delivered last), `refresh` (1 = fetch again despite `catalog`), `store` (license store for the offers) |
+
+#### Return value
+
+JSON `{product {key, name, summary}, plans, addons, offers, offersProblem, locale, catalogSeq, fromCache, catalog}`.
+
+- `plans` and `addons` come unchanged from the catalog: `plan_key`, name, model, price, term, users, modules.
+- `offers` is empty without `store`. If the offers could not be loaded, `offersProblem` gives the reason; plans and modules are still returned.
+- `catalog` is the signed catalog. The solution can save it in a field and pass it as `catalog` next time. It then shows the plans even without a network (`fromCache` = 1).
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_CATALOG_INVALID` | No valid catalog: server not reachable and no `catalog` passed, signature wrong, or catalog expired (`detail.reason`). |
+
+#### Example
+
+```fm
+Let ( ~p = GFM ( "License.AvailablePlans" ; JSONSetElement ( "{}" ;
+        [ "locale" ; "en" ; JSONString ] ; [ "catalog" ; License::Catalog ; JSONString ] ) ) ;
+    JSONListValues ( ~p ; "plans" ) )
+```
+
+#### Notes
+
+The catalog is valid for 30 days. A manipulated or foreign catalog is never used, not even as a fallback. The language is sent to the server as `Accept-Language`; texts without a translation arrive in the product’s default language.
+
+### License.CheckoutURL
+
+```fm
+License.CheckoutURL ( plan { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Purchase address for a plan. The solution opens it in the browser (`Open URL`); after payment, `License.CheckoutStatus` collects the license and activates this installation, without anyone typing in a license key.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `plan` | Text | `plan_key` from `License.AvailablePlans` |
+| `options` | JSON, optional | `seats` (users), `addons` (array of module keys), `coupon`, `language`, `email` (prefilled value), `provider` (`stripe` or `digistore24`), `store` (previous license store, for example from a trial license) or `installationId` |
+
+#### Return value
+
+JSON `{url, purchaseId, installationId}`. The purchase intent (`purchaseId` and a secret) is kept in this computer’s secure storage. The address contains only a hash of the secret.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `INVALID_PARAMETER` | `plan` or `installationId` is invalid (`detail.field`). |
+| `LICENSE_STORE_INVALID` | `store` is not a license store of this product. |
+| `LICENSE_SECRET_STORE` | The secure storage is not reachable. |
+
+#### Example
+
+```fm
+Let ( ~k = GFM ( "License.CheckoutURL" ; "purchase" ; JSONSetElement ( "{}" ; "language" ; "en" ; JSONString ) ) ;
+    JSONGetElement ( ~k ; "url" ) )
+```
+
+#### Notes
+
+Whether plan, number of users, modules and coupon fit together is checked by the server when the address is opened; it may show the buyer a notice. At most ten purchase intents stay open per computer; the oldest one drops out. With the `store` of a trial license, the same installation continues to be used after the purchase.
+
+### License.CheckoutStatus
+
+```fm
+License.CheckoutStatus ( purchaseId { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Queries the state of a purchase started by `License.CheckoutURL`. If it has been paid, the command activates this installation and returns the license store.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `purchaseId` | Text | from `License.CheckoutURL` |
+| `options` | JSON, optional | `hostLabel`, `locale` (as for `License.Activate`) |
+
+#### Return value
+
+JSON `{status, purchaseId, …}`. `status` is:
+
+| Status | Meaning |
+|---|---|
+| `not_started` | The purchase address has not been opened yet. |
+| `open` | The buyer is on the payment page (`expiresAt`). |
+| `processing` | The payment has arrived and the license is being created. Ask again shortly. |
+| `paid` | Paid, but the license belongs to a different installation. |
+| `expired`, `failed` | Purchase expired or canceled; the purchase intent has been deleted on this computer. |
+| `claimed` | Paid and activated: additionally `planKey`, `state` and `store`. The solution saves the `store`. |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_PURCHASE_UNKNOWN` | This purchase intent is not (or no longer) open on this computer, for example because it has already been collected. |
+| `LICENSE_NETWORK` | No connection. Ask again later; the purchase is not lost. |
+| `LICENSE_SERVER`, `LICENSE_RESPONSE_INVALID` | as for `License.Activate` |
+
+#### Example
+
+```fm
+Let ( ~s = GFM ( "License.CheckoutStatus" ; $$GFM_LICENSE_KAUF ) ;
+    If ( JSONGetElement ( ~s ; "status" ) = "claimed" ; JSONGetElement ( ~s ; "store" ) ; "" ) )
+```
+
+#### Notes
+
+The building block `gfm.License.Kaufen` asks every three seconds with `warten` and saves the license store itself. If the buyer closes the solution before paying, the license window collects the purchase the next time it opens, through “Check purchase”.
+
+A purchase intent is valid only on the computer that created it. In server mode the building block `gfm.License.Kaufen` therefore calls `License.CheckoutURL` and `License.CheckoutStatus` on FileMaker Server via “Perform Script on Server” and only opens the browser on the client.
+
+### License.UpgradeURL
+
+```fm
+License.UpgradeURL ( store ; targetPlan { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 2–3
+
+Signed address for a change to your own license: upgrade, plan change, renewal, add-on module, or additional users. The server uses it to recognize the license without the customer signing in.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `store` | JSON | the saved license store |
+| `targetPlan` | Text | `plan_key` of the target; for modules, the plan of the module |
+| `options` | JSON, optional | `kind` (`upgrade`, `change`, `renew`, `addon`, `seats`; default `upgrade`), `seats`, `language` |
+
+#### Return value
+
+JSON `{url, kind, expiresAt}`. The address is valid for 15 minutes and can be used only once.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `INVALID_PARAMETER` | `targetPlan` or `kind` is invalid (`detail.field`). |
+| `LICENSE_STORE_INVALID` | `store` is not a license store of this product. |
+| `LICENSE_NOT_ACTIVATED` | The license is not activated on this computer. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "License.UpgradeURL" ; License::Store ; "purchase-pro" ) ; "url" )
+```
+
+#### Notes
+
+Which changes are possible is returned by `License.AvailablePlans` with `store` under `offers`. After payment, the activation remains the same; the solution picks up the new state with `License.Validate`. The customer confirms plan changes and users of a rental on a page of the server; the change runs through the payment provider.
+
+### License.PortalURL
+
+```fm
+License.PortalURL ( store { ; area } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 1–2
+
+Signed address of the license portal for this license: status, downloads, upgrade offers, and releasing the installation, without signing in.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `store` | JSON | the saved license store |
+| `area` | Text, optional | `status` (default), `upgrade`, `downloads` or `installation` |
+
+#### Return value
+
+JSON `{url, expiresAt}`. The address is valid for 15 minutes and can be used only once; after that, the server answers with 410.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `INVALID_PARAMETER` | `area` is invalid. |
+| `LICENSE_STORE_INVALID` | `store` is not a license store of this product. |
+| `LICENSE_NOT_ACTIVATED` | The license is not activated on this computer. |
+
+#### Example
+
+```fm
+Open URL [ JSONGetElement ( GFM ( "License.PortalURL" ; License::Store ; "downloads" ) ; "url" ) ; With dialog: Off ]
+```
+
+#### Notes
+
+The session in the portal is limited to this one license. For invoices and all of a customer’s licenses, a link leads to the normal sign-in to the customer account.
+
+### License.StartTrial
+
+```fm
+License.StartTrial ( { options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0–1
+
+Fetches a trial license or free license directly from the solution and activates this installation, without a license key.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `options` | JSON, optional | `plan` (trial or free plan; default: the product’s trial plan), `email`, `installationId`, `newInstallation` (1 = new installation), `hostLabel`, `locale` |
+
+#### Return value
+
+JSON `{state, store, trial}`. `trial` contains `plan_key` and `license_model` (`trial` or `free`); the end of the trial period is in `state.accessUntil`. The solution saves the `store`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSE_NOT_CONFIGURED` | `License.Configure` is missing. |
+| `LICENSE_SERVER` | `detail.code` `trial.already_used` (this computer or this email address has already had a trial), `trial.unavailable` (no trial for this plan) or `trial.email_required`. |
+| `LICENSE_NETWORK`, `LICENSE_RESPONSE_INVALID` | as for `License.Activate` |
+
+#### Example
+
+```fm
+Let ( ~t = GFM ( "License.StartTrial" ; JSONSetElement ( "{}" ; "email" ; Customers::Email ; JSONString ) ) ;
+    JSONGetElement ( ~t ; "store" ) )
+```
+
+#### Notes
+
+There is one trial per product for each computer and each email address. If the same installation calls `License.StartTrial` again, for example after reinstalling the solution, the same trial license is returned. For prospects without the solution, the same trial license is also available through the server’s `/test/<product>` page, with confirmation by email.
+
+### License.Diagnose
+
+```fm
+License.Diagnose
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: stable · Parameters: 0
+
+Information for support, without secrets.
+
+#### Return value
+
+JSON with `plugin`, `platform`, `configured`, `engine`, and, after `License.Configure`, additionally `product`, `issuer`, `environment`, `solution`, `mode`, `store`, `keys` (identifiers of the verification keys), `test`, `now`, `lastStateAt`, `lastNetworkAt`, `lastServerTime`, and `lastProblem` (code of the last error).
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "License.Diagnose" ) ; "configured" )
+```
+
+#### Notes
+
+No license key, token, or proof appears in the diagnosis. It can be sent to support without risk.
+
+## LicenseAdmin module
+
+Administration of your own license server from FileMaker (Schall license server version 2 or later, self-hosted or in the cloud): create, renew and block licenses, read payments and revenue, report invoice transactions. The gFM License Manager builds on this. Your own solutions, such as an ERP system (software for invoices, customers and payments, like gFM-Business), can use the commands in the same way.
+
+The commands run only at a workstation, that is, in FileMaker Pro on macOS or Windows. On FileMaker Server, on Linux and in FileMaker Go, they report `LICENSEADMIN_UNSUPPORTED`.
+
+**Security:**
+
+- When pairing, gFM Core creates a separate key for this computer, in the Keychain (macOS) or in the Windows credential store. The private key cannot be exported and never leaves the computer.
+- Every request is signed with this key. There is no access token that could be stored in FileMaker, in a file or in a field.
+- The payment providers’ secret keys stay on the server. No command returns them.
+- A device that has not been used for 90 days expires. It can be revoked with `LicenseAdmin.Unpair`, from another paired device or on the server.
+- Critical operations (permanently revoking a license, creating a voucher, pairing another device, console link) additionally require a current code from the admin’s authenticator app.
+
+**Procedure:**
+
+1. Once per computer: `LicenseAdmin.Pair` with the console credentials or with a pairing code.
+2. After that, every request with `LicenseAdmin.Call`, such as `GET /licenses` or `POST /licenses`.
+3. To synchronize with your own database: call `GET /changes?since=…` regularly.
+
+The endpoints are described by the contract `API-CONTRACT-MANAGE-v1` of the license server.
+
+### LicenseAdmin.Pair
+
+```fm
+LicenseAdmin.Pair ( connection ; serverURL ; access { ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: experimental · Parameters: 3–4
+
+Pairs this computer with a license server and stores the connection under a name.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection, 1–64 characters: letters, digits, period, underscore, hyphen and space |
+| `serverURL` | Text | Address of the license server, e.g., `https://licenses.example.com`. `https` only; plain text only to `http://127.0.0.1` (local test server). |
+| `access` | JSON | `{username, password, totp}` with the console credentials and the code from the authenticator app, or `{code}` with a pairing code. The code is generated by `php artisan license:manage-device pair` on the server or by `POST /pairing-code` from a device that is already paired. |
+| `options` (optional) | JSON | `name`: name of the device in the device list, default “gFM Core (mac)” or “gFM Core (win)”. `replace`: `true` replaces an existing connection with this name. |
+
+#### Return value
+
+JSON `{name, server, environment, deviceId, deviceName, pairedAt, lastUsedAt, clockOffset}`. `environment` is `production` or `sandbox`. `clockOffset` is the deviation of this computer’s clock from the server time in seconds; gFM Core compensates for it on every request.
+
+The password and code are sent only for pairing and are not stored anywhere. After that, the script should clear a field that contained the password.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSEADMIN_INVALID` | Name, address or access invalid (`detail.field`). |
+| `LICENSEADMIN_EXISTS` | The connection already exists, and `replace` is missing. |
+| `LICENSEADMIN_REFUSED` | Credentials, code from the app or pairing code wrong, expired or too many attempts (`detail.code`). |
+| `LICENSEADMIN_KEY` | The key cannot be created. |
+| `LICENSEADMIN_NETWORK` | Server not reachable. |
+| `LICENSEADMIN_UNSUPPORTED` | Not a workstation on macOS or Windows. |
+
+#### Example
+
+```fm
+GFM ( "LicenseAdmin.Pair" ; "Own server" ; "https://licenses.example.com" ;
+  JSONSetElement ( "{}" ; [ "username" ; $user ; JSONString ] ; [ "password" ; $password ; JSONString ] ;
+    [ "totp" ; $code ; JSONString ] ) )
+```
+
+### LicenseAdmin.Call
+
+```fm
+LicenseAdmin.Call ( connection ; method ; path { ; json { ; options } } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: experimental · Parameters: 3–5
+
+Sends a signed request to the management API of the license server.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of a paired connection |
+| `method` | Text | `GET` or `POST` |
+| `path` | Text | Endpoint without `/v1/manage`, e.g., `/licenses` or `licenses/42/renew`; query parameters may be part of the path (`/changes?since=10`). |
+| `json` (optional) | JSON | `POST` only: the content of the request. Empty means `{}`. |
+| `options` (optional) | JSON | `query`: query parameters as an object, e.g., `{"q":"Müller","limit":20}`; gFM Core encodes them. `totp`: code from the authenticator app for critical operations. `idempotencyKey`: your own key for a retry. |
+
+#### Return value
+
+JSON with:
+
+| Key | Meaning |
+|---|---|
+| `status` | HTTP status of the response |
+| `ok` | `true` for status 200–299 |
+| `data` | result from the server, if `ok` |
+| `error` | `{code, message, details}` from the server, if not `ok`, e.g., `request.invalid` with `details.field` |
+| `requestId` | identifier of the request in the server’s log |
+| `replayed` | `true` if the server recognized a `POST` request that had already been executed and returned the earlier response |
+| `idempotencyKey` | `POST` only: the key that was used |
+
+A rejection by the server is not an error of the function: the script checks `ok` and `error.code`.
+
+Every `POST` request carries an idempotency key. If the connection drops, the script repeats the request with the same `idempotencyKey`. The server then executes it at most once, so a license is not created twice.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSEADMIN_NOT_PAIRED` | No connection with this name. |
+| `LICENSEADMIN_INVALID` | Method, path, `json` or `query` invalid, for example `..` in the path or the same parameter in the path and in `query`. |
+| `LICENSEADMIN_KEY` | The key of this connection is missing from the key store. Pair the connection again. |
+| `LICENSEADMIN_NETWORK` | Server not reachable, or timeout. |
+| `LICENSEADMIN_RESPONSE` | The response is not JSON. |
+
+#### Example
+
+```fm
+GFM ( "LicenseAdmin.Call" ; "Own server" ; "POST" ; "/licenses" ;
+  JSONSetElement ( "{}" ; [ "product_key" ; "gfm-business" ; JSONString ] ; [ "plan_key" ; "kauf" ; JSONString ] ;
+    [ "email" ; Customers::Email ; JSONString ] ; [ "locale" ; "fr" ; JSONString ] ) )
+```
+
+### LicenseAdmin.Status
+
+```fm
+LicenseAdmin.Status ( { connection } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: experimental · Parameters: 0–1
+
+Shows the connections on this computer without asking the server.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` (optional) | Text | only this connection |
+
+#### Return value
+
+Without a parameter: JSON `{supported, connections}`. `supported` is `true` if this computer can use connections. `connections` is a list as for `LicenseAdmin.Pair`.
+
+With a parameter: the one connection as for `LicenseAdmin.Pair`, plus `keyPresent`: whether the key is in the key store.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSEADMIN_NOT_PAIRED` | No connection with this name. |
+| `LICENSEADMIN_STORE` | The connection file is damaged. |
+
+#### Example
+
+```fm
+JSONListValues ( GFM ( "LicenseAdmin.Status" ) ; "connections" )
+```
+
+### LicenseAdmin.Unpair
+
+```fm
+LicenseAdmin.Unpair ( connection )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: experimental · Parameters: 1
+
+Unregisters this computer from the server and deletes the key and the connection.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection |
+
+#### Return value
+
+JSON `{connection, server, removed}`. `server` says what the server reported: `revoked` (unregistered), `already_inactive` (already revoked or expired), `unreachable` (not reachable), `key_missing` (key was missing) or `refused:<code>`. The key and the connection are deleted in every case. If the server is not reachable, the device expires there after 90 days or can be revoked from another device.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSEADMIN_NOT_PAIRED` | No connection with this name. |
+| `LICENSEADMIN_UNSUPPORTED` | Not a workstation on macOS or Windows. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "LicenseAdmin.Unpair" ; "Own server" ) ; "server" )
+```
+
+### LicenseAdmin.ConsoleURL
+
+```fm
+LicenseAdmin.ConsoleURL ( connection ; totp )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.18.0 · Status: experimental · Parameters: 2
+
+Returns a link that opens the license server’s web console without signing in again.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `connection` | Text | Name of the connection |
+| `totp` | Text | current code from the authenticator app |
+
+#### Return value
+
+The address as text. It is valid once and for 120 seconds; the script opens it immediately, for example with “Open URL”.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `LICENSEADMIN_REFUSED` | Code from the app wrong or already used (`detail.code`). |
+| `LICENSEADMIN_INACTIVE` | The device is revoked or expired. |
+| `LICENSEADMIN_NOT_PAIRED` | No connection with this name. |
+| `LICENSEADMIN_NETWORK` | Server not reachable. |
+
+#### Example
+
+```fm
+GFM ( "LicenseAdmin.ConsoleURL" ; "Own server" ; $code )
+```
 
 ## Mail module
 
@@ -12324,6 +14520,70 @@ Let ( [
 | `SEPA_INVALID` | 10010 | Payment data incomplete or invalid; `detail.problems` lists each location. |
 | `BANK_STATEMENT_UNKNOWN_FORMAT` | 10020 | The bank statement is neither camt nor MT940/MT942. |
 | `BANK_STATEMENT_PARSE_ERROR` | 10021 | The bank statement cannot be read. |
+
+### Licenses
+
+A missing or expired license state is not an error: `License.Verify` then returns `access` `none` with a reason. These codes report incorrect use or malfunctions.
+
+| Code | Number | Meaning |
+|---|---:|---|
+| `LICENSE_NOT_CONFIGURED` | 11001 | `License.Configure` is missing in this FileMaker session. |
+| `LICENSE_CONFIG_INVALID` | 11002 | Integration package incomplete, verification key unreadable or under 3072 bits, or an entry in `License.Configure` is invalid (`detail.field`). |
+| `LICENSE_STORE_INVALID` | 11003 | The license store is not valid JSON or belongs to a different product or issuer. |
+| `LICENSE_NOT_ACTIVATED` | 11004 | There is no token for the installation on this computer, for example with a copied file. The solution offers activation. |
+| `LICENSE_SECRET_STORE` | 11005 | Keychain, Windows Credential Manager, or file storage not available (`detail.reason`). |
+| `LICENSE_HOST_ID` | 11006 | The computer’s identifier cannot be read. |
+| `LICENSE_ENGINE` | 11007 | The license engine is missing or does not respond. |
+| `LICENSE_NETWORK` | 11008 | No connection, TLS error, or timeout (`detail.reason`). A retry is safe. |
+| `LICENSE_SERVER` | 11009 | The license server rejects the request: `detail.status`, `detail.code` (for example `activation.limit_reached`), `detail.messageKey`, `detail.retryable`. |
+| `LICENSE_RESPONSE_INVALID` | 11010 | Response or proof does not match the request (signature, binding, nonce). |
+| `LICENSE_PURCHASE_UNKNOWN` | 11011 | The purchase intent from `License.CheckoutURL` is not (or no longer) open on this computer, for example because it has already been collected (since 0.17.0). |
+| `LICENSE_CATALOG_INVALID` | 11012 | No valid catalog: server not reachable and no cached catalog, signature wrong, or catalog expired (`detail.reason`, since 0.17.0). |
+| `LICENSE_AMBIGUOUS` | 11013 | Several solutions are configured in this FileMaker session, and the calling file belongs to none of them (`detail.file`, `detail.products`). Add the `files` option in `License.Configure` (since 0.18.0). |
+
+### License server administration
+
+Codes of the `LicenseAdmin.*` commands (since 0.18.0). A rejection in `LicenseAdmin.Call` is not an error: it appears in the result with `ok` `false` and the server’s code.
+
+| Code | Number | Meaning |
+|---|---:|---|
+| `LICENSEADMIN_NOT_PAIRED` | 12001 | There is no connection with this name on this computer (`detail.connection`). Use `LicenseAdmin.Pair` first. |
+| `LICENSEADMIN_EXISTS` | 12002 | The connection already exists. With the option `replace` set to `true`, it is replaced. |
+| `LICENSEADMIN_INVALID` | 12003 | A parameter is invalid: name, server address, access, method, path or query (`detail.field`). |
+| `LICENSEADMIN_KEY` | 12004 | The device key cannot be created, cannot be used, or is missing (`detail.op`, `detail.status`). |
+| `LICENSEADMIN_UNSUPPORTED` | 12005 | Administration runs only at a workstation on macOS or Windows, not on FileMaker Server, on Linux or in FileMaker Go. |
+| `LICENSEADMIN_NETWORK` | 12006 | No connection to the license server, TLS error or timeout. A `POST` request can safely be repeated with the same `idempotencyKey`. |
+| `LICENSEADMIN_REFUSED` | 12007 | The server rejects the pairing or the console link (`detail.status`, `detail.code`, e.g., `manage.pairing_invalid`, `manage.totp_invalid`). |
+| `LICENSEADMIN_INACTIVE` | 12008 | The device was revoked on the server or has not been used for 90 days. Pair the connection again. |
+| `LICENSEADMIN_RESPONSE` | 12009 | The server’s response is not JSON or is incomplete. |
+| `LICENSEADMIN_STORE` | 12010 | The connection file in the settings folder is unreadable, damaged or not writable. |
+
+### AI
+
+Codes of the `AI` module (since 0.18.0). `detail` contains the server’s message, where available, and for connection errors also `reason` and `host`. A server that cannot be reached is not an error for `AI.Status`: it appears in the result under `error`.
+
+| Code | Number | Meaning |
+|---|---:|---|
+| `AI_INVALID_REQUEST` | 14001 | The request to the AI Engine is malformed: unknown key in the connection, invalid address, tool name or input, or the server rejects parameters (e.g., an image that it does not accept). |
+| `AI_NOT_CONFIGURED` | 14002 | The connection is unknown (use `AI.Connect` first), no model is specified, or, with the Local Connector, the selected AI computer is unknown. |
+| `AI_POLICY` | 14003 | Blocked: the target is not allowed under `ai-policy.json`, or a cloud model, a model blocked in the connector, or a blocked AI computer was requested. |
+| `AI_CONNECT` | 14004 | The server is not reachable: name cannot be resolved, connection refused or aborted. |
+| `AI_TLS` | 14005 | TLS negotiation failed, certificate invalid, or fingerprint (`tlsPin`) does not match. |
+| `AI_AUTH` | 14006 | API key missing or wrong (HTTP 401/403). |
+| `AI_TIMEOUT` | 14007 | Timeout: the server does not respond within `timeoutMs` or `idleTimeoutMs`. |
+| `AI_MODEL_NOT_FOUND` | 14008 | The model is not installed or not available on the server (`detail.model`). |
+| `AI_MODEL_CAPABILITY` | 14009 | The model cannot do what the request requires: images, tools or embeddings (`detail.missing`). |
+| `AI_BUSY` | 14010 | At capacity: the server reports HTTP 429 or 503, the connector is paused or blocked, or no slot of the engine (`maxParallel`) became free within `queueTimeoutMs`. |
+| `AI_SERVER` | 14011 | Other rejection by the server; `detail.status` gives the HTTP status. |
+| `AI_RESPONSE` | 14012 | The response is unreadable or incomplete, or, for `AI.JSON`, it does not match the schema even after the correction rounds (`detail.problems`). |
+| `AI_CANCELLED` | 14013 | The job was cancelled (`AI.Cancel`, `AI.Release`). |
+| `AI_JOB_UNKNOWN` | 14014 | The job does not exist (any more), it was released, or it belongs to another session. |
+| `AI_JOB_RUNNING` | 14015 | `AI.Result` was called before the job finished. |
+| `AI_TOOL` | 14016 | Tool call failed: no result within `toolTimeoutMs`, unknown `callId`, result delivered twice, or more rounds than `maxRounds`. |
+| `AI_LIMIT` | 14017 | Limit exceeded: more than 64 tools, 512 messages, 16 images per message, 10000 texts or 256 jobs, a tool result over 1 MB, or request or response too large. |
+| `AI_SCRIPT_NOT_ALLOWED` | 14018 | A script tool names a script that is not allowed with `AI.AllowScripts` in this session. |
+| `AI_ENGINE` | 14020 | The AI Engine is missing, does not start or has crashed. `AI.Engine` shows the state. |
+| `AI_INTERNAL` | 14099 | Internal error of the AI Engine. Please report it with the log (`Core.Log`). |
 
 ## Script step names in FileMaker language versions
 

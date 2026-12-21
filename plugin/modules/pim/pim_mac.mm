@@ -33,7 +33,7 @@ using Members = std::vector<std::pair<std::string, std::string>>;
 // ================================================================== Hilfen
 NSString* ns(const std::string& utf8) {
     NSString* s = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
-    return s ? s : @"";
+    return s ? s : [NSString string];  // kein @"": EventKit/Contacts behalten Werte über das Entladen hinaus
 }
 
 std::string utf8(NSString* s) {

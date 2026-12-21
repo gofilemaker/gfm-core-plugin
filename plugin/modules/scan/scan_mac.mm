@@ -14,12 +14,16 @@
 // Ereignisse von ImageCaptureCore kommen auf dem Hauptthread; während eines Scans dreht die Funktion
 // die Ereignisschleife im Modus NSModalPanelRunLoopMode (wie ein modaler Dialog), damit FileMaker-
 // eigene Zeitgeber nicht dazwischenlaufen.
+//
+// Fenster, Geräte und ihre Einstellungen können das Entladen des Plugins überleben (modules/ui/mac_lifetime.h): Titel,
+// keyEquivalent und UTIs entstehen darum zur Laufzeit, und nach dem modalen Lauf baut retire_window() das Fenster ab.
 #import <AppKit/AppKit.h>
 #import <ImageCaptureCore/ImageCaptureCore.h>
 #import <Quartz/Quartz.h>
 
 #include "core/fmx.h"
 #include "core/settings.h"
+#include "../ui/mac_lifetime.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -173,9 +177,11 @@ namespace {
 
 using json::Value;
 
+using mac::heap_string;
+
 NSString* ns(const std::string& utf8) {
     NSString* s = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
-    return s ? s : @"";
+    return s ? s : [NSString string];
 }
 
 std::string utf8(NSString* s) {
@@ -410,11 +416,12 @@ std::string files_json(Context& ctx, NSArray<NSURL*>* files) {
     return json::array(items);
 }
 
+// UTI des Zielformats; das Gerät behält es (documentUTI), darum zur Laufzeit erzeugt.
 NSString* uti_for(const std::string& format) {
-    if (format == "pdf") return @"com.adobe.pdf";
-    if (format == "jpg" || format == "jpeg") return @"public.jpeg";
-    if (format == "png") return @"public.png";
-    if (format == "tif" || format == "tiff") return @"public.tiff";
+    if (format == "pdf") return heap_string("com.adobe.pdf");
+    if (format == "jpg" || format == "jpeg") return heap_string("public.jpeg");
+    if (format == "png") return heap_string("public.png");
+    if (format == "tif" || format == "tiff") return heap_string("public.tiff");
     throw Error(err::InvalidParameter, "format: pdf, jpg, png oder tiff", json::object({{"format", json::quote(format)}}));
 }
 
@@ -449,6 +456,7 @@ void scan_select_device(Context& ctx) {
                                                     defer:NO];
     panel.title = ns(title);
     panel.releasedWhenClosed = NO;
+    mac::track_window(panel);
     GFMDevicePicker* picker = [[GFMDevicePicker alloc] init];
     panel.delegate = picker;
 
@@ -464,22 +472,22 @@ void scan_select_device(Context& ctx) {
     NSButton* ok = [NSButton buttonWithTitle:ns(i18n::text("scan.choose")) target:picker action:@selector(choose:)];
     ok.frame = NSMakeRect(w - 130, 12, 110, 30);
     ok.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
-    ok.keyEquivalent = @"\r";
+    ok.keyEquivalent = heap_string("\r");
     ok.enabled = NO;
     picker.okButton = ok;
     NSButton* cancel = [NSButton buttonWithTitle:ns(i18n::text("cancel")) target:picker action:@selector(cancel:)];
     cancel.frame = NSMakeRect(w - 250, 12, 110, 30);
     cancel.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
-    cancel.keyEquivalent = @"\033";
+    cancel.keyEquivalent = heap_string("\033");
 
     [panel.contentView addSubview:view];
     [panel.contentView addSubview:ok];
     [panel.contentView addSubview:cancel];
     [panel center];
     [NSApp runModalForWindow:panel];
-    [panel orderOut:nil];
     view.delegate = nil;
-    panel.delegate = nil;
+    mac::retire_window(panel);
+    picker.okButton = nil;
     if (!picker.accepted || !picker.selected) {
         set_text(ctx.result, "");
         return;
@@ -660,6 +668,7 @@ void scan_panel(Context& ctx) {
                                                     defer:NO];
     panel.title = ns(opt_text(o, "title", i18n::text("scan.title")));
     panel.releasedWhenClosed = NO;
+    mac::track_window(panel);
     GFMScanPanelController* ctl = [[GFMScanPanelController alloc] init];
     panel.delegate = ctl;
     IKScannerDeviceView* view = [[IKScannerDeviceView alloc] initWithFrame:NSMakeRect(0, 52, w, h - 52)];
@@ -677,15 +686,14 @@ void scan_panel(Context& ctx) {
     NSButton* done = [NSButton buttonWithTitle:ns(i18n::text("done")) target:ctl action:@selector(done:)];
     done.frame = NSMakeRect(w - 130, 12, 110, 30);
     done.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
-    done.keyEquivalent = @"\033";
+    done.keyEquivalent = heap_string("\033");
     [panel.contentView addSubview:view];
     [panel.contentView addSubview:done];
     [panel center];
     [NSApp runModalForWindow:panel];
-    [panel orderOut:nil];
     view.scannerDevice = nil;
     view.delegate = nil;
-    panel.delegate = nil;
+    mac::retire_window(panel);
     NSArray<NSURL*>* files = [ctl.scanned copy];
     if (format == "pdf") files = to_pdf(files, folder, name, true);
     set_text(ctx.result, json::object({{"files", files_json(ctx, files)},

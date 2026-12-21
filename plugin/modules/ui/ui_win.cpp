@@ -822,6 +822,8 @@ void clipboard_get_image(Context& ctx) {
 
 }  // namespace
 
+void ui_startup() {}  // Windows: DestroyWindow im Shutdown zerstört die Fenster sofort, es bleibt nichts verwaist
+
 void ui_shutdown() {
     // Shutdown kommt auf dem Hauptthread; Fenster dürfen nur von ihrem Thread zerstört werden.
     if (!win::on_main_thread()) return;

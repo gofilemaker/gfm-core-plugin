@@ -13,6 +13,7 @@
 #include <tuple>
 #include <vector>
 
+#include "ai/ai_util.h"
 #include "barcode/barcode.h"
 #include "util/archive.h"
 #include "biz/decimal.h"
@@ -31,6 +32,9 @@
 #include "license/jws.h"
 #include "license/hostid.h"
 #include "license/protocol.h"
+#include "license/device_key.h"
+#include "license/manage.h"
+#include "license/routing.h"
 #include "license/sales.h"
 #include "license/secret_store.h"
 #endif
@@ -1531,6 +1535,7 @@ void test_pdf_fuzz() {
 }
 
 #include "biz_tests.inc"
+#include "ai_tests.inc"
 #if !defined(GFM_NO_LICENSE)
 #include "license_tests.inc"
 #endif
@@ -1696,6 +1701,47 @@ void test_settings() {
         if (!savedXdg.empty()) setenv("XDG_CONFIG_HOME", savedXdg.c_str(), 1);
 #endif
         st::reload();
+    }
+    // Ohne HOME (FileMaker Server unter Linux startet seine Dienste so): Heimatordner aus der Benutzerdatenbank
+    {
+        const char* oldHome = std::getenv("HOME");
+        const std::string saved = oldHome ? oldHome : "";
+#if !defined(__APPLE__)
+        const char* oldXdg = std::getenv("XDG_CONFIG_HOME");
+        const std::string savedXdg = oldXdg ? oldXdg : "";
+        unsetenv("XDG_CONFIG_HOME");
+#endif
+        unsetenv("HOME");
+        CHECK(!st::config_dir().empty());
+        CHECK(!st::log_dir().empty());
+        // Heimatordner nicht vorhanden → Ersatzordner neben dem Programm (hier: neben gfm_unit_tests), angelegt mit 0700
+        namespace fs = std::filesystem;
+        const std::string fb = st::fallback_config_dir();
+        std::error_code fec;
+        CHECK(!fb.empty());
+        CHECK(!fs::exists(fs::u8path(fb)));
+        setenv("HOME", "/gfm-gibt-es-nicht", 1);
+        CHECK_EQ(st::config_dir(), fb);
+        CHECK(fs::is_directory(fs::u8path(fb)));
+        CHECK((fs::status(fs::u8path(fb), fec).permissions() & fs::perms::all) == fs::perms::owner_all);
+#if defined(__APPLE__)
+        CHECK_EQ(st::log_dir(), (fs::u8path(fb) / "Logs").u8string());
+#else
+        CHECK_EQ(st::log_dir(), (fs::u8path(fb) / "logs").u8string());
+#endif
+        // ein vorhandener Ersatzordner bleibt, auch wenn der Heimatordner wieder nutzbar ist
+        if (!saved.empty()) {
+            setenv("HOME", saved.c_str(), 1);
+            CHECK_EQ(st::config_dir(), fb);
+            fs::remove_all(fs::u8path(fb), fec);
+            CHECK(st::config_dir() != fb);
+            CHECK(!fs::exists(fs::u8path(fb)));
+        }
+        fs::remove_all(fs::u8path(fb), fec);
+        if (!saved.empty()) setenv("HOME", saved.c_str(), 1);
+#if !defined(__APPLE__)
+        if (!savedXdg.empty()) setenv("XDG_CONFIG_HOME", savedXdg.c_str(), 1);
+#endif
     }
 #endif
     // Texte: jeder Schlüssel in jeder Sprache
@@ -1961,6 +2007,7 @@ int main(int argc, char** argv) {
     test_biz();
     test_settings();
     test_typeahead();
+    test_ai();
 #if !defined(GFM_NO_LICENSE)
     test_license();
 #endif

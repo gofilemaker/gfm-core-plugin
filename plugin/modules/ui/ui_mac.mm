@@ -19,16 +19,111 @@
 //
 // Austausch im laufenden Betrieb (Install Plug-In File): FileMaker ruft Shutdown und entlädt dann das
 // alte Image. Was AppKit oder CoreFoundation prozessweit aufbewahren (Einstellungskennungen, Namen von
-// Run-Loop-Modi), darf daher nie auf eine Konstante im Image zeigen – ein @"…" liegt im Image, und
-// seine Kopie ist derselbe Zeiger. Solche Strings entstehen mit heap_string(). Das Fortschrittsfenster
-// und Objekte eigener Klassen baut ui_shutdown() vor dem Entladen ab. (Absturz 10.12. in
-// CFPreferences nach drei Austauschen, gefunden mit tools/installer-testdatei.py.)
+// Run-Loop-Modi, Titel und keyEquivalent von Knöpfen), darf daher nie auf eine Konstante im Image zeigen –
+// ein @"…" liegt im Image, und seine Kopie ist derselbe Zeiger. Solche Strings entstehen mit heap_string().
+// Fenster können das Entladen überleben (MBS behält das zuletzt geschlossene Fenster); ui_shutdown() baut
+// darum alle Fenster des Plugins ab, ohne sie zu schließen, und ui_startup() hält verwaiste Fenster älterer
+// Versionen für immer fest. Regeln und Hintergrund: mac_lifetime.h.
+// (Absturz 10.12. in CFPreferences nach drei Austauschen; Absturz 16.12./19.12. in -[NSWindow dealloc]
+// am keyEquivalent @"\033" des Abbrechen-Knopfs, nachgestellt mit tools/installer-testdatei.py.)
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
+#include <initializer_list>
+
 #include "core/fmx.h"
 #include "image/image.h"
+#include "mac_lifetime.h"
 #include "progress_run.h"
+
+// ================================================================== Lebensdauer (mac_lifetime.h)
+namespace gfm::mac {
+namespace {
+
+// Fenster des Plugins, schwach gehalten: Was AppKit schon freigegeben hat, fällt von selbst heraus.
+NSHashTable<NSWindow*>* tracked() {
+    static NSHashTable<NSWindow*>* t = [NSHashTable weakObjectsHashTable];
+    return t;
+}
+
+// Löst die Ziele aller Bedienelemente: Ziele sind Objekte eigener Klassen, die mit dem Image verschwinden.
+void detach_targets(NSView* v) {
+    for (NSView* sub in v.subviews) detach_targets(sub);
+    if ([v isKindOfClass:[NSControl class]]) {
+        NSControl* c = (NSControl*)v;
+        c.target = nil;
+        c.action = nullptr;
+    }
+}
+
+}  // namespace
+
+NSString* heap_string(const char* s) { return [[NSString alloc] initWithUTF8String:s]; }
+
+void track_window(NSWindow* w) {
+    if (w) [tracked() addObject:w];
+}
+
+void retire_window(NSWindow* w) {
+    if (!w) return;
+    [tracked() removeObject:w];
+    w.delegate = nil;
+    [w orderOut:nil];
+    // Unteransichten jetzt abbauen, solange das Image geladen ist: AppKit liest dabei keyEquivalent & Co.
+    // Kein close – NSWindowWillCloseNotification gäbe das Fenster an fremde Beobachter (MBS), die es behalten.
+    NSView* content = w.contentView;
+    if (!content) return;
+    detach_targets(content);
+    for (NSView* sub in [content.subviews copy]) [sub removeFromSuperview];
+}
+
+int retire_all_windows() {
+    NSArray<NSWindow*>* all = tracked().allObjects;
+    for (NSWindow* w in all) retire_window(w);
+    return static_cast<int>(all.count);
+}
+
+namespace {
+
+// Die direkten Unteransichten der Inhaltsansicht haben genau diese Klassen (in dieser Reihenfolge).
+bool layout_is(NSView* content, std::initializer_list<Class> classes) {
+    NSArray<NSView*>* subs = content.subviews;
+    if (subs.count != classes.size()) return false;
+    NSUInteger i = 0;
+    for (Class c : classes)
+        if (!c || ![subs[i++] isKindOfClass:c]) return false;
+    return true;
+}
+
+// Aufbau der Fenster, die Versionen vor dieser Korrektur hinterlassen konnten. Gelesen werden nur Fensterklasse,
+// Sichtbarkeit und die Klassen der obersten Ansichten – nie Titel, keyEquivalent oder tiefere Ansichten: die zeigen
+// womöglich in das entladene Image (im Einstellungsdialog sogar die Klasse der Reiteransichten).
+bool looks_like_old_gfm_window(NSWindow* w) {
+    NSView* c = w.contentView;
+    if (!c) return false;
+    if (![w isKindOfClass:[NSPanel class]]) return layout_is(c, {[NSTabView class], [NSButton class]});  // Info/Einstellungen
+    if (layout_is(c, {[NSTextField class], [NSProgressIndicator class], [NSTextField class], [NSButton class]}))
+        return true;  // Fortschrittsfenster
+    if (layout_is(c, {NSClassFromString(heap_string("IKDeviceBrowserView")), [NSButton class], [NSButton class]}))
+        return true;  // Scannerauswahl
+    return layout_is(c, {NSClassFromString(heap_string("IKScannerDeviceView")), [NSButton class]});  // Scanfenster
+}
+
+}  // namespace
+
+int adopt_orphaned_windows() {
+    int n = 0;
+    for (NSWindow* w in NSApp.windows) {
+        if (w.visible || [tracked() containsObject:w] || !looks_like_old_gfm_window(w)) continue;
+        // Absichtlich nie freigegeben: Wer das Fenster noch hält (MBS bis zum nächsten Schließen eines Fensters),
+        // darf es loslassen, ohne dass AppKit die Ansichten mit Zeigern ins entladene Image abbaut.
+        CFRetain((__bridge CFTypeRef)w);
+        ++n;
+    }
+    return n;
+}
+
+}  // namespace gfm::mac
 
 namespace gfm {
 namespace {
@@ -36,11 +131,11 @@ namespace {
 // ================================================================== Hilfen
 NSString* ns(const std::string& utf8) {
     NSString* s = [[NSString alloc] initWithBytes:utf8.data() length:utf8.size() encoding:NSUTF8StringEncoding];
-    return s ? s : @"";
+    return s ? s : [NSString string];
 }
 
 // String auf dem Heap für alles, was das System über den Aufruf hinaus aufbewahrt (siehe Kopfkommentar).
-NSString* heap_string(const char* s) { return [[NSString alloc] initWithUTF8String:s]; }
+using mac::heap_string;
 
 std::string utf8(NSString* s) {
     const char* c = s.UTF8String;
@@ -202,8 +297,9 @@ GFMProgressController* controller() {
     p.releasedWhenClosed = NO;
     p.becomesKeyOnlyIfNeeded = YES;
     p.floatingPanel = YES;
+    mac::track_window(p);
 
-    NSTextField* top = [NSTextField labelWithString:@""];
+    NSTextField* top = [NSTextField labelWithString:heap_string("")];
     top.frame = NSMakeRect(20, h - 40, w - 40, 20);
     top.font = [NSFont boldSystemFontOfSize:[NSFont systemFontSize]];
     top.lineBreakMode = NSLineBreakByTruncatingMiddle;
@@ -213,14 +309,14 @@ GFMProgressController* controller() {
     bar.minValue = 0;
     bar.maxValue = 100;
 
-    NSTextField* bottom = [NSTextField labelWithString:@""];
+    NSTextField* bottom = [NSTextField labelWithString:heap_string("")];
     bottom.frame = NSMakeRect(20, 20, w - 150, 32);
     bottom.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
     bottom.lineBreakMode = NSLineBreakByTruncatingMiddle;
 
     NSButton* button = [NSButton buttonWithTitle:ns(i18n::text("cancel")) target:c action:@selector(cancel:)];
     button.frame = NSMakeRect(w - 120, 16, 100, 32);
-    button.keyEquivalent = @"\033";
+    button.keyEquivalent = heap_string("\033");  // Esc; AppKit liest es noch beim Abbau des Fensters
 
     [p.contentView addSubview:top];
     [p.contentView addSubview:bar];
@@ -271,8 +367,9 @@ NSRunLoopMode event_mode() {
         NSString* app = heap_string("de.gfm.core");
         NSString* key = heap_string("ProgressRunLoopMode");
         id m = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)app));
-        if ([m isKindOfClass:[NSString class]] && [m isEqualToString:@"default"]) return NSDefaultRunLoopMode;
-        if ([m isKindOfClass:[NSString class]] && [m isEqualToString:@"tracking"]) return NSEventTrackingRunLoopMode;
+        const std::string v = [m isKindOfClass:[NSString class]] ? utf8(m) : std::string();
+        if (v == "default") return NSDefaultRunLoopMode;
+        if (v == "tracking") return NSEventTrackingRunLoopMode;
         return (NSRunLoopMode)heap_string("de.gfm.core.progress");
     }();
     return mode;
@@ -488,7 +585,7 @@ void clipboard_get_image(Context& ctx) {
     @autoreleasepool {
         NSPasteboard* pb = NSPasteboard.generalPasteboard;
         NSData* d = nil;
-        for (NSPasteboardType t in @[ NSPasteboardTypePNG, @"public.jpeg", NSPasteboardTypeTIFF ]) {
+        for (NSPasteboardType t in @[ NSPasteboardTypePNG, heap_string("public.jpeg"), NSPasteboardTypeTIFF ]) {
             d = [pb dataForType:t];
             if (d.length) break;
         }
@@ -506,22 +603,39 @@ void clipboard_get_image(Context& ctx) {
 
 }  // namespace
 
+void ui_startup() {
+    if (!has_user_interface() || !NSApp) return;
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ui_startup();
+        });
+        return;
+    }
+    @autoreleasepool {
+        if (const int n = mac::adopt_orphaned_windows())
+            write_log("info", "Austausch im laufenden Betrieb: " + std::to_string(n) +
+                                  " Fenster einer früheren gFM-Core-Version festgehalten (Schutz vor Absturz beim Freigeben)");
+    }
+}
+
 void ui_shutdown() {
     // Shutdown kommt auf dem Hauptthread; sonst lieber nichts anfassen als AppKit von außen.
-    if (!g_progress || ![NSThread isMainThread]) return;
+    if (![NSThread isMainThread]) {
+        if (g_progress) write_log("warn", "Shutdown nicht auf dem Hauptthread: Fenster des Plugins bleiben stehen");
+        return;
+    }
     @autoreleasepool {
-        GFMProgressController* c = g_progress;
-        g_progress = nil;
-        c.button.target = nil;
-        c.button.action = nullptr;
-        [c.bar stopAnimation:nil];
-        [c.panel orderOut:nil];
-        [c.panel close];
-        c.panel = nil;
-        c.topLabel = nil;
-        c.bottomLabel = nil;
-        c.bar = nil;
-        c.button = nil;
+        if (GFMProgressController* c = g_progress) {
+            g_progress = nil;
+            [c.bar stopAnimation:nil];
+            mac::retire_window(c.panel);  // ohne close, siehe mac_lifetime.h
+            c.panel = nil;
+            c.topLabel = nil;
+            c.bottomLabel = nil;
+            c.bar = nil;
+            c.button = nil;
+        }
+        if (const int n = mac::retire_all_windows()) write_log("debug", "Shutdown: " + std::to_string(n) + " weitere Fenster abgebaut");
     }
 }
 

@@ -128,5 +128,54 @@ inline constexpr Code ScanBusy              {"SCAN_BUSY", 9103};          // es 
 inline constexpr Code SepaInvalid           {"SEPA_INVALID", 10010};              // Zahlungsdaten unvollständig/ungültig (detail.problems)
 inline constexpr Code BankStatementFormat   {"BANK_STATEMENT_UNKNOWN_FORMAT", 10020};  // weder camt noch MT940/942
 inline constexpr Code BankStatementParse    {"BANK_STATEMENT_PARSE_ERROR", 10021};
+// Lizenz 11xxx (Block 12, M1; Detailplanung LIZENZSERVER-M0-M1.md 4.4). Ein fehlender oder abgelaufener
+// Lizenzzustand ist kein Fehler: License.Verify liefert dann access = none mit Grund.
+inline constexpr Code LicenseNotConfigured  {"LICENSE_NOT_CONFIGURED", 11001};   // kein License.Configure in dieser Sitzung
+inline constexpr Code LicenseConfigInvalid  {"LICENSE_CONFIG_INVALID", 11002};   // Paket unvollständig, Schlüssel unlesbar oder < 3072 Bit
+inline constexpr Code LicenseStoreInvalid   {"LICENSE_STORE_INVALID", 11003};    // store kein gültiges JSON bzw. falsches Produkt
+inline constexpr Code LicenseNotActivated   {"LICENSE_NOT_ACTIVATED", 11004};    // kein Token auf dieser Maschine (z. B. Dateikopie)
+inline constexpr Code LicenseSecretStore    {"LICENSE_SECRET_STORE", 11005};     // Schlüsselbund/Credential Manager nicht verfügbar
+inline constexpr Code LicenseHostId         {"LICENSE_HOST_ID", 11006};          // Maschinenkennung nicht lesbar
+inline constexpr Code LicenseEngine         {"LICENSE_ENGINE", 11007};           // Lizenz-Engine fehlt oder antwortet nicht
+inline constexpr Code LicenseNetwork        {"LICENSE_NETWORK", 11008};          // keine Verbindung, TLS, Zeitüberschreitung
+inline constexpr Code LicenseServer         {"LICENSE_SERVER", 11009};           // Server lehnt ab (detail.status, code, messageKey)
+inline constexpr Code LicenseResponseInvalid {"LICENSE_RESPONSE_INVALID", 11010}; // Antwort/Nachweis passt nicht (Signatur, Bindung, Nonce)
+inline constexpr Code LicensePurchaseUnknown {"LICENSE_PURCHASE_UNKNOWN", 11011};  // Kaufabsicht nicht auf diesem Rechner bzw. abgelaufen (M2)
+inline constexpr Code LicenseCatalogInvalid  {"LICENSE_CATALOG_INVALID", 11012};   // Katalog fehlt, Signatur oder Ablauf ungültig (M2)
+inline constexpr Code LicenseAmbiguous      {"LICENSE_AMBIGUOUS", 11013};         // mehrere Lösungen konfiguriert, Datei keiner zugeordnet (M3)
+// ---- Verwaltung des Lizenzservers (LicenseAdmin.*, Block 12, M3) -------------------------------------------------------
+// Antworten des Servers (auch Ablehnungen) liefert LicenseAdmin.Call als Ergebnis mit status, kein Fehler.
+inline constexpr Code LicenseAdminNotPaired   {"LICENSEADMIN_NOT_PAIRED", 12001};    // keine Verbindung dieses Namens auf diesem Rechner
+inline constexpr Code LicenseAdminExists      {"LICENSEADMIN_EXISTS", 12002};        // Verbindungsname schon vergeben
+inline constexpr Code LicenseAdminInvalid     {"LICENSEADMIN_INVALID", 12003};       // Name, Adresse, Zugang, Pfad oder Optionen ungültig
+inline constexpr Code LicenseAdminKey         {"LICENSEADMIN_KEY", 12004};           // Geräteschlüssel: anlegen, signieren, löschen
+inline constexpr Code LicenseAdminUnsupported {"LICENSEADMIN_UNSUPPORTED", 12005};   // FileMaker Server, Linux, Go: nur am Arbeitsplatz
+inline constexpr Code LicenseAdminNetwork     {"LICENSEADMIN_NETWORK", 12006};       // keine Verbindung, TLS, Zeitüberschreitung, Engine
+inline constexpr Code LicenseAdminRefused     {"LICENSEADMIN_REFUSED", 12007};       // Kopplung abgelehnt (detail.code: Zugang, Code, Schlüssel)
+inline constexpr Code LicenseAdminInactive    {"LICENSEADMIN_INACTIVE", 12008};      // Gerät widerrufen oder abgelaufen: neu koppeln
+inline constexpr Code LicenseAdminResponse    {"LICENSEADMIN_RESPONSE", 12009};      // Antwort des Servers unlesbar
+inline constexpr Code LicenseAdminStore       {"LICENSEADMIN_STORE", 12010};         // Verbindungsdatei nicht les- oder schreibbar
+// ---- KI 14xxx (AI.*, Block 13; Codes der AI Engine, engine/ai/src/proto.rs) -------------------------------------------
+// 13xxx belegt der License Manager in seinen Scripts (13000 + HTTP-Status). AI.Status meldet Unerreichbarkeit im Ergebnis.
+inline constexpr Code AiInvalidRequest      {"AI_INVALID_REQUEST", 14001};     // Anfrage/Parameter der Engine fehlerhaft
+inline constexpr Code AiNotConfigured       {"AI_NOT_CONFIGURED", 14002};      // Verbindung unbekannt, kein Modell angegeben
+inline constexpr Code AiPolicy              {"AI_POLICY", 14003};              // durch ai-policy.json gesperrt, Cloud-Modell ohne Freigabe
+inline constexpr Code AiConnect             {"AI_CONNECT", 14004};             // Name nicht auflösbar, Verbindung abgelehnt
+inline constexpr Code AiTls                 {"AI_TLS", 14005};                 // TLS-Aushandlung, Zertifikat, Fingerabdruck
+inline constexpr Code AiAuth                {"AI_AUTH", 14006};                // API-Schlüssel fehlt oder falsch (401/403)
+inline constexpr Code AiTimeout             {"AI_TIMEOUT", 14007};
+inline constexpr Code AiModelNotFound       {"AI_MODEL_NOT_FOUND", 14008};
+inline constexpr Code AiModelCapability     {"AI_MODEL_CAPABILITY", 14009};    // Modell kann keine Bilder, Werkzeuge, Embeddings
+inline constexpr Code AiBusy                {"AI_BUSY", 14010};                // Server/Engine ausgelastet (429/503, maxParallel)
+inline constexpr Code AiServer              {"AI_SERVER", 14011};              // andere Ablehnung des Servers (detail.status)
+inline constexpr Code AiResponse            {"AI_RESPONSE", 14012};            // Antwort unlesbar, unvollständig, JSON passt nicht zum Schema
+inline constexpr Code AiCancelled           {"AI_CANCELLED", 14013};
+inline constexpr Code AiJobUnknown          {"AI_JOB_UNKNOWN", 14014};         // Auftrag unbekannt, freigegeben oder einer anderen Sitzung
+inline constexpr Code AiJobRunning          {"AI_JOB_RUNNING", 14015};         // AI.Result vor dem Ende
+inline constexpr Code AiTool                {"AI_TOOL", 14016};                // Werkzeugergebnis fehlt/ungültig, zu viele Runden
+inline constexpr Code AiLimit               {"AI_LIMIT", 14017};               // zu groß, zu viele Aufträge oder Werkzeuge
+inline constexpr Code AiScriptNotAllowed    {"AI_SCRIPT_NOT_ALLOWED", 14018};  // Script-Werkzeug ohne AI.AllowScripts
+inline constexpr Code AiEngine              {"AI_ENGINE", 14020};              // AI Engine fehlt, startet nicht, abgestürzt
+inline constexpr Code AiInternal            {"AI_INTERNAL", 14099};
 
 }  // namespace gfm::err
