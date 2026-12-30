@@ -17,7 +17,7 @@ gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker S
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.20.1):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.20.1):** Tested and confirmed: macOS, Windows x64 and FileMaker Server on Linux (Ubuntu 22.04), arm64 and x86_64 (x86_64 with an emulated processor).
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
