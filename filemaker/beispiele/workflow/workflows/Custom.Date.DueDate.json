@@ -1,0 +1,76 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-date-duedate",
+  "name": "Custom.Date.DueDate",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Zahlungsziel in Arbeitstagen",
+  "description": "Berechnet das Fälligkeitsdatum in Arbeitstagen und gibt es formatiert zurück. Nutzt nur gFM Core.",
+  "categories": [
+    "Datum"
+  ],
+  "parameters": [
+    {
+      "name": "date",
+      "type": "date",
+      "description": "Rechnungsdatum"
+    },
+    {
+      "name": "days",
+      "type": "number",
+      "default": 10,
+      "description": "Arbeitstage"
+    },
+    {
+      "name": "region",
+      "type": "text",
+      "default": "DE",
+      "description": "Land oder Bundesland, z. B. DE-NW"
+    }
+  ],
+  "steps": [
+    {
+      "id": "due",
+      "title": "Arbeitstage addieren",
+      "call": {
+        "provider": "gfm",
+        "function": "Date.AddWorkdays",
+        "arguments": [
+          {
+            "ref": "params.date"
+          },
+          {
+            "ref": "params.days"
+          },
+          {
+            "ref": "params.region"
+          }
+        ]
+      },
+      "type": "date"
+    },
+    {
+      "id": "readable",
+      "title": "Formatieren",
+      "call": {
+        "provider": "gfm",
+        "function": "Text.Format",
+        "arguments": [
+          {
+            "ref": "steps.due"
+          },
+          "dd. MMMM yyyy",
+          "de"
+        ]
+      }
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "ref": "steps.readable"
+    }
+  }
+}

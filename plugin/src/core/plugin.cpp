@@ -58,6 +58,31 @@ void trace(const std::string& text) {
 #endif
 }
 
+}  // namespace
+
+std::string gfm::invoke_function(const fmx::ExprEnv& env, const std::string& name, const fmx::DataVect& parms, fmx::uint32 offset,
+                                 fmx::Data& result) {
+    const FunctionInfo* f = find_function(name);
+    if (!f)
+        throw Error(err::UnknownFunction, "Unbekannte Funktion: " + name,
+                    json::object({{"hint", json::quote("GFM ( \"Core.Functions\" ) listet alle Funktionen")}}));
+    const Args args(parms, offset);
+    const int n = static_cast<int>(args.size());
+    const std::string signature = json::object({{"signature", json::quote(f->signature)}});
+    if (n < f->minArgs) throw Error(err::MissingParameter, "Zu wenige Parameter für " + f->name, signature);
+    if (f->maxArgs >= 0 && n > f->maxArgs) throw Error(err::TooManyParameters, "Zu viele Parameter für " + f->name, signature);
+    if (("," + f->platforms + ",").find(std::string(",") + platform_id() + ",") == std::string::npos)
+        throw Error(err::NotSupportedOnPlatform, f->name + " gibt es auf dieser Plattform nicht", json::object({{"platforms", json::quote(f->platforms)}}));
+    if (!f->server && !has_user_interface()) throw Error(err::NotSupportedOnServer, f->name + " braucht FileMaker Pro mit Benutzeroberfläche");
+    // Core.LastError darf den gespeicherten Fehler nicht vor dem Lesen löschen.
+    if (utf::to_lower_ascii(f->name) != "core.lasterror") clear_session(env.SessionID());
+    Context ctx{env, args, result, f->name};
+    f->handler(ctx);
+    return f->name;
+}
+
+namespace {
+
 // Ein Aufruf: GFM ( "Modul.Funktion" ; … ) mit fixedName = nullptr (Name im ersten Parameter), sonst ein
 // Einzelfunktion GFM_Modul_Funktion mit festem Namen und allen Parametern als Argumente.
 fmx::errcode run(const fmx::ExprEnv& env, const fmx::DataVect& parms, fmx::Data& result, const std::string* fixedName) {
@@ -72,29 +97,18 @@ fmx::errcode run(const fmx::ExprEnv& env, const fmx::DataVect& parms, fmx::Data&
                 throw gfm::Error(gfm::err::MissingParameter, "Funktionsname fehlt");
             name = gfm::to_utf8(parms.AtAsText(0));
         }
+        if (!fixedName && name == "~wf") {  // Wert eines laufenden Workflows; ohne Protokoll, ohne den letzten Fehler zu löschen
+            gfm::workflow_value(parms, result);
+            return 0;
+        }
         trace("GFM " + name);
-        const gfm::FunctionInfo* f = gfm::find_function(name);
-        if (!f)
-            throw gfm::Error(gfm::err::UnknownFunction, "Unbekannte Funktion: " + name,
-                             gfm::json::object({{"hint", gfm::json::quote("GFM ( \"Core.Functions\" ) listet alle Funktionen")}}));
-        name = f->name;
-        gfm::Args args(parms, fixedName ? 0 : 1);
-        const int n = static_cast<int>(args.size());
-        if (n < f->minArgs)
-            throw gfm::Error(gfm::err::MissingParameter, "Zu wenige Parameter für " + f->name,
-                             gfm::json::object({{"signature", gfm::json::quote(f->signature)}}));
-        if (f->maxArgs >= 0 && n > f->maxArgs)
-            throw gfm::Error(gfm::err::TooManyParameters, "Zu viele Parameter für " + f->name,
-                             gfm::json::object({{"signature", gfm::json::quote(f->signature)}}));
-        if (("," + f->platforms + ",").find(std::string(",") + gfm::platform_id() + ",") == std::string::npos)
-            throw gfm::Error(gfm::err::NotSupportedOnPlatform, f->name + " gibt es auf dieser Plattform nicht",
-                             gfm::json::object({{"platforms", gfm::json::quote(f->platforms)}}));
-        if (!f->server && !gfm::has_user_interface())
-            throw gfm::Error(gfm::err::NotSupportedOnServer, f->name + " braucht FileMaker Pro mit Benutzeroberfläche");
-        // Core.LastError darf den gespeicherten Fehler nicht vor dem Lesen löschen.
-        if (gfm::utf::to_lower_ascii(f->name) != "core.lasterror") gfm::clear_session(session);
-        gfm::Context ctx{env, args, result, f->name};
-        f->handler(ctx);
+        if (!fixedName && !gfm::find_function(name)) {  // eigene Komfortfunktion? Eingebaute Namen gehen immer vor
+            gfm::clear_session(session);
+            const gfm::Args args(parms, 1);
+            gfm::Context ctx{env, args, result, name};
+            if (gfm::workflow_direct(ctx, name)) return 0;
+        }
+        name = gfm::invoke_function(env, name, parms, fixedName ? 0 : 1, result);
     } catch (const gfm::Error& e) {
         const std::string j = gfm::error_json(e, name);
         gfm::set_last_error(session, j);
@@ -231,6 +245,8 @@ void do_init(FMX_ExternCallPtr pb) {
         trace("Init: mysql");
         gfm::register_ai_module();
         trace("Init: ai");
+        gfm::register_workflow_module();
+        trace("Init: workflow");
 #if !defined(GFM_NO_LICENSE)  // Build ohne Lizenzserver: GFM_OHNE_LIZENZ=1 (tools/build-mac.sh, build-cross.sh)
         gfm::register_license_module();
         trace("Init: license");
@@ -275,6 +291,10 @@ void do_shutdown() {
     }
     try {
         gfm::mysql_shutdown();
+    } catch (...) {
+    }
+    try {
+        gfm::workflow_shutdown();
     } catch (...) {
     }
     try {
@@ -391,6 +411,10 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
             gfm::clear_session(static_cast<fmx::ptrtype>(pb->parm2));
             try {
                 gfm::process_release_session(static_cast<fmx::ptrtype>(pb->parm2));
+            } catch (...) {
+            }
+            try {
+                gfm::workflow_release_session(static_cast<fmx::ptrtype>(pb->parm2));
             } catch (...) {
             }
             try {

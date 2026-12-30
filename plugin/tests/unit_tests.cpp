@@ -1,6 +1,7 @@
 // gFM Core – Unit-Tests der SDK-unabhängigen Hilfsfunktionen (laufen ohne FileMaker)
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -9,7 +10,9 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <random>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -43,6 +46,7 @@
 #include "pdf/pdfa.h"
 #include "process/process.h"
 #include "util/util.h"
+#include "workflow/workflow.h"
 #include "xml/xml.h"
 #include "xml/xsd.h"
 
@@ -1536,6 +1540,7 @@ void test_pdf_fuzz() {
 
 #include "biz_tests.inc"
 #include "ai_tests.inc"
+#include "workflow_tests.inc"
 #if !defined(GFM_NO_LICENSE)
 #include "license_tests.inc"
 #endif
@@ -2008,6 +2013,7 @@ int main(int argc, char** argv) {
     test_settings();
     test_typeahead();
     test_ai();
+    test_workflow();
 #if !defined(GFM_NO_LICENSE)
     test_license();
 #endif

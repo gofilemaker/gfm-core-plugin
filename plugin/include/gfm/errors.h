@@ -3,7 +3,7 @@
 // Jeder Fehler wird als JSON zurückgegeben:
 //   {"gfmError":{"code":"FILE_NOT_FOUND","num":2001,"message":"…","function":"File.Move","detail":{…}}}
 // Nummernbereiche je Modul: Core 1xxx, File 2xxx, SQL 3xxx (MySQL 31xx), XML 4xxx, Process 5xxx,
-// Image 6xxx, PDF/E-Rechnung 7xxx, Mail 8xxx, Kalender/Kontakte/Scanner 9xxx, Zahlungsverkehr 10xxx.
+// Image 6xxx, PDF/E-Rechnung 7xxx, Mail 8xxx, Kalender/Kontakte/Scanner 9xxx, Zahlungsverkehr 10xxx, Lizenz 11xxx/12xxx, KI 14xxx, Workflow 15xxx.
 #pragma once
 
 namespace gfm::err {
@@ -177,5 +177,22 @@ inline constexpr Code AiLimit               {"AI_LIMIT", 14017};               /
 inline constexpr Code AiScriptNotAllowed    {"AI_SCRIPT_NOT_ALLOWED", 14018};  // Script-Werkzeug ohne AI.AllowScripts
 inline constexpr Code AiEngine              {"AI_ENGINE", 14020};              // AI Engine fehlt, startet nicht, abgestürzt
 inline constexpr Code AiInternal            {"AI_INTERNAL", 14099};
+// ---- Workflow Engine 15xxx (Workflow.* und benutzerdefinierte Funktionen, seit 0.20.0, ADR-0018) ------------------------
+inline constexpr Code WorkflowInvalid       {"WORKFLOW_INVALID", 15001};         // Definition fehlerhaft (detail.problems)
+inline constexpr Code WorkflowNotFound      {"WORKFLOW_NOT_FOUND", 15002};
+inline constexpr Code WorkflowExists        {"WORKFLOW_EXISTS", 15003};          // Name oder ID in dieser Ablage schon vergeben
+inline constexpr Code WorkflowConflict      {"WORKFLOW_CONFLICT", 15004};        // inzwischen geändert bzw. Version nicht höher
+inline constexpr Code WorkflowNotReleased   {"WORKFLOW_NOT_RELEASED", 15005};    // nicht freigegeben, Bestätigung fehlt oder Stand verändert
+inline constexpr Code WorkflowPermission    {"WORKFLOW_PERMISSION", 15006};      // Wirkung nicht freigegeben bzw. durch Richtlinie gesperrt
+inline constexpr Code WorkflowParameter     {"WORKFLOW_PARAMETER", 15007};       // Parameter fehlt, unbekannt oder falscher Typ
+inline constexpr Code WorkflowStep          {"WORKFLOW_STEP", 15008};            // Schritt fehlgeschlagen (detail.step, detail.cause)
+inline constexpr Code WorkflowPluginMissing {"WORKFLOW_PLUGIN_MISSING", 15009};  // Fremdplugin fehlt, ist abgeschaltet oder zu alt
+inline constexpr Code WorkflowRecursion     {"WORKFLOW_RECURSION", 15010};       // ruft sich selbst auf bzw. zu tief verschachtelt
+inline constexpr Code WorkflowLimit         {"WORKFLOW_LIMIT", 15011};           // Schritte, Wiederholungen oder Dauer überschritten
+inline constexpr Code WorkflowAborted       {"WORKFLOW_ABORTED", 15012};         // Schritt „fail“ (detail.reason)
+inline constexpr Code WorkflowDraftUnknown  {"WORKFLOW_DRAFT_UNKNOWN", 15013};   // Entwurf dieser Sitzung unbekannt
+inline constexpr Code WorkflowStorage       {"WORKFLOW_STORAGE", 15014};         // Ablage oder Richtlinie nicht les- bzw. schreibbar
+inline constexpr Code WorkflowSchema        {"WORKFLOW_SCHEMA", 15015};          // Format unbekannt oder neuer als dieses Plugin
+inline constexpr Code WorkflowValue         {"WORKFLOW_VALUE", 15016};           // Wert passt nicht zum Typ
 
 }  // namespace gfm::err

@@ -1,6 +1,6 @@
 # gFM Core
 
-**Free, open-source plug-in for Claris FileMaker Pro and FileMaker Server.** E-invoicing with ZUGFeRD/Factur-X and XRechnung, PDF/A-3, e-mail (SMTP, IMAP, POP3), MySQL/MariaDB, SEPA, barcodes, OCR, local AI models, licensing for your own solutions and more – 243 functions in 34 modules, all called the same way:
+**Free, open-source plug-in for Claris FileMaker Pro and FileMaker Server.** E-invoicing with ZUGFeRD/Factur-X and XRechnung, PDF/A-3, e-mail (SMTP, IMAP, POP3), MySQL/MariaDB, SEPA, barcodes, OCR, local AI models, licensing for your own solutions, your own functions built from FileMaker, gFM Core and other plug-ins, and more – 276 functions in 35 modules, all called the same way:
 
 ```
 GFM ( "Module.Function" ; parameter ; … )
@@ -13,7 +13,7 @@ Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code"
 
 Since 0.15.1 every function is also available on its own, for example `GFM_PDF_ToPDFA ( Invoices::PDF )`, so FileMaker suggests gFM functions as you type in the calculation window.
 
-> **Status: 0.18.0** (local AI models with the new `AI` module, licensing and selling your own solutions with `License`). Tested and confirmed with FileMaker Pro 26 on macOS, FileMaker Pro 21 on Windows 10 (x64) and FileMaker Server 21 on Linux arm64 (Ubuntu 22.04). FileMaker 19 and 20 and the Linux x86_64 build are intended but not tested yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
+> **Status: 0.20.0** (build your own functions with the new `Workflow` module). Tested and confirmed with FileMaker Pro 26 on macOS, FileMaker Pro 21 on Windows 10 (x64) and FileMaker Server 21 on Linux arm64 (Ubuntu 22.04). FileMaker 19 and 20 and the Linux x86_64 build are intended but not tested yet. The `Workflow` module is not tested on Windows yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
@@ -52,6 +52,7 @@ Since 0.15.1 every function is also available on its own, for example `GFM_PDF_T
 | `System` | Operating system, hardware, FileMaker application, environment and user folders | 4 | macOS, Windows, Linux¹ |
 | `Text` | Format numbers and dates by pattern, fill text templates with data | 2 | macOS, Windows, Linux¹ |
 | `Window` | Information about FileMaker Pro windows | 1 | macOS, Windows |
+| `Workflow` | Build your own functions from FileMaker functions, gFM Core and any installed plug-in: JSON format, builder functions, dry run, release with stated effects, import and export, tool descriptions for MCP | 33 | macOS, Windows, Linux¹ |
 | `XML` | Query XML with XPath, pretty-print and validate against an XML schema | 4 | macOS, Windows, Linux¹ |
 
 ¹ Linux (FileMaker Server): arm64 tested with FileMaker Server 21 on Ubuntu 22.04; x86_64 built, not yet tested.
@@ -68,6 +69,8 @@ For AI agents and coding assistants, the complete function reference is also ava
 
 **Example file for local AI:** [filemaker/beispiele/ai](filemaker/beispiele/ai) contains a small FileMaker file (German user interface, fictitious data) that shows the `AI` functions and FileMaker's own AI script steps side by side: chat, JSON output, image analysis, embeddings and semantic search, a tool round and background jobs, through Ollama or the Schall AI Local Connector. Each release from 0.18.0 on also carries it as a ZIP.
 
+**gFM Workflow Studio:** [filemaker/beispiele/workflow](filemaker/beispiele/workflow) contains a FileMaker file for building your own functions with the `Workflow` module: a library, an editor for parameters and steps, a dry run that shows every step, JSON view, import and export. The user interface comes in ten languages. It needs gFM Core 0.20.0 or later, but no AI, cloud or license; third-party plug-ins are only used if you have them installed and licensed. Each release from 0.20.0 on also carries it as a ZIP.
+
 **Building-blocks file:** [filemaker/bausteine/gFM_Core_Bausteine.fmp12](filemaker/bausteine/gFM_Core_Bausteine.fmp12) contains the custom functions and helper scripts from the handbook chapter on building blocks (JSON, paths, text, dates, HTTP, files, error checks, scanner), including the `gfm_Mail_*` functions for moving from Mailit. Import them into your own solution: first the custom functions, then the scripts. The file holds no data. Description: [gofilemaker.de/en/plugins/gfm-core/documentation/bausteine](https://gofilemaker.de/en/plugins/gfm-core/documentation/bausteine/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-en)
 
 **License building blocks:** [filemaker/bausteine/gFM_Core_Lizenz_Bausteine.fmp12](filemaker/bausteine/gFM_Core_Lizenz_Bausteine.fmp12) contains everything for licensing and selling your own solution through a license server with the `License` module: the custom functions `gfm_License_Verify` and `gfm_License_Text`, the scripts `gfm.License.*` and the layouts for the license window and the purchase page, with texts in 10 languages. The `Liesmich` script in the file explains how to take them over. The file holds no data and no license server details.
@@ -80,10 +83,11 @@ Download the package for your platform from the [download page on gofilemaker.de
 
 ## Building
 
-The plug-in needs the **Claris FileMaker Plug-in SDK**, which is not part of this repository – download it from Claris. The unit tests build without it. Zint 2.16.0 (BSD-3-Clause) is fetched with a fixed SHA-256 checksum:
+The plug-in needs the **Claris FileMaker Plug-in SDK**, which is not part of this repository – download it from Claris. The unit tests build without it. Zint 2.16.0 (BSD-3-Clause) and Mbed TLS 4.1.2 (Apache-2.0, for the `License` module) are fetched with fixed SHA-256 checksums:
 
 ```bash
 tools/hole-zint.sh
+tools/hole-mbedtls.sh   # not needed with GFM_OHNE_LIZENZ=1 (build without the License module)
 ```
 
 **macOS** (Xcode Command Line Tools; this is the path used for the confirmed builds):
@@ -115,7 +119,7 @@ gFM Core was developed for the ERP software gFM-Business, to replace several com
 
 ## Kurz auf Deutsch
 
-gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 243 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`, ab 0.15.1 auch einzeln als `GFM_Modul_Funktion` mit Vorschlägen beim Tippen im Formelfenster. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-de), online und als PDF; die Pakete gibt es auf der [Download-Seite](https://gofilemaker.de/plugins/gfm-core/download/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-de) und unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Neu in 0.18.0 sind das kostenlose Modul `AI` für lokale KI-Modelle über Ollama und den Schall AI Local Connector und das Modul `License` zum Lizenzieren und Verkaufen eigener FileMaker-Lösungen. Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele), eine für lokale KI unter [filemaker/beispiele/ai](filemaker/beispiele/ai), die Bausteine-Datei mit den eigenen Funktionen und Hilfsscripts unter [filemaker/bausteine](filemaker/bausteine/gFM_Core_Bausteine.fmp12). Getestet und bestätigt sind macOS, Windows x64 und FileMaker Server unter Linux arm64; Linux x86_64 ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
+gFM Core ist ein kostenloses Open-Source-Plugin für Claris FileMaker Pro und FileMaker Server: E-Rechnung mit ZUGFeRD und XRechnung, PDF/A-3, E-Mail, MySQL, SEPA, Barcodes, Texterkennung und mehr – 276 Funktionen mit einer einheitlichen Schreibweise `GFM ( "Modul.Funktion" ; … )`, ab 0.15.1 auch einzeln als `GFM_Modul_Funktion` mit Vorschlägen beim Tippen im Formelfenster. Das Handbuch mit vollständiger Funktionsreferenz steht auf [gofilemaker.de](https://gofilemaker.de/plugins/gfm-core/dokumentation/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-de), online und als PDF; die Pakete gibt es auf der [Download-Seite](https://gofilemaker.de/plugins/gfm-core/download/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-de) und unter [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases). Neu in 0.20.0 ist das kostenlose Modul `Workflow`: Damit setzen Sie eigene Funktionen aus FileMaker, gFM Core und installierten Fremdplugins zusammen, testen sie Schritt für Schritt und geben sie frei. Eine Beispieldatei für E-Rechnungen liegt unter [filemaker/beispiele](filemaker/beispiele), eine für lokale KI unter [filemaker/beispiele/ai](filemaker/beispiele/ai), das gFM Workflow Studio in zehn Sprachen unter [filemaker/beispiele/workflow](filemaker/beispiele/workflow), die Bausteine-Datei mit den eigenen Funktionen und Hilfsscripts unter [filemaker/bausteine](filemaker/bausteine/gFM_Core_Bausteine.fmp12). Getestet und bestätigt sind macOS, Windows x64 und FileMaker Server unter Linux arm64; Linux x86_64 ist gebaut, aber noch nicht getestet. Fehler und Wünsche bitte als Issue, Sicherheitslücken vertraulich (siehe [SECURITY.md](SECURITY.md)).
 
 ## License
 

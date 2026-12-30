@@ -1,0 +1,55 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-document-fingerprint",
+  "name": "Custom.Document.Fingerprint",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Fingerabdruck einer Datei",
+  "description": "Liefert Dateiname und SHA-256-Prüfsumme eines Containers als JSON. Der Container bleibt dabei ein Container.",
+  "categories": [
+    "Dokumente"
+  ],
+  "parameters": [
+    {
+      "name": "file",
+      "type": "container",
+      "description": "Datei im Container"
+    }
+  ],
+  "steps": [
+    {
+      "id": "name",
+      "title": "Dateiname lesen",
+      "call": {
+        "provider": "filemaker",
+        "function": "GetContainerAttribute",
+        "arguments": [
+          {
+            "ref": "params.file"
+          },
+          "filename"
+        ]
+      }
+    },
+    {
+      "id": "hash",
+      "title": "Prüfsumme bilden",
+      "calculate": "Lower ( HexEncode ( CryptDigest ( {params.file} ; \"SHA256\" ) ) )",
+      "type": "text"
+    },
+    {
+      "id": "json",
+      "title": "Zusammenfassen",
+      "calculate": "JSONSetElement ( \"{}\" ; [ \"name\" ; {steps.name} ; JSONString ] ; [ \"sha256\" ; {steps.hash} ; JSONString ] )",
+      "type": "json"
+    }
+  ],
+  "return": {
+    "type": "json",
+    "value": {
+      "ref": "steps.json"
+    }
+  }
+}

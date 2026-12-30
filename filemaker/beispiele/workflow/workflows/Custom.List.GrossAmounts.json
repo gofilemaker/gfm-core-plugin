@@ -1,0 +1,56 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-list-grossamounts",
+  "name": "Custom.List.GrossAmounts",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Bruttobeträge",
+  "description": "Rechnet eine Liste von Nettobeträgen in Bruttobeträge um: eine Wiederholung je Zeile.",
+  "categories": [
+    "Zahlen"
+  ],
+  "parameters": [
+    {
+      "name": "net",
+      "type": "list",
+      "description": "ein Betrag je Zeile",
+      "example": "100\r250"
+    },
+    {
+      "name": "rate",
+      "type": "number",
+      "default": 19,
+      "description": "Steuersatz in Prozent"
+    }
+  ],
+  "steps": [
+    {
+      "id": "lines",
+      "title": "Für jeden Betrag",
+      "forEach": {
+        "ref": "params.net"
+      },
+      "maxIterations": 1000,
+      "type": "list",
+      "collect": {
+        "ref": "steps.gross"
+      },
+      "steps": [
+        {
+          "id": "gross",
+          "title": "Steuer aufschlagen",
+          "calculate": "Round ( {loop.item} * ( 1 + {params.rate} / 100 ) ; 2 )",
+          "type": "number"
+        }
+      ]
+    }
+  ],
+  "return": {
+    "type": "list",
+    "value": {
+      "ref": "steps.lines"
+    }
+  }
+}

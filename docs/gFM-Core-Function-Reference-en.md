@@ -1,23 +1,23 @@
 ---
-title: "gFM Core 0.18.0 – function reference for AI agents"
+title: "gFM Core 0.20.0 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.18.0
+version: 0.20.0
 language: en
-date: 2026-12-21
-functions: 243
-modules: 34
+date: 2026-12-30
+functions: 276
+modules: 35
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
 repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.18.0 – function reference for AI agents
+# gFM Core 0.20.0 – function reference for AI agents
 
-gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 243 functions in 34 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
+gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 276 functions in 35 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.18.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.20.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -62,6 +62,7 @@ This file is meant for AI agents and developers who write FileMaker calculations
 - [System module](#system-module)
 - [Text module](#text-module)
 - [Window module](#window-module)
+- [Workflow module](#workflow-module)
 - [XML module](#xml-module)
 - [Error codes](#error-codes)
 - [Script step names in FileMaker language versions](#script-step-names-in-filemaker-language-versions)
@@ -221,6 +222,7 @@ On FileMaker Server, the folder of the user account under which the server servi
 | Sending and fetching mail | test mode: only servers on localhost, sending only to test domains | `mail-policy.json` |
 | MySQL/MariaDB | test mode: only servers on localhost | `sql-policy.json` |
 | External programs (`Process.*`) | only the gFM Core engines | `process-allow.json` or SHA-256 in the call |
+| Your own functions (`Workflow.*`) | run only after a release that names their effects | `Workflow.Release`, upper limits in `workflow-policy.json` |
 | XML | no external entities, no loading from the network | – |
 | Archives | entries outside the target folder are rejected | – |
 | PDF | upper limit for extracted data | – |
@@ -277,6 +279,16 @@ Without this file, **test mode** applies here too: only `localhost`, `127.0.0.1`
 - Otherwise gFM Core reports `PROCESS_NOT_ALLOWED`; `detail.allowlist` contains the path of the allowlist file.
 - There is no shell: the program and its arguments are passed individually. Wildcards, redirections and chaining as in a terminal have no effect – and therefore cannot be injected either.
 - When stopped, the program ends together with its child processes.
+
+### Your own functions: `workflow-policy.json`
+
+Workflows (module `Workflow`) run only after they have been released, and the release explicitly names every effect except reading. With `workflow-policy.json` you can additionally set upper limits that no workflow on this computer exceeds. Without the file, the defaults apply.
+
+```json
+{"effects": ["read", "write"], "blockedProviders": ["mbs"], "maxDurationMs": 60000}
+```
+
+In this example, network access, programs and deleting are blocked for all workflows, as are calls to the MBS plug-in. A violation returns `WORKFLOW_PERMISSION` before any step runs. All keys are described in the introduction to the `Workflow` module in the reference. Release workflows that you receive from others only after you have read what they do in `Workflow.Preview`.
 
 ### Callbacks and the extended privilege `fmplugin`
 
@@ -821,6 +833,39 @@ All functions, grouped by module in the order of the module sections below.
 | `Text.Format` | `Text.Format ( value ; pattern { ; language } )` | Formats a number, a date or a timestamp according to a pattern. | macOS, Windows, Linux | yes |
 | `Text.Template` | `Text.Template ( template ; data { ; options } )` | Fills a text template with values from JSON. | macOS, Windows, Linux | yes |
 | `Window.ID` | `Window.ID` | Returns a number for the frontmost FileMaker window. | macOS, Windows | no |
+| `Workflow.AddCondition` | `Workflow.AddCondition ( draft ; stepID ; condition )` | Defines when a step of a draft runs (`when`). | macOS, Windows, Linux | yes |
+| `Workflow.AddParameter` | `Workflow.AddParameter ( draft ; name { ; type ; info } )` | Adds an input parameter to a draft. | macOS, Windows, Linux | yes |
+| `Workflow.AddStep` | `Workflow.AddStep ( draft ; step { ; position } )` | Adds a step to a draft. | macOS, Windows, Linux | yes |
+| `Workflow.Delete` | `Workflow.Delete ( name { ; storage ; revision } )` | Deletes a saved workflow together with its release. | macOS, Windows, Linux | yes |
+| `Workflow.Dependencies` | `Workflow.Dependencies ( workflow { ; storage } )` | Lists what a workflow needs. | macOS, Windows, Linux | yes |
+| `Workflow.Discard` | `Workflow.Discard ( draft )` | Closes a draft without saving it. | macOS, Windows, Linux | yes |
+| `Workflow.Edit` | `Workflow.Edit ( workflow { ; storage } )` | Opens a saved workflow or a definition as a draft for the builder functions. | macOS, Windows, Linux | yes |
+| `Workflow.Execute` | `Workflow.Execute ( name { ; parameterJSON ; name1 ; value1 ; ... } )` | Runs a released workflow and returns its result with the type from `return`. | macOS, Windows, Linux | yes |
+| `Workflow.Export` | `Workflow.Export ( name { ; storage ; options } )` | Returns the definition of one workflow or a library of several. | macOS, Windows, Linux | yes |
+| `Workflow.Functions` | `Workflow.Functions ( provider { ; search } )` | Lists the functions of a provider that can be used in workflows, with their effects. | macOS, Windows, Linux | yes |
+| `Workflow.Import` | `Workflow.Import ( json { ; storage ; options } )` | Imports a workflow or a library. | macOS, Windows, Linux | yes |
+| `Workflow.Info` | `Workflow.Info ( name { ; storage } )` | Returns the details of a saved workflow. | macOS, Windows, Linux | yes |
+| `Workflow.LastRun` | `Workflow.LastRun ( )` | Returns the log of the last run in this session and file, even after an error. | macOS, Windows, Linux | yes |
+| `Workflow.List` | `Workflow.List ( { storage } )` | Lists the saved workflows. | macOS, Windows, Linux | yes |
+| `Workflow.MoveStep` | `Workflow.MoveStep ( draft ; stepID ; position )` | Moves a step of a draft, including into or out of a branch. | macOS, Windows, Linux | yes |
+| `Workflow.New` | `Workflow.New ( name { ; info } )` | Starts a new workflow as a draft. | macOS, Windows, Linux | yes |
+| `Workflow.Plugins` | `Workflow.Plugins ( { options } )` | Lists the plug-ins installed in FileMaker. | macOS, Windows, Linux | yes |
+| `Workflow.Policy` | `Workflow.Policy ( )` | Shows the upper limits in effect and the available storage locations. | macOS, Windows, Linux | yes |
+| `Workflow.Preview` | `Workflow.Preview ( workflow { ; storage } )` | Shows the sequence of a workflow in readable form without running anything. | macOS, Windows, Linux | yes |
+| `Workflow.Register` | `Workflow.Register ( definition { ; storage ; options } )` | Saves a definition as a new workflow and, if requested, releases it immediately. | macOS, Windows, Linux | yes |
+| `Workflow.Release` | `Workflow.Release ( workflow { ; storage ; options } )` | Releases a workflow so that it can be run. | macOS, Windows, Linux | yes |
+| `Workflow.RemoveParameter` | `Workflow.RemoveParameter ( draft ; name )` | Removes an input parameter from a draft. | macOS, Windows, Linux | yes |
+| `Workflow.RemoveStep` | `Workflow.RemoveStep ( draft ; stepID )` | Removes a step, including the steps inside it, from a draft. | macOS, Windows, Linux | yes |
+| `Workflow.Revoke` | `Workflow.Revoke ( name { ; storage } )` | Revokes the release. | macOS, Windows, Linux | yes |
+| `Workflow.Save` | `Workflow.Save ( draft { ; storage ; options } )` | Saves a draft without releasing it. | macOS, Windows, Linux | yes |
+| `Workflow.Schema` | `Workflow.Schema ( )` | Returns the JSON Schema (Draft 2020-12) of the `gfm-workflow` format, for editors that check as you type and for tools that generate workflows. | macOS, Windows, Linux | yes |
+| `Workflow.SetInfo` | `Workflow.SetInfo ( draft ; info )` | Sets the descriptive entries of a draft. | macOS, Windows, Linux | yes |
+| `Workflow.SetReturn` | `Workflow.SetReturn ( draft ; expression { ; type } )` | Defines the return value of a draft. | macOS, Windows, Linux | yes |
+| `Workflow.Test` | `Workflow.Test ( workflow { ; parameterJSON ; options ; name1 ; value1 ; ... } )` | Runs a workflow, a draft or a definition as a dry run and returns the log with all values. | macOS, Windows, Linux | yes |
+| `Workflow.ToolSchema` | `Workflow.ToolSchema ( name { ; format ; storage } )` | Describes a workflow as a tool for language models. | macOS, Windows, Linux | yes |
+| `Workflow.Update` | `Workflow.Update ( name ; definition { ; storage ; options } )` | Saves a new version of an existing workflow as a draft. | macOS, Windows, Linux | yes |
+| `Workflow.UpdateStep` | `Workflow.UpdateStep ( draft ; stepID ; changes )` | Changes individual entries of a step. | macOS, Windows, Linux | yes |
+| `Workflow.Validate` | `Workflow.Validate ( workflow { ; storage } )` | Checks a workflow completely without running anything. | macOS, Windows, Linux | yes |
 | `XML.Format` | `XML.Format ( xml )` | Outputs XML indented and easy to read, e.g. | macOS, Windows, Linux | yes |
 | `XML.Validate` | `XML.Validate ( xml { ; schema ; output } )` | Validates XML against an XML schema (XSD 1.0). | macOS, Windows, Linux | yes |
 | `XML.XPath` | `XML.XPath ( xml ; xpath { ; namespaces ; asText } )` | Evaluates an XPath 1.0 expression and returns the first match as text. | macOS, Windows, Linux | yes |
@@ -6562,11 +6607,11 @@ gFM Core itself remains free and needs no license. The module is for developers 
 
 **Selling from within the solution:** `License.AvailablePlans` shows plans and offers, `License.CheckoutURL` opens the purchase in the browser, and `License.CheckoutStatus` collects the paid license and activates it. `License.StartTrial` fetches a trial license, and `License.UpgradeURL` and `License.PortalURL` lead to the upgrade and the license portal. Nobody has to type in a license key.
 
-The finished scripts for this are included as building blocks (`gfm.License.Starten`, `gfm.License.Karte`, and others; see the manual “Licensing Your Own Solutions”). On FileMaker Go and without the plugin, the custom function `gfm_License_Verify` checks the same proofs with `CryptVerifySignature`.
+The finished scripts for this are included as building blocks (`gfm.License.Starten`, `gfm.License.Karte`, and others; see the manual “Licensing Your Own Solutions”). On FileMaker Go and without the plugin, the custom function `gfmLicense_Verify` checks the same proofs with `CryptVerifySignature`.
 
 The building block `gfm.License.Kaufseite` shows the license server's price table in a web viewer, with purchase, monthly and annual rental, in the language of gFM Core. “Buy now” opens the payment page in the browser; afterwards the solution activates itself. You maintain prices and texts only in the server's catalog.
 
-**Server mode:** On FileMaker Server one activation covers the whole hosted solution. The building blocks then run activation, renewal, release and purchase via “Perform Script on Server”; the token and the purchase intent are kept in the server's file store. At startup a client also asks for the state via “Perform Script on Server”, because the proofs are valid only for the server's computer; without the plug-in or without an answer from the server it checks offline with `gfm_License_Verify`. The license store then belongs in a field of a settings record, not in a global field.
+**Server mode:** On FileMaker Server one activation covers the whole hosted solution. The building blocks then run activation, renewal, release and purchase via “Perform Script on Server”; the token and the purchase intent are kept in the server's file store. At startup a client also asks for the state via “Perform Script on Server”, because the proofs are valid only for the server's computer; without the plug-in or without an answer from the server it checks offline with `gfmLicense_Verify`. The license store then belongs in a field of a settings record, not in a global field.
 
 **Terms:**
 
@@ -14020,6 +14065,1448 @@ The number comes from the operating system. It has nothing to do with the window
 
 MBS `Window.Current`.
 
+## Workflow module
+
+Your own convenience functions for FileMaker: a workflow combines FileMaker functions, gFM Core functions, functions of installed third-party plug-ins and other workflows into a new function with a name, parameters and a return value. You then call it like any other function:
+
+```fm
+GFM ( "Custom.PDF.Archive" ; Receipts::PDF ; "Invoice 4711" )
+```
+
+The module is **free and open source**, needs no license and runs without AI, without a cloud and without a network. Workflows are created in three equivalent ways: as JSON by hand, step by step with the builder functions (`Workflow.New` to `Workflow.Save`) or by a tool that generates JSON. All three produce the same definition and go through the same check and the same runtime. The free sample file **gFM Workflow Studio** provides a user interface for this in ten languages.
+
+**Platforms:** macOS, Windows and Linux, FileMaker 19 or later, also on FileMaker Server and in the Data API, provided the plug-in is loaded there. FileMaker 17 and 18 do not load gFM Core. On FileMaker Server, the script engine loads plug-ins from the database server’s `Extensions` folder, and the Web Publishing Engine (Data API, WebDirect) loads them from its own plug-in folder; third-party plug-ins must also be located and enabled there.
+
+**Third-party plug-ins:** A workflow calls only what is installed, enabled and licensed on the computer. gFM Core contains no third-party code and does not bypass any license check. If a plug-in is missing, the call ends before the first step with `WORKFLOW_PLUGIN_MISSING`.
+
+**From draft to call:** Saving alone does not make a workflow executable. `Workflow.Release` releases the saved version and records its checksum. Later changes are a new draft; until the next release, calls use the old version. If someone alters the released version without going through gFM Core, it no longer runs. Imported workflows (`origin` = `imported`) and those with `agent.generatedBy` (`origin` = `ai`) can be released only with the checksum from `Workflow.Preview`: whoever releases a workflow should have seen what it does.
+
+**Storage locations (`storage`):** If the same name exists more than once, the order of this table applies.
+
+| Storage | Meaning |
+|---|---|
+| `session` | in memory, until the file or FileMaker is closed |
+| `solution` | in the current file, table `gFM_Workflow` with the fields `WorkflowID` (text), `Name` (text), `Revision` (number) and `Record` (text). Applies to all clients of the file; FileMaker controls write access |
+| `user` | default: files in the gFM Core settings folder, for all solutions of this user account. On FileMaker Server, separate for each file and FileMaker account |
+| `shared` | folder from `workflow-policy.json`, e.g. on a network drive; the file system controls access |
+
+**Effects:** Every function has an effect. gFM Core knows the effects of FileMaker and gFM Core functions; for third-party plug-ins, the definition states them in `effects`. A workflow has the effects of all its steps, including the steps of nested workflows.
+
+| Effect | Meaning |
+|---|---|
+| `none` | only calculates (declaration for third-party functions) |
+| `read` | reads records, files or system information |
+| `write` | creates or changes |
+| `network` | communicates with other computers or services |
+| `execute` | starts programs or scripts |
+| `destructive` | deletes or overwrites |
+| `undeclared` | third-party function whose effect is not declared |
+
+Reading is always allowed. All other effects must be listed in `allow` when releasing; otherwise `Workflow.Release` reports which ones are missing.
+
+**Format `gfm-workflow`:** A definition is a JSON object. `name` and `steps` are required; gFM Core adds everything else or treats it as empty. Your own entries begin with `x-`. `Workflow.Schema` returns the schema.
+
+| Key | Meaning |
+|---|---|
+| `format`, `schemaVersion` | `gfm-workflow` and `1.0`. gFM Core rejects a higher major version with `WORKFLOW_SCHEMA` |
+| `id` | unique and unchangeable; if it is missing, gFM Core assigns a UUID |
+| `name` | name used in calls: namespace, dot, function, e.g. `Custom.PDF.Archive`. The namespace is `Custom`; the policy can allow others |
+| `title`, `description`, `author`, `version`, `categories`, `tags` | description. `version` consists of digits and dots |
+| `requires` | `gfmCore` and `fileMaker` (minimum versions), `plugins` (required plug-ins, see below) |
+| `parameters` | inputs: `name`, `type`, `required`, `default`, `description`, `example`. Without `default`, a parameter is required, except with `"required": false`. An empty required parameter counts as missing |
+| `steps` | the steps, in order |
+| `cleanup` | steps that always run at the end, even after an error |
+| `return` | return value: `value` (expression) and `type` |
+| `limits` | the workflow’s own limits `maxSteps` and `maxDurationMs`, at most those of the policy |
+| `documentation` | `usage` and `examples` with `title`, `parameters`, `result`, `call` |
+| `agent` | notes for AI tools: `whenToUse`, `whenNotToUse`, `generatedBy`, `sources`. They do not influence the run |
+
+**Types:** `any`, `text`, `number`, `date`, `time`, `timestamp`, `boolean`, `json`, `list` (one value per line) and `container`. A value that does not match ends with `WORKFLOW_PARAMETER` or `WORKFLOW_VALUE`. Values from FileMaker keep their type and precision between steps. Containers stay containers and are never converted to Base64.
+
+**Expressions:** Wherever a value is expected, you can use a fixed value (text, number, `true`, `null`) or an object with exactly one of these entries:
+
+| Entry | Meaning |
+|---|---|
+| `{"ref": "params.title"}` | an input parameter, unchanged and with its type |
+| `{"ref": "steps.pdf"}` | the result of an earlier step |
+| `{"ref": "loop.item"}`, `loop.index` | in a loop: the current value and the number of the round, starting at 1 |
+| `{"ref": "error.code"}`, `error.message`, `error.step` | in `onError` and `cleanup`: the last error |
+| `{"template": "No. {params.no}"}` | text with placeholders; `{{` and `}}` stand for curly braces |
+| `{"value": [1, 2]}` | fixed value, required for lists and objects |
+| `{"constant": "JSONString"}` | only as an argument of FileMaker functions: a constant; for `Get`, the name of the requested item |
+
+**Steps:** Every step has an `id` (letters, digits, `_`) and exactly one kind:
+
+| Kind | Meaning |
+|---|---|
+| `call` | calls a function: `provider`, `function`, `arguments` and, for third-party plug-ins, `effects` |
+| `calculate` | FileMaker calculation with placeholders, e.g. `"Round ( {params.net} * 1.19 ; 2 )"` |
+| `assign` | stores an expression |
+| `if` | condition with the step lists `then` and `else` |
+| `forEach` | repeats `steps` for each value of a list or JSON array |
+| `while` | repeats `steps` as long as the condition is true; `maxIterations` is required |
+| `fail` | aborts with its own `code` and its own `message` |
+| `return` | ends the workflow immediately with this result |
+
+In addition, there are entries that are possible with every kind:
+
+| Entry | Meaning |
+|---|---|
+| `title`, `note` | description for people |
+| `type` | type of the result; the value is checked and converted |
+| `when` | condition: if it is not met, the step is skipped and its result is empty |
+| `onError` | `stop` (default), `continue` (continue with an empty result) or `{"value": …}` (continue with a fallback value) |
+| `disabled` | `true` leaves the step out |
+| `release` | only with `call`: a call that frees the resource of this step at the end of the run or round, even after an error |
+| `test` | only with `call`: `{"result": …}`, the result in the dry run if the step does not run there |
+| `collect` | only in loops: one value per round, as a JSON array, or with `"type": "list"` as a value list. Without `collect`, the result is the number of rounds |
+
+**Conditions:** `{"op": "eq", "left": …, "right": …}` with `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `startsWith` or `endsWith`, plus `isEmpty`, `isNotEmpty` and `isTrue` without `right`. Combine them with `{"and": [ … ]}`, `{"or": [ … ]}` and `{"not": … }`. If one side is a number, gFM Core compares numbers. Text comparisons are case-sensitive, except with `"ignoreCase": true`.
+
+**Providers (`provider`):**
+
+| Provider | Meaning |
+|---|---|
+| `filemaker` | FileMaker functions by their English names, e.g. `Upper` or `Get` |
+| `gfm` | gFM Core functions, e.g. `PDF.Info` |
+| `workflow` | released workflows; `arguments` is a list or an object with parameter names |
+| `mbs` | MBS FileMaker Plugin |
+| `baseelements` | BaseElements; the functions begin with `BE_` |
+| your own ID | any other plug-in, described in `requires.plugins` |
+
+You describe another plug-in like this. `calls` specifies the call form: `direct` with the common beginning of all function names (`prefix`), or `dispatcher` with the function whose first parameter is the function name (`function`). `errors` states how to recognize an error: by the beginning of the result (`prefix`) or by a function without parameters that returns the error status (`check`; without an error it is empty, `0` or a value from `ok`).
+
+```json
+{"requires": {"plugins": [{
+  "id": "acme", "name": "Acme Tools", "minVersion": "2.1",
+  "calls": {"style": "dispatcher", "function": "Acme"},
+  "errors": {"prefix": "[Acme]"}
+}]}}
+```
+
+**Calculations (`calculate`):** FileMaker functions, fields as `Table::Field`, `Let` and `While` are allowed. Values come in through placeholders, which gFM Core passes as values and never as calculation text: the content of a parameter is never executed. Blocked are `Evaluate`, `EvaluationError`, `SetRecursion`, `Self`, variables (`$`, `$$`) and functions that are not in the catalog, which includes custom functions and plug-in functions; a step calls those with `call`. Decimal numbers are always written with a point.
+
+**Limits:** A policy `workflow-policy.json` in the gFM Core settings folder sets upper limits that no workflow exceeds. Without the file, the defaults apply. Unknown keys and unreadable files block the module with `WORKFLOW_STORAGE` instead of lifting the limits.
+
+| Key | Meaning |
+|---|---|
+| `effects` | allowed effects, e.g. `["read", "write"]`. Default: all |
+| `maxDepth` | maximum nesting of workflows, 1–32, default 8 |
+| `maxSteps` | maximum number of steps run per call, default 10000 |
+| `maxDurationMs` | maximum duration per call, default 300000 (5 minutes) |
+| `namespaces` | allowed namespaces, default `["Custom"]`. gFM Core modules are not possible |
+| `blockedProviders` | blocked providers, e.g. `["mbs"]` |
+| `allowFormulas` | `false` blocks steps with `calculate` |
+| `sharedFolder` | folder of the `shared` storage; if not specified, this storage does not exist |
+
+**What is technically not possible:**
+
+- FileMaker provides no way to interrupt a running plug-in call. `maxDurationMs` takes effect between steps, not in the middle of one.
+- FileMaker cannot undo a step that has an effect. The dry run therefore does not run such steps but reports them (see `Workflow.Test`).
+- gFM Core cannot check whether a third-party plug-in keeps to what is declared in `effects`. Enter what the plug-in’s documentation says.
+- Only MBS lists its functions itself. For BaseElements and other plug-ins, you enter the name by hand.
+- A workflow does not appear as a separate function in FileMaker’s function list. The call always goes through `GFM`.
+- When a number becomes text, it uses FileMaker’s decimal separator so that `GetAsNumber` can read it again. JSON always uses the point. Date and time become `YYYY-MM-DD` and `hh:mm:ss`.
+- A workflow does not change records through FileMaker functions, because calculations cannot do that. It can write with `SQL.Insert`, `SQL.Update` and other gFM Core functions.
+- Functions of the modules `Workflow`, `License` and `LicenseAdmin` as well as `Core.SetSetting` and `AI.AllowScripts` are blocked in workflows.
+
+All functions that return JSON write text in UTF-8 without line breaks. `JSONFormatElements` makes it readable.
+
+### Workflow.AddCondition
+
+```fm
+Workflow.AddCondition ( draft ; stepID ; condition )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 3
+
+Defines when a step of a draft runs (`when`).
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID from `Workflow.New` or `Workflow.Edit` |
+| `stepID` | Text | the step |
+| `condition` | JSON | the condition; empty removes it |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_NOT_FOUND` | The step does not exist. |
+| `INVALID_PARAMETER` | `condition` is not a JSON object. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.AddCondition" ; $draft ; "stamp" ;
+  "{ \"op\": \"isNotEmpty\", \"left\": { \"ref\": \"params.stamp\" } }" )
+```
+
+### Workflow.AddParameter
+
+```fm
+Workflow.AddParameter ( draft ; name { ; type ; info } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2–4
+
+Adds an input parameter to a draft. If the name already exists, the parameter is replaced.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `name` | Text | letters, digits and `_`, beginning with a letter |
+| `type` (optional) | Text | a type of the format, default `text` |
+| `info` (optional) | JSON | `required`, `default`, `description`, `example` and `position` (starting at 1) |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `INVALID_PARAMETER` | The name, the type or `info` is invalid. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.AddParameter" ; $draft ; "rate" ; "number" ; "{ \"default\": 19, \"description\": \"Tax rate\" }" )
+```
+
+### Workflow.AddStep
+
+```fm
+Workflow.AddStep ( draft ; step { ; position } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2–3
+
+Adds a step to a draft.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `step` | JSON | the step with exactly one kind. If `id` is missing, gFM Core assigns one |
+| `position` (optional) | Number or JSON | position starting at 1, `{"after": "id"}`, `{"before": "id"}`, `{"into": "id", "branch": "then"}` (also `else`, `steps`; with `index` at a specific position) or `{"cleanup": true}`. Default: at the end |
+
+#### Return value
+
+The `id` of the step.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `INVALID_PARAMETER` | `step` is not an object or has no kind or several kinds, or `position` is invalid. |
+| `WORKFLOW_EXISTS` | The `id` is already in use. |
+| `WORKFLOW_NOT_FOUND` | The step given in `position` does not exist. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.AddStep" ; $draft ;
+  "{ \"id\": \"gross\", \"calculate\": \"Round ( {params.net} * ( 1 + {params.rate} / 100 ) ; 2 )\", \"type\": \"number\" }" )
+```
+
+#### Notes
+
+The builder checks only the structure. `Workflow.Validate` tells you whether functions, arguments and references are correct; a draft may be incomplete in the meantime.
+
+### Workflow.Delete
+
+```fm
+Workflow.Delete ( name { ; storage ; revision } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Deletes a saved workflow together with its release.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name or `id` |
+| `storage` (optional) | Text | only in this storage. Default: the first one that knows the name |
+| `revision` (optional) | Number | deletes only if the saved version still has this revision |
+
+#### Return value
+
+The `id` of the deleted workflow.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_CONFLICT` | The workflow has been changed in the meantime. |
+| `WORKFLOW_STORAGE` | The storage is not writable. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Delete" ; "Custom.PDF.Archive" ; "user" )
+```
+
+#### Notes
+
+Other workflows that call this one no longer run afterwards. `Workflow.Dependencies` lists them in `usedBy`.
+
+### Workflow.Dependencies
+
+```fm
+Workflow.Dependencies ( workflow { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Lists what a workflow needs: plug-ins, functions and other workflows, including those in nested calls, and which of them are missing.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text or JSON | Name, `id`, draft or definition |
+| `storage` (optional) | Text | storage if a name is given |
+
+#### Return value
+
+| Key | Meaning |
+|---|---|
+| `ready` | `true` if nothing is missing and the check reports no error |
+| `plugins` | required plug-ins with `minVersion`, `installedVersion` and `state` |
+| `missing` | missing, disabled or outdated plug-ins with `reason` and `message` |
+| `workflows` | called workflows with `released` and `scope` |
+| `functions` | functions used, with `provider` and `effects`; `through` names the nested workflow |
+| `effects` | effects of the whole workflow |
+| `minimumFileMaker` | oldest FileMaker version that knows all FileMaker functions used |
+| `usedBy` | saved workflows that call this one |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Dependencies" ; "Custom.PDF.Archive" ) ; "ready" )
+```
+
+### Workflow.Discard
+
+```fm
+Workflow.Discard ( draft )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1
+
+Closes a draft without saving it. Saved workflows are not affected.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+
+#### Return value
+
+1, or 0 if the draft was not open.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `MISSING_PARAMETER` | `draft` is missing. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Discard" ; $draft )
+```
+
+### Workflow.Edit
+
+```fm
+Workflow.Edit ( workflow { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Opens a saved workflow or a definition as a draft for the builder functions.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text or JSON | Name, `id` or definition |
+| `storage` (optional) | Text | storage if a name is given |
+
+#### Return value
+
+The ID of the draft, e.g. `draft-…`. It is valid in this session and file.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_SCHEMA` | The format is unknown or newer than this plug-in. |
+| `WORKFLOW_LIMIT` | More than 200 drafts are open. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Edit" ; "Custom.PDF.Archive" )
+```
+
+#### Notes
+
+A definition with the `id` of a saved workflow belongs to that workflow again: `Workflow.Save` writes a new version. This lets you edit exported JSON by hand and save it back.
+
+### Workflow.Execute
+
+```fm
+Workflow.Execute ( name { ; parameterJSON ; name1 ; value1 ; ... } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–-1
+
+Runs a released workflow and returns its result with the type from `return`.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name, `id` or the tool name from `Workflow.ToolSchema` (`Custom-PDF-Archive`) |
+| `parameterJSON` (optional) | JSON | the parameters as an object, e.g. `{"title": "Invoice"}` |
+| `name1`, `value1` … (optional) | Any | further parameters as pairs. Required for containers, useful for exact numbers and dates. A pair takes precedence over the entry in the JSON |
+
+#### Return value
+
+The result of the workflow. A list is returned with one value per line, a container as a container.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_NOT_RELEASED` | It is not released, or the released version was altered. |
+| `WORKFLOW_PARAMETER` | A parameter is missing, unknown or does not match the type (`detail.parameter`). |
+| `WORKFLOW_PLUGIN_MISSING` | A plug-in is missing, disabled or too old (`detail.plugins`). |
+| `WORKFLOW_PERMISSION` | The release or the policy does not allow an effect (`detail.missing`). |
+| `WORKFLOW_STEP` | A step has failed. `detail.step` names it, `detail.cause` gives the error. |
+| `WORKFLOW_ABORTED` | A `fail` step aborted the run (`detail.reason`). |
+| `WORKFLOW_RECURSION` | The workflow calls itself or is nested too deeply. |
+| `WORKFLOW_LIMIT` | Too many steps, too many rounds or too long a duration. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Execute" ; "Custom.PDF.Archive" ; "{ \"title\": \"Invoice 4711\" }" ; "file" ; Receipts::PDF )
+```
+
+The same as a direct call, with the parameters in the order of the definition:
+
+```fm
+GFM ( "Custom.PDF.Archive" ; Receipts::PDF ; "Invoice 4711" )
+```
+
+#### Notes
+
+In a direct call, an empty parameter takes its default value, as with the functions of gFM Core. If you want to pass an empty value explicitly, name the parameter in the JSON or as a pair. In a direct call too, a single JSON object is treated as a list of named parameters, unless the first parameter itself has the type `json`. gFM Core functions always take precedence; a workflow cannot hide any of them.
+
+`Workflow.LastRun` returns the log of the run.
+
+### Workflow.Export
+
+```fm
+Workflow.Export ( name { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Returns the definition of one workflow or a library of several.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name, `id` or draft. Several names (one per line) or `*` result in a library |
+| `storage` (optional) | Text | only from this storage |
+| `options` (optional) | JSON | `library`: name of the library; creates one even for a single workflow. `draft`: `true` returns the draft instead of the released version |
+
+#### Return value
+
+The definition as JSON; for several workflows, `{"format": "gfm-workflow-library", "name", "exported", "workflows": [ … ]}`. Releases and account names are not included.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | One of the workflows does not exist. |
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open. |
+
+#### Example
+
+```fm
+GFM ( "File.Write" ; Get ( DocumentsPath ) & "library.json" ; GFM ( "Workflow.Export" ; "*" ; "solution" ; "{ \"library\": \"Receipts\" }" ) )
+```
+
+### Workflow.Functions
+
+```fm
+Workflow.Functions ( provider { ; search } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Lists the functions of a provider that can be used in workflows, with their effects.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `provider` | Text | `filemaker`, `gfm`, `workflow` or `mbs` |
+| `search` (optional) | Text | only functions whose name (for `gfm` also the description) contains the text |
+
+#### Return value
+
+JSON array with `function` and `effects`. For `filemaker` also `group`, `since` and `calculateOnly`, for `gfm` `signature` and `description`, for `workflow` `description` and `scope`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | The provider is unknown or does not provide a list (BaseElements). |
+| `WORKFLOW_PLUGIN_MISSING` | The plug-in is not installed or not enabled. |
+| `WORKFLOW_STEP` | The plug-in reports an error, e.g. because its license is missing. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Functions" ; "filemaker" ; "Upper" ) ; "[0].function" )
+```
+
+Result: `Upper`
+
+#### Notes
+
+MBS provides only names, no effects; its functions therefore appear in the list as `undeclared`.
+
+### Workflow.Import
+
+```fm
+Workflow.Import ( json { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Imports a workflow or a library. Everything arrives as a draft: nothing is released or run in the process.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `json` | JSON | definition or library |
+| `storage` (optional) | Text | target, default `user` |
+| `options` (optional) | JSON | `onConflict`, if the name or `id` already exists with different content: `fail` (default), `skip`, `replace` (new draft, the released version continues to run) or `rename` (new name with a number) |
+
+#### Return value
+
+JSON array with, for each workflow, `name`, `id`, `action` (`added`, `unchanged`, `skipped`, `replaced`, `renamed`), `version`, `status` and the result of the check (`valid`, `problems`, `warnings`, `effects`).
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_SCHEMA` | The JSON is neither a workflow nor a library, or the format is newer than this plug-in. |
+| `WORKFLOW_EXISTS` | The name or `id` exists with different content (`onConflict` = `fail`), or the library contains a name twice. |
+| `WORKFLOW_INVALID` | A name is invalid or its namespace is not allowed. |
+| `WORKFLOW_STORAGE` | The storage is not writable. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Import" ; $json ; "solution" ; "{ \"onConflict\": \"replace\" }" )
+```
+
+#### Notes
+
+gFM Core first checks everything and then writes. A library with a conflict or an invalid name does not change the storage. Descriptions in imported workflows are text from someone else: check the sequence in `Workflow.Preview`, not just the description.
+
+### Workflow.Info
+
+```fm
+Workflow.Info ( name { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Returns the details of a saved workflow.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name or `id` |
+| `storage` (optional) | Text | only in this storage |
+
+#### Return value
+
+The entries from `Workflow.List`, plus:
+
+| Key | Meaning |
+|---|---|
+| `release` | release with `at`, `by` (account name), `sha256`, `grants` and `intact` (`false`: altered afterwards) |
+| `parameters`, `returnType` | inputs and return type |
+| `author`, `requires`, `documentation`, `agent` | from the definition |
+| `sha256` | checksum of the current version (draft, otherwise release) |
+| `valid`, `problems`, `warnings`, `effects` | result of the check, as with `Workflow.Validate` |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Info" ; "Custom.PDF.Archive" ) ; "release.at" )
+```
+
+### Workflow.LastRun
+
+```fm
+Workflow.LastRun ( )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 0
+
+Returns the log of the last run in this session and file, even after an error.
+
+#### Return value
+
+JSON, empty if nothing has run yet:
+
+| Key | Meaning |
+|---|---|
+| `workflow`, `id`, `version`, `scope`, `runId` | what was run |
+| `test` | `true` for a dry run |
+| `ok`, `error` | success or error with `code`, `message` and `detail` |
+| `durationMs`, `stepsExecuted` | duration and number of steps |
+| `result` | type and size of the result, in a dry run also the value |
+| `warnings` | notes, e.g. that a resource could not be freed |
+| `steps` | for each step `id`, `title`, `kind`, `status`, `durationMs`, `error`, `iteration`; for nested workflows, `run` with their log |
+
+`status` is `ok`, `failed`, `skipped` (condition not met), `continued` (error, continued with an empty result), `replaced` (error, continued with a fallback value) or `simulated` (dry run, not run).
+
+#### Errors
+
+None of its own.
+
+#### Example
+
+```fm
+JSONFormatElements ( GFM ( "Workflow.LastRun" ) )
+```
+
+#### Notes
+
+For a real run, the log contains no values, only types and lengths. It lists at most 500 steps; `stepsOmitted` counts any others.
+
+### Workflow.List
+
+```fm
+Workflow.List ( { storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 0–1
+
+Lists the saved workflows.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `storage` (optional) | Text | only this storage. Default: all |
+
+#### Return value
+
+JSON array with `name`, `id`, `scope`, `origin` (`own`, `imported`, `ai`), `title`, `description`, `version`, `status` (`draft`, `released` or `changed`: released and changed afterwards), `releasedVersion`, `grants`, `categories`, `tags`, `revision`, `created` and `modified`. `shadowed` appears for workflows that are hidden by one with the same name in a storage that takes precedence.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | The storage does not exist here. |
+| `WORKFLOW_STORAGE` | The storage is not readable. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.List" ; "solution" )
+```
+
+### Workflow.MoveStep
+
+```fm
+Workflow.MoveStep ( draft ; stepID ; position )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 3
+
+Moves a step of a draft, including into or out of a branch.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `stepID` | Text | the step |
+| `position` | Number or JSON | as with `Workflow.AddStep`. A number refers to the list that contains the step |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_NOT_FOUND` | The step does not exist. |
+| `INVALID_PARAMETER` | `position` is invalid or lies within the step itself. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.MoveStep" ; $draft ; "check" ; "{ \"before\": \"save\" }" )
+```
+
+### Workflow.New
+
+```fm
+Workflow.New ( name { ; info } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Starts a new workflow as a draft. The draft lives in memory until you save it with `Workflow.Save` or close the file.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name with namespace, e.g. `Custom.Price.Gross` |
+| `info` (optional) | JSON | as with `Workflow.SetInfo` |
+
+#### Return value
+
+The ID of the draft. All builder functions accept it, as do `Workflow.Validate`, `Workflow.Preview`, `Workflow.Test`, `Workflow.Export` and `Workflow.Dependencies`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_INVALID` | The name is invalid. |
+| `INVALID_PARAMETER` | `info` is not a JSON object or contains something that is not allowed. |
+| `WORKFLOW_LIMIT` | More than 200 drafts are open. |
+
+#### Example
+
+```fm
+Let ( [
+  $draft = GFM ( "Workflow.New" ; "Custom.Price.Gross" ; "{ \"title\": \"Gross price\" }" ) ;
+  ~a = GFM ( "Workflow.AddParameter" ; $draft ; "net" ; "number" ) ;
+  ~b = GFM ( "Workflow.AddStep" ; $draft ; "{ \"id\": \"gross\", \"calculate\": \"Round ( {params.net} * 1.19 ; 2 )\" }" ) ;
+  ~c = GFM ( "Workflow.SetReturn" ; $draft ; "{ \"ref\": \"steps.gross\" }" ; "number" ) ;
+  ~d = GFM ( "Workflow.Release" ; $draft ; "user" )
+] ;
+  GFM ( "Custom.Price.Gross" ; 100 )
+)
+```
+
+Returns 119. The function is then available in every file of this user.
+
+### Workflow.Plugins
+
+```fm
+Workflow.Plugins ( { options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 0–1
+
+Lists the plug-ins installed in FileMaker.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `options` (optional) | JSON | `paths`: `1` also returns the file paths |
+
+#### Return value
+
+JSON array with `name`, `id` (four-character ID), `version`, `state` (e.g. `Enabled`), `enabled`, `description` and `provider`. `provider` is the built-in provider name (`gfm`, `mbs`, `baseelements`) or empty: in that case, describe the plug-in in `requires.plugins`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `INVALID_PARAMETER` | `options` contains something unknown. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Plugins" )
+```
+
+#### Notes
+
+Before FileMaker 19.2.2, `id` and `description` are missing.
+
+### Workflow.Policy
+
+```fm
+Workflow.Policy ( )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 0
+
+Shows the upper limits in effect and the available storage locations.
+
+#### Return value
+
+The keys of the policy with the values in effect, plus `file` (path of the policy), `fileExists` and `scopes` (storage locations that are possible here; `solution` only if the file has the table `gFM_Workflow`).
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_STORAGE` | `workflow-policy.json` is unreadable or contains something unknown. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Policy" ) ; "scopes" )
+```
+
+#### Notes
+
+The policy can be changed only as a file, not from within FileMaker. Every call reads it again.
+
+### Workflow.Preview
+
+```fm
+Workflow.Preview ( workflow { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Shows the sequence of a workflow in readable form without running anything. The basis for releasing imported workflows and for step lists in your own user interfaces.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text or JSON | Name, `id`, draft or definition |
+| `storage` (optional) | Text | storage if a name is given |
+
+#### Return value
+
+| Key | Meaning |
+|---|---|
+| `signature` | the call with parameters |
+| `text` | the entire sequence as text |
+| `steps` | flat step list with `id`, `kind`, `title`, `depth`, `parent`, `branch`, `path`, `summary` and `condition` |
+| `sha256` | checksum for `confirm` in `Workflow.Release` |
+| `valid`, `problems`, `warnings`, `effects` | result of the check |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open. |
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Preview" ; "Custom.PDF.Archive" ) ; "text" )
+```
+
+### Workflow.Register
+
+```fm
+Workflow.Register ( definition { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Saves a definition as a new workflow and, if requested, releases it immediately.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `definition` | JSON | the definition |
+| `storage` (optional) | Text | default `user` |
+| `options` (optional) | JSON | `release`: `true` releases it, `allow`: list of allowed effects |
+
+#### Return value
+
+JSON with `id`, `name`, `scope`, `status`, `version`, `revision`, `sha256` and the result of the check.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_EXISTS` | The name or `id` is already in use in this storage. |
+| `WORKFLOW_INVALID` | The name is invalid, or, with `release`, the definition has errors (`detail.problems`). |
+| `WORKFLOW_PERMISSION` | With `release`: an effect is missing from `allow`. |
+| `WORKFLOW_SCHEMA` | The format is unknown or newer than this plug-in. |
+| `WORKFLOW_STORAGE` | The storage is not writable, or the file lacks the table `gFM_Workflow`. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Register" ; $definition ; "solution" ; "{ \"release\": true, \"allow\": [\"write\"] }" )
+```
+
+#### Notes
+
+Without `release`, the definition may still contain errors; the result lists them. With `release`, it is all or nothing: if the release fails, nothing is saved.
+
+### Workflow.Release
+
+```fm
+Workflow.Release ( workflow { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Releases a workflow so that it can be run. A draft is saved first.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text | Name, `id` or draft |
+| `storage` (optional) | Text | storage; for a new draft, the target, default `user` |
+| `options` (optional) | JSON | `allow`: list of allowed effects. `confirm`: `sha256` from `Workflow.Preview`, required for imported and generated workflows |
+
+#### Return value
+
+As with `Workflow.Register`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_INVALID` | The check reports errors (`detail.problems`). |
+| `WORKFLOW_PERMISSION` | An effect is missing from `allow` (`detail.missing`), or the policy prohibits it (`detail.blocked`). |
+| `WORKFLOW_NOT_RELEASED` | The confirmation for a workflow from someone else is missing (`detail.sha256`, `detail.effects`). |
+| `WORKFLOW_CONFLICT` | The workflow has changed since the preview. |
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Release" ; "Custom.PDF.Archive" ; "" ; "{ \"allow\": [\"write\"] }" )
+```
+
+#### Notes
+
+gFM Core stores only the effects that the workflow needs, even if `allow` lists more. If a nested workflow later gains more effects, the calling workflow runs again only after a new release.
+
+### Workflow.RemoveParameter
+
+```fm
+Workflow.RemoveParameter ( draft ; name )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2
+
+Removes an input parameter from a draft.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `name` | Text | the parameter |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_NOT_FOUND` | The parameter does not exist. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.RemoveParameter" ; $draft ; "rate" )
+```
+
+### Workflow.RemoveStep
+
+```fm
+Workflow.RemoveStep ( draft ; stepID )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2
+
+Removes a step, including the steps inside it, from a draft.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `stepID` | Text | the step |
+
+#### Return value
+
+The removed step as JSON, for reinserting with `Workflow.AddStep`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_NOT_FOUND` | The step does not exist. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.RemoveStep" ; $draft ; "stamp" )
+```
+
+### Workflow.Revoke
+
+```fm
+Workflow.Revoke ( name { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Revokes the release. The workflow stays saved as a draft and cannot be called until the next release.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name or `id` |
+| `storage` (optional) | Text | only in this storage |
+
+#### Return value
+
+As with `Workflow.Register`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_NOT_RELEASED` | It is not released. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Revoke" ; "Custom.PDF.Archive" )
+```
+
+### Workflow.Save
+
+```fm
+Workflow.Save ( draft { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Saves a draft without releasing it. The draft stays open.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `storage` (optional) | Text | storage. Default: the previous one, for new drafts `user`. A different storage creates a copy |
+| `options` (optional) | JSON | `force`: `true` skips the check of the version number |
+
+#### Return value
+
+As with `Workflow.Register`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_CONFLICT` | Someone has changed the workflow in the meantime, or `version` is not higher than that of the released version. |
+| `WORKFLOW_EXISTS` | The name is already in use in this storage. |
+| `WORKFLOW_STORAGE` | The storage is not writable. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Save" ; $draft ; "solution" )
+```
+
+### Workflow.Schema
+
+```fm
+Workflow.Schema ( )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 0
+
+Returns the JSON Schema (Draft 2020-12) of the `gfm-workflow` format, for editors that check as you type and for tools that generate workflows.
+
+#### Return value
+
+The schema as JSON.
+
+#### Errors
+
+None of its own.
+
+#### Example
+
+```fm
+JSONGetElement ( GFM ( "Workflow.Schema" ) ; "properties.format.const" )
+```
+
+Result: `gfm-workflow`
+
+#### Notes
+
+The schema describes the structure. Only `Workflow.Validate` checks whether functions, arguments and references are correct.
+
+### Workflow.SetInfo
+
+```fm
+Workflow.SetInfo ( draft ; info )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2
+
+Sets the descriptive entries of a draft.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `info` | JSON | `name`, `title`, `version`, `description`, `author`, `categories`, `tags`, `requires`, `limits`, `documentation`, `agent` or your own entries with `x-`. `null` removes an entry |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `INVALID_PARAMETER` | `info` is not a JSON object or names something that is not set here (`id`, `steps`, `parameters`). |
+| `WORKFLOW_INVALID` | The new name is invalid. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.SetInfo" ; $draft ; "{ \"version\": \"1.1.0\", \"description\": \"Gross price from net price and tax rate\" }" )
+```
+
+### Workflow.SetReturn
+
+```fm
+Workflow.SetReturn ( draft ; expression { ; type } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2–3
+
+Defines the return value of a draft.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `expression` | JSON or text | expression, e.g. `{"ref": "steps.pdf"}`. Empty: no return value |
+| `type` (optional) | Text | type of the result, default `any` |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `INVALID_PARAMETER` | The type is unknown or the JSON is malformed. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.SetReturn" ; $draft ; "{ \"ref\": \"steps.pdf\" }" ; "container" )
+```
+
+### Workflow.Test
+
+```fm
+Workflow.Test ( workflow { ; parameterJSON ; options ; name1 ; value1 ; ... } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–-1
+
+Runs a workflow, a draft or a definition as a dry run and returns the log with all values. Nothing needs to be released for this.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text or JSON | Name, `id`, draft or definition |
+| `parameterJSON` (optional) | JSON | the parameters as an object |
+| `options` (optional) | JSON | `allow`: effects that may really be carried out. `scope`: storage if a name is given |
+| `name1`, `value1` … (optional) | Any | further parameters as pairs, e.g. containers |
+
+#### Return value
+
+The log as with `Workflow.LastRun`, with `result` and the values of the steps (shortened to 500 characters). An error during the run is given in `error`; the function itself does not report it.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open. |
+| `INVALID_PARAMETER` | `options` or `parameterJSON` is invalid. |
+
+#### Example
+
+```fm
+JSONGetElement (
+  GFM ( "Workflow.Test" ;
+    "{ \"name\": \"Custom.Demo\", \"steps\": [ { \"id\": \"a\", \"calculate\": \"Upper ( {params.t} )\" } ], \"parameters\": [ { \"name\": \"t\" } ], \"return\": { \"value\": { \"ref\": \"steps.a\" } } }" ;
+    "{ \"t\": \"hallo\" }" ) ;
+  "result.value" )
+```
+
+Result: `HALLO`
+
+#### Notes
+
+Steps that only calculate or read really run in the dry run. Steps with any other effect do not run: they get the status `simulated` and return `test.result` from the definition, otherwise an empty value. `warnings` names each of these steps so that you know what the dry run does not show. If you list an effect in `allow`, it is carried out, with all its consequences. FileMaker cannot undo it.
+
+Third-party functions whose effect is not declared (`undeclared`) do not run in the dry run either. If a plug-in is missing, the dry run reports this and leaves out its steps.
+
+### Workflow.ToolSchema
+
+```fm
+Workflow.ToolSchema ( name { ; format ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–3
+
+Describes a workflow as a tool for language models: purpose, parameters, return value, requirements, effects and permissions. This lets you offer it via tool calling or MCP without a model knowing how it works.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name or `id`. Several names (one per line) or `*` (all released ones) result in an array |
+| `format` (optional) | Text | `mcp` (default), `openai` (also for `tools` in `AI.Chat`) or `anthropic` |
+| `storage` (optional) | Text | only from this storage |
+
+#### Return value
+
+The tool description as JSON. The tool name is written with hyphens instead of dots (`Custom-PDF-Archive`) because language models do not allow dots in tool names; `Workflow.Execute` and `GFM` accept it in this form. The description text always ends with the effect.
+
+The `mcp` format additionally contains `title`, `outputSchema`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, under `_meta` in the key `de.gofilemaker/workflow`:
+
+| Key | Meaning |
+|---|---|
+| `function`, `id`, `version`, `sha256`, `scope`, `origin` | which workflow, in which version |
+| `released`, `executable`, `blockers` | whether it can run now and what prevents it (`code`, `message`) |
+| `effects` | possible effects |
+| `permissions` | required (`required`), granted (`granted`) and missing (`missing`) effects |
+| `confirmationRecommended` | `true`: ask a person before the call |
+| `requires` | minimum versions and plug-ins |
+| `returnType`, `containerParameters` | return type and parameters that are containers |
+| `examples` | examples from `documentation` |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist; a draft must be saved first. |
+| `WORKFLOW_NOT_RELEASED`, `WORKFLOW_INVALID` | Only with `openai` and `anthropic`: the workflow is not executable. These formats cannot express that. |
+| `INVALID_PARAMETER` | The format is unknown. |
+
+#### Example
+
+```fm
+GFM ( "AI.Chat" ; "" ; "" ; $history ; JSONSetElement ( "{}" ; "tools" ; GFM ( "Workflow.ToolSchema" ; "*" ; "openai" ) ; JSONArray ) )
+```
+
+#### Notes
+
+Steps, calculations and names of functions used never appear in the output. A language model cannot pass containers: the application adds these parameters to the call as a pair `name ; value`. `outputSchema` describes lists as an array, `Workflow.Execute` returns them as text with one value per line; the conversion is up to the application. The description of imported workflows is text from someone else. Pass on only tools that you have checked.
+
+### Workflow.Update
+
+```fm
+Workflow.Update ( name ; definition { ; storage ; options } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 2–4
+
+Saves a new version of an existing workflow as a draft. The released version continues to run until the next release.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | Text | Name or `id` |
+| `definition` | JSON | the new definition; `id` may be missing but must not belong to another workflow |
+| `storage` (optional) | Text | only in this storage |
+| `options` (optional) | JSON | `revision`: saves only if the saved version still has this revision. `force`: skips the check of the version number. `release` and `allow` as with `Workflow.Register` |
+
+#### Return value
+
+As with `Workflow.Register`.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_CONFLICT` | The revision no longer matches, the `id` belongs to another workflow, or `version` is not higher than that of the released version. |
+| `WORKFLOW_EXISTS` | The new name is already in use. |
+| `WORKFLOW_PERMISSION`, `WORKFLOW_INVALID` | Only with `release`, as with `Workflow.Release`. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.Update" ; "Custom.PDF.Archive" ; $definition ; "" ; JSONSetElement ( "{}" ; "revision" ; $revision ; JSONNumber ) )
+```
+
+### Workflow.UpdateStep
+
+```fm
+Workflow.UpdateStep ( draft ; stepID ; changes )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 3
+
+Changes individual entries of a step. Anything not named in `changes` stays as it is.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `draft` | Text | ID of the draft |
+| `stepID` | Text | the step |
+| `changes` | JSON | the new entries; `null` removes one. A different kind replaces the previous one |
+
+#### Return value
+
+1.
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open in this session and file. |
+| `WORKFLOW_NOT_FOUND` | The step does not exist. |
+| `INVALID_PARAMETER` | `changes` is not a JSON object, or the step would then have no kind or several kinds. |
+| `WORKFLOW_EXISTS` | The new `id` is already in use. |
+
+#### Example
+
+```fm
+GFM ( "Workflow.UpdateStep" ; $draft ; "gross" ; "{ \"title\": \"Add the tax\", \"onError\": { \"value\": 0 } }" )
+```
+
+#### Notes
+
+A new `id` does not update references in other steps. `Workflow.Validate` names every reference that then leads nowhere.
+
+### Workflow.Validate
+
+```fm
+Workflow.Validate ( workflow { ; storage } )
+```
+
+Platforms: macOS, Windows, Linux · FileMaker Server: yes · Since version: 0.20.0 · Status: stable · Parameters: 1–2
+
+Checks a workflow completely without running anything: structure, names, functions and number of arguments, calculations, references, types of fixed values and effects.
+
+#### Parameters
+
+| Parameter | Type | Description |
+|---|---|---|
+| `workflow` | Text or JSON | Name, `id`, draft or definition |
+| `storage` (optional) | Text | storage if a name is given |
+
+#### Return value
+
+| Key | Meaning |
+|---|---|
+| `valid` | `true` if there are no errors |
+| `problems` | errors with `path` (e.g. `steps[2].call.function`), `code` (`WF_…`) and `message` |
+| `warnings` | notes in the same structure; they do not prevent the release |
+| `effects` | effects |
+| `name`, `sha256` | the checked workflow and its checksum |
+
+#### Errors
+
+| Code | When |
+|---|---|
+| `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
+| `WORKFLOW_DRAFT_UNKNOWN` | The draft is not open. |
+| `WORKFLOW_SCHEMA` | The format is unknown or newer than this plug-in. |
+| `INVALID_PARAMETER` | The definition is not valid JSON. |
+
+#### Example
+
+```fm
+JSONGetElement (
+  GFM ( "Workflow.Validate" ; "{ \"name\": \"Custom.Demo\", \"steps\": [ { \"id\": \"a\", \"call\": { \"provider\": \"filemaker\", \"function\": \"Uper\", \"arguments\": [\"x\"] } } ] }" ) ;
+  "problems[0].path" )
+```
+
+Result: `steps[0].call.function`
+
+#### Notes
+
+Only the actual call shows whether a third-party plug-in knows a function. `Workflow.Dependencies` lists missing plug-ins.
+
 ## XML module
 
 Read, validate and pretty-print XML: query values with XPath 1.0 (`XML.XPath`, `XML.XPathAll`), format XML with indentation (`XML.Format`) and validate it against an XML schema (`XML.Validate`) – for example e-invoices according to ZUGFeRD/Factur-X, XRechnung (CII or UBL) or ebInterface. It is based on the libxml2 library; everything runs locally.
@@ -14584,6 +16071,29 @@ Codes of the `AI` module (since 0.18.0). `detail` contains the server’s messag
 | `AI_SCRIPT_NOT_ALLOWED` | 14018 | A script tool names a script that is not allowed with `AI.AllowScripts` in this session. |
 | `AI_ENGINE` | 14020 | The AI Engine is missing, does not start or has crashed. `AI.Engine` shows the state. |
 | `AI_INTERNAL` | 14099 | Internal error of the AI Engine. Please report it with the log (`Core.Log`). |
+
+### Workflows
+
+Codes of the `Workflow` module and of your own functions (since 0.20.0). If a step fails, the original error is given unchanged in `detail.cause`.
+
+| Code | Number | Meaning |
+|---|---:|---|
+| `WORKFLOW_INVALID` | 15001 | The definition is faulty (`detail.problems`), or a name is invalid or its namespace not allowed. |
+| `WORKFLOW_NOT_FOUND` | 15002 | The workflow, step or parameter does not exist. |
+| `WORKFLOW_EXISTS` | 15003 | The name or `id` is already in use. |
+| `WORKFLOW_CONFLICT` | 15004 | The saved version has been changed in the meantime, or the version number is not higher than that of the released version. |
+| `WORKFLOW_NOT_RELEASED` | 15005 | The workflow is not released, was altered after its release, or the confirmation for a workflow from someone else is missing. |
+| `WORKFLOW_PERMISSION` | 15006 | An effect is not released or is blocked by `workflow-policy.json` (`detail.missing`, `detail.blocked`). |
+| `WORKFLOW_PARAMETER` | 15007 | A parameter is missing, unknown, duplicate or does not match the type (`detail.parameter`). |
+| `WORKFLOW_STEP` | 15008 | A step has failed. `detail.step` names it, `detail.cause` gives the error. |
+| `WORKFLOW_PLUGIN_MISSING` | 15009 | A required plug-in is missing, disabled or too old, or FileMaker or gFM Core is too old. |
+| `WORKFLOW_RECURSION` | 15010 | The workflow calls itself, directly or indirectly, or is nested more deeply than `maxDepth`. |
+| `WORKFLOW_LIMIT` | 15011 | A limit has been reached: steps, rounds, duration or open drafts. |
+| `WORKFLOW_ABORTED` | 15012 | A `fail` step ended the workflow; `detail.reason` contains its `code`. |
+| `WORKFLOW_DRAFT_UNKNOWN` | 15013 | The draft is not open in this session and file. |
+| `WORKFLOW_STORAGE` | 15014 | The storage or `workflow-policy.json` cannot be read or written, or the file lacks the table `gFM_Workflow`. |
+| `WORKFLOW_SCHEMA` | 15015 | The JSON is not a workflow, or its format is newer than this plug-in. |
+| `WORKFLOW_VALUE` | 15016 | A value does not match the required type (`detail.expected`, `detail.found`). |
 
 ## Script step names in FileMaker language versions
 

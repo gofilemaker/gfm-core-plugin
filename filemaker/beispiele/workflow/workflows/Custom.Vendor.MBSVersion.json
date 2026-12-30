@@ -1,0 +1,42 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-vendor-mbsversion",
+  "name": "Custom.Vendor.MBSVersion",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Version des MBS-Plugins",
+  "description": "Kleinstes Beispiel mit dem MBS FileMaker Plugin. Braucht das Plugin mit Ihrer eigenen Lizenz; fehlt es, bricht der Aufruf vor dem ersten Schritt mit einer klaren Meldung ab.",
+  "categories": [
+    "System"
+  ],
+  "requires": {
+    "plugins": [
+      {
+        "id": "mbs"
+      }
+    ]
+  },
+  "parameters": [],
+  "steps": [
+    {
+      "id": "mbs",
+      "title": "MBS fragen",
+      "call": {
+        "provider": "mbs",
+        "function": "Version",
+        "arguments": [],
+        "effects": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "ref": "steps.mbs"
+    }
+  }
+}

@@ -48,7 +48,10 @@ add_library(gfm_util STATIC src/util/util.cpp src/util/archive.cpp src/xml/xml.c
   # Einzelfunktionen GFM_Modul_Funktion mit festen Nummern (seit 0.15.1), SDK-frei
   src/core/typeahead.cpp
   # Modul AI (Block 13): Nachrichten, Optionen, Script-Freigabe, SDK-frei
-  src/ai/ai_util.cpp)
+  src/ai/ai_util.cpp
+  # Workflow Engine (0.20.0): Definition, Prüfung, Laufzeit, Builder, Ablage, SDK-frei
+  src/workflow/catalog.cpp src/workflow/values.cpp src/workflow/validate.cpp src/workflow/runtime.cpp src/workflow/builder.cpp
+  src/workflow/registry.cpp src/workflow/tool_schema.cpp)
 target_include_directories(gfm_util PUBLIC include src)
 set_target_properties(gfm_util PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # libxml2 (MIT): macOS bringt sie mit; Windows z. B. über vcpkg (libxml2:x64-windows-static),
@@ -196,6 +199,7 @@ set(GFM_PLUGIN_SOURCES
   modules/mail/mail_module.cpp
   modules/mysql/mysql_module.cpp
   modules/ai/ai_module.cpp
+  modules/workflow/workflow_module.cpp
   modules/biz/biz_io.cpp
   modules/biz/payment_module.cpp
   modules/biz/text_module.cpp

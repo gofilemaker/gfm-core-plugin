@@ -1,0 +1,91 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-iban-format",
+  "name": "Custom.IBAN.Format",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "IBAN prüfen und gliedern",
+  "description": "Prüft eine IBAN und gibt sie in Vierergruppen zurück. Eine ungültige IBAN beendet den Ablauf mit einem eigenen Fehler.",
+  "categories": [
+    "Bank"
+  ],
+  "parameters": [
+    {
+      "name": "iban",
+      "type": "text",
+      "example": "DE89370400440532013000"
+    }
+  ],
+  "steps": [
+    {
+      "id": "check",
+      "title": "IBAN prüfen",
+      "call": {
+        "provider": "gfm",
+        "function": "IBAN.Check",
+        "arguments": [
+          {
+            "ref": "params.iban"
+          },
+          "json"
+        ]
+      },
+      "type": "json"
+    },
+    {
+      "id": "valid",
+      "title": "Gültig?",
+      "call": {
+        "provider": "filemaker",
+        "function": "JSONGetElement",
+        "arguments": [
+          {
+            "ref": "steps.check"
+          },
+          "valid"
+        ]
+      },
+      "type": "boolean"
+    },
+    {
+      "id": "stop",
+      "title": "Ungültige IBAN melden",
+      "when": {
+        "not": {
+          "op": "isTrue",
+          "left": {
+            "ref": "steps.valid"
+          }
+        }
+      },
+      "fail": {
+        "code": "IBAN_INVALID_INPUT",
+        "message": {
+          "template": "Die IBAN {params.iban} ist ungültig."
+        }
+      }
+    },
+    {
+      "id": "pretty",
+      "title": "Gegliederte IBAN",
+      "call": {
+        "provider": "filemaker",
+        "function": "JSONGetElement",
+        "arguments": [
+          {
+            "ref": "steps.check"
+          },
+          "formatted"
+        ]
+      }
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "ref": "steps.pretty"
+    }
+  }
+}

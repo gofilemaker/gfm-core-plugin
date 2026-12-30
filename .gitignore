@@ -11,6 +11,8 @@ engine/*/target/
 *.fmx64
 *.fmp12
 !filemaker/beispiele/*.fmp12
+!filemaker/beispiele/ai/*.fmp12
+!filemaker/beispiele/workflow/*.fmp12
 !filemaker/bausteine/*.fmp12
 
 # System and editors

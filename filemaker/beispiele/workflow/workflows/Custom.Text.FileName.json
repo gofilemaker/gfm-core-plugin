@@ -1,0 +1,103 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-text-filename",
+  "name": "Custom.Text.FileName",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Dateiname aus Titel",
+  "description": "Macht aus einem Titel einen Dateinamen: verbotene Zeichen weg, Länge begrenzt, Endung angehängt.",
+  "categories": [
+    "Text"
+  ],
+  "tags": [
+    "Datei",
+    "Name"
+  ],
+  "parameters": [
+    {
+      "name": "title",
+      "type": "text",
+      "description": "Titel, z. B. einer Rechnung",
+      "example": "Rechnung 4711: Müller/Söhne"
+    },
+    {
+      "name": "extension",
+      "type": "text",
+      "default": "pdf",
+      "description": "Endung ohne Punkt"
+    },
+    {
+      "name": "length",
+      "type": "number",
+      "default": 60,
+      "description": "höchste Länge ohne Endung"
+    }
+  ],
+  "steps": [
+    {
+      "id": "clean",
+      "title": "Verbotene Zeichen ersetzen",
+      "calculate": "Substitute ( {params.title} ; [ \"/\" ; \"-\" ] ; [ \":\" ; \"\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \"*\" ; \"\" ] ; [ \"?\" ; \"\" ] ; [ \"¶\" ; \" \" ] )",
+      "type": "text"
+    },
+    {
+      "id": "short",
+      "title": "Kürzen",
+      "call": {
+        "provider": "filemaker",
+        "function": "Left",
+        "arguments": [
+          {
+            "ref": "steps.clean"
+          },
+          {
+            "ref": "params.length"
+          }
+        ]
+      }
+    },
+    {
+      "id": "trimmed",
+      "title": "Leerzeichen am Rand entfernen",
+      "call": {
+        "provider": "filemaker",
+        "function": "Trim",
+        "arguments": [
+          {
+            "ref": "steps.short"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty",
+      "title": "Ohne Titel abbrechen",
+      "if": {
+        "op": "isEmpty",
+        "left": {
+          "ref": "steps.trimmed"
+        }
+      },
+      "then": [
+        {
+          "id": "stop",
+          "fail": {
+            "code": "TITLE_EMPTY",
+            "message": "Der Titel ist leer."
+          }
+        }
+      ]
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "template": "{steps.trimmed}.{params.extension}"
+    }
+  },
+  "agent": {
+    "whenToUse": "Wenn aus einem Titel ein gültiger Dateiname werden soll."
+  }
+}

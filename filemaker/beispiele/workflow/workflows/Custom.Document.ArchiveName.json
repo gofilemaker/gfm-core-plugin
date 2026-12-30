@@ -1,0 +1,60 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-document-archivename",
+  "name": "Custom.Document.ArchiveName",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Archivname mit Datum",
+  "description": "Verschachteltes Beispiel: nutzt Custom.Text.FileName und setzt das Datum davor.",
+  "categories": [
+    "Dokumente"
+  ],
+  "parameters": [
+    {
+      "name": "title",
+      "type": "text"
+    },
+    {
+      "name": "date",
+      "type": "date",
+      "description": "Belegdatum"
+    }
+  ],
+  "steps": [
+    {
+      "id": "day",
+      "title": "Datum sortierbar schreiben",
+      "call": {
+        "provider": "gfm",
+        "function": "Text.Format",
+        "arguments": [
+          {
+            "ref": "params.date"
+          },
+          "yyyy-MM-dd"
+        ]
+      }
+    },
+    {
+      "id": "name",
+      "title": "Dateinamen bilden",
+      "call": {
+        "provider": "workflow",
+        "function": "Custom.Text.FileName",
+        "arguments": {
+          "title": {
+            "ref": "params.title"
+          }
+        }
+      }
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "template": "{steps.day} {steps.name}"
+    }
+  }
+}

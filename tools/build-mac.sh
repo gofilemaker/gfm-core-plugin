@@ -112,6 +112,16 @@ BIZ_SOURCES=(
   "$ROOT/plugin/src/image/png.cpp"
   "$ROOT/plugin/src/ai/ai_util.cpp"
 )
+# Workflow Engine (0.20.0): SDK-freier Kern, auch in Unit-Tests
+WORKFLOW_SOURCES=(
+  "$ROOT/plugin/src/workflow/catalog.cpp"
+  "$ROOT/plugin/src/workflow/values.cpp"
+  "$ROOT/plugin/src/workflow/validate.cpp"
+  "$ROOT/plugin/src/workflow/runtime.cpp"
+  "$ROOT/plugin/src/workflow/builder.cpp"
+  "$ROOT/plugin/src/workflow/registry.cpp"
+  "$ROOT/plugin/src/workflow/tool_schema.cpp"
+)
 
 # Übersetzt das Zint-Backend einmal (nur geänderte Dateien) nach build/mac/obj/zint/.
 build_zint() {
@@ -162,7 +172,7 @@ build_tests() {
     "$ROOT/plugin/src/util/util.cpp" "$ROOT/plugin/src/util/archive.cpp" "$ROOT/plugin/src/xml/xml.cpp" "$ROOT/plugin/src/xml/xsd.cpp" \
     "$ROOT/plugin/src/image/image.cpp" "$ROOT/plugin/src/barcode/barcode.cpp" \
     "$ROOT/plugin/src/pdf/pdf.cpp" "$ROOT/plugin/src/pdf/pdfa.cpp" "$ROOT/plugin/src/pdf/image_pdf.cpp" \
-    "$ROOT/plugin/src/process/process.cpp" "${BIZ_SOURCES[@]}" ${TEST_LICENSE[@]+"${TEST_LICENSE[@]}"} \
+    "$ROOT/plugin/src/process/process.cpp" "${BIZ_SOURCES[@]}" "${WORKFLOW_SOURCES[@]}" ${TEST_LICENSE[@]+"${TEST_LICENSE[@]}"} \
     "$ROOT/plugin/src/core/settings.cpp" "$ROOT/plugin/src/core/i18n.cpp" "$ROOT/plugin/src/core/typeahead.cpp" \
     "$OBJ/test_image_mac.o" "$OBJ/test_media_probe.o" "${ZINT_OBJS[@]}" ${mbed[@]+"${mbed[@]}"} \
     "$ROOT/plugin/tests/unit_tests.cpp" \
@@ -275,6 +285,7 @@ build_plugin() {
     "$ROOT/plugin/modules/mail/mail_module.cpp"
     "$ROOT/plugin/modules/mysql/mysql_module.cpp"
     "$ROOT/plugin/modules/ai/ai_module.cpp"
+    "$ROOT/plugin/modules/workflow/workflow_module.cpp" "${WORKFLOW_SOURCES[@]}"
     ${PLUGIN_LICENSE[@]+"${PLUGIN_LICENSE[@]}"}
     "$ROOT/plugin/modules/biz/biz_io.cpp"
     "$ROOT/plugin/modules/biz/payment_module.cpp"
@@ -292,14 +303,19 @@ build_plugin() {
     mbed=("${MBED_OBJS[@]}")
   fi
   local objs=()
+  rm -f "$OBJ/fehler.txt"
   for s in "${sources[@]}"; do
     local base="$(basename "$s")"
     local o="$OBJ/${base%.*}.o"
     local extra=()
     case "$s" in *.mm) extra=(-x objective-c++ -fobjc-arc) ;; esac
-    "$CXX" "${COMMON[@]}" ${PLUGIN_DEFS[@]+"${PLUGIN_DEFS[@]}"} ${extra[@]+"${extra[@]}"} -iframework "$fw" -c "$s" -o "$o"
+    # Bis zu GFM_JOBS Dateien gleichzeitig (Vorgabe 6; macOS-Bash 3.2 kennt kein wait -n, deshalb blockweise)
+    { "$CXX" "${COMMON[@]}" ${PLUGIN_DEFS[@]+"${PLUGIN_DEFS[@]}"} ${extra[@]+"${extra[@]}"} -iframework "$fw" -c "$s" -o "$o" || echo "$s" >> "$OBJ/fehler.txt"; } &
     objs+=("$o")
+    while [ "$(jobs -rp | wc -l)" -ge "${GFM_JOBS:-6}" ]; do sleep 0.1; done
   done
+  wait
+  if [ -s "$OBJ/fehler.txt" ]; then echo "FEHLER: Übersetzung fehlgeschlagen: $(tr '\n' ' ' < "$OBJ/fehler.txt")" >&2; exit 1; fi
 
   local bundle="$OUT/gFM Core.fmplugin"
   rm -rf "$bundle"

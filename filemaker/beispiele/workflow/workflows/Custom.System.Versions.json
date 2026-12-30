@@ -1,0 +1,65 @@
+{
+  "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+  "format": "gfm-workflow",
+  "schemaVersion": "1.0",
+  "id": "studio-custom-system-versions",
+  "name": "Custom.System.Versions",
+  "version": "1.0.0",
+  "author": "M.Schall IT-Services",
+  "title": "Versionen im Überblick",
+  "description": "Herstellerübergreifendes Beispiel: fragt FileMaker, gFM Core und BaseElements nach ihrer Version. Braucht das Plugin BaseElements.",
+  "categories": [
+    "System"
+  ],
+  "requires": {
+    "plugins": [
+      {
+        "id": "baseelements",
+        "minVersion": "5.0"
+      }
+    ]
+  },
+  "parameters": [],
+  "steps": [
+    {
+      "id": "fm",
+      "title": "FileMaker",
+      "call": {
+        "provider": "filemaker",
+        "function": "Get",
+        "arguments": [
+          {
+            "constant": "ApplicationVersion"
+          }
+        ]
+      }
+    },
+    {
+      "id": "core",
+      "title": "gFM Core",
+      "call": {
+        "provider": "gfm",
+        "function": "Core.Version",
+        "arguments": []
+      }
+    },
+    {
+      "id": "be",
+      "title": "BaseElements",
+      "call": {
+        "provider": "baseelements",
+        "function": "BE_Version",
+        "arguments": [],
+        "effects": [
+          "none"
+        ]
+      }
+    }
+  ],
+  "return": {
+    "type": "text",
+    "value": {
+      "template": "{steps.fm} · gFM Core {steps.core} · BaseElements {steps.be}"
+    }
+  }
+}

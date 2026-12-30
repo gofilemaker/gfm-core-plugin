@@ -208,6 +208,15 @@ void mysql_shutdown();            // beendet die SQL Engine (schließt alle Verb
 void register_license_module();   // License.* (modules/license/license_module.cpp, spricht die Lizenz-Engine an)
 void license_release_session(fmx::ptrtype session);  // Sitzungszustand von License.Configure freigeben
 void license_shutdown();          // beendet die Lizenz-Engine
+// Prüft Parameterzahl, Plattform und Server und führt eine angemeldete Funktion aus; wirft Error. offset: Index des ersten
+// Parameters in parms. Liefert den Namen in der angemeldeten Schreibweise.
+std::string invoke_function(const fmx::ExprEnv& env, const std::string& name, const fmx::DataVect& parms, fmx::uint32 offset,
+                            fmx::Data& result);
+void register_workflow_module();  // Workflow.* (modules/workflow/workflow_module.cpp, Kern plugin/src/workflow)
+bool workflow_direct(Context& ctx, const std::string& name);  // GFM ( "Custom.…" ); false = kein Workflow dieses Namens
+void workflow_value(const fmx::DataVect& parms, fmx::Data& result);  // interner Abruf typisierter Werte während eines Laufs
+void workflow_release_session(fmx::ptrtype session);  // Entwürfe und Sitzungsablage freigeben
+void workflow_shutdown();
 void register_ai_module();        // AI.* (modules/ai/ai_module.cpp, spricht die AI Engine an)
 void ai_on_idle();                // Werkzeugaufrufe und onDone-Rückrufe von KI-Aufträgen ausliefern
 void ai_release_session(fmx::ptrtype session);  // Aufträge und Script-Freigaben einer Sitzung freigeben
