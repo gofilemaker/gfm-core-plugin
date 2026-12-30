@@ -88,7 +88,7 @@ This file is meant for AI agents and developers who write FileMaker calculations
 | Operating system | macOS 10.15 (Intel) or 11 (Apple silicon) or later | Windows 10 or 11, 64-bit | x86_64 or arm64 with glibc 2.35 or later (e.g., Ubuntu 22.04) |
 | Plug-in file | `gFM Core.fmplugin` (one file for Intel and Apple silicon) | `gFM Core.fmx64` | `gFM Core.fmx` (one each for x86_64 and arm64) |
 
-So far, gFM Core has been tested in FileMaker Pro 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64 and x86_64). FileMaker version 19 or later is supported by design, but not every version has been tested yet.
+So far, gFM Core has been tested in FileMaker Pro 20, 21, 22 and 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64 and x86_64). FileMaker 19 is supported by design, but has not been tested yet.
 
 The plug-in file contains everything gFM Core needs, including the engines for Mail and MySQL. No further installation is required.
 
