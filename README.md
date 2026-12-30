@@ -13,7 +13,7 @@ Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code"
 
 Since 0.15.1 every function is also available on its own, for example `GFM_PDF_ToPDFA ( Invoices::PDF )`, so FileMaker suggests gFM functions as you type in the calculation window.
 
-> **Status: 0.20.0** (build your own functions with the new `Workflow` module). Tested and confirmed with FileMaker Pro 26 on macOS, FileMaker Pro 21 on Windows 10 (x64) and FileMaker Server 21 on Linux arm64 (Ubuntu 22.04). FileMaker 19 and 20 and the Linux x86_64 build are intended but not tested yet. The `Workflow` module is not tested on Windows yet. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
+> **Status: 0.20.1** (corrections for the `Workflow` module). Tested and confirmed with FileMaker Pro 26 on macOS, FileMaker Pro 21 on Windows 10 (x64) and FileMaker Server 21 on Linux arm64 and x86_64 (Ubuntu 22.04; x86_64 on an emulated processor). FileMaker 19 and 20 are intended but not tested yet; on Linux, FileMaker Server 20.1 (x86_64) or 21.0 (arm64) is the minimum. The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
@@ -55,7 +55,7 @@ Since 0.15.1 every function is also available on its own, for example `GFM_PDF_T
 | `Workflow` | Build your own functions from FileMaker functions, gFM Core and any installed plug-in: JSON format, builder functions, dry run, release with stated effects, import and export, tool descriptions for MCP | 33 | macOS, Windows, Linux¹ |
 | `XML` | Query XML with XPath, pretty-print and validate against an XML schema | 4 | macOS, Windows, Linux¹ |
 
-¹ Linux (FileMaker Server): arm64 tested with FileMaker Server 21 on Ubuntu 22.04; x86_64 built, not yet tested.
+¹ Linux (FileMaker Server): arm64 and x86_64 tested with FileMaker Server 21 on Ubuntu 22.04 (x86_64 on an emulated processor).
 
 ## Documentation
 
@@ -79,7 +79,7 @@ The documentation sources will move into this repository.
 
 ## Installation
 
-Download the package for your platform from the [download page on gofilemaker.de](https://gofilemaker.de/en/plugins/gfm-core/download/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-en) or from [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases): macOS (Apple silicon and Intel, notarized disk image: open it and drag `gFM Core.fmplugin` into the `Extensions` folder), Windows x64 (not signed yet) and Linux x64/arm64 for FileMaker Server (built, not tested yet). Each release lists the SHA-256 checksums of its packages in `SHA256SUMS`. Install them like any FileMaker plug-in (by hand or with the script step *Install Plug-In File*), then check with `GFM ( "Core.Version" )`.
+Download the package for your platform from the [download page on gofilemaker.de](https://gofilemaker.de/en/plugins/gfm-core/download/?utm_source=github&utm_medium=referral&utm_campaign=gfm-core&utm_content=readme-en) or from [Releases](https://github.com/gofilemaker/gfm-core-plugin/releases): macOS (Apple silicon and Intel, notarized disk image: open it and drag `gFM Core.fmplugin` into the `Extensions` folder), Windows x64 (not signed yet) and Linux x64/arm64 for FileMaker Server. Each release lists the SHA-256 checksums of its packages in `SHA256SUMS`. Install them like any FileMaker plug-in (by hand or with the script step *Install Plug-In File*), then check with `GFM ( "Core.Version" )`.
 
 ## Building
 

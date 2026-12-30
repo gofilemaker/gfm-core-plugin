@@ -819,14 +819,8 @@ void wf_functions(Context& ctx) {
         const Datum d = host.evaluate(p->function + " ( " + fm_string_literal(p->listFunction) + " )", {});
         for (const auto& prefix : p->errorPrefixes)  // z. B. ohne Lizenz: melden statt eine leere Liste zu liefern
             if (d.text.rfind(prefix, 0) == 0) throw Error(err::WorkflowStep, d.text, json::object({{"provider", json::quote(p->id)}}));
-        std::string line;
-        for (const char c : d.text + "\r") {
-            if (c != '\r' && c != '\n') line += c;
-            else if (!line.empty()) {
-                if (hit(line) && foreign_name_problem(*p, line).empty()) add(line, kUndeclared);
-                line.clear();
-            }
-        }
+        for (const std::string& name : split_function_list(d.text))
+            if (hit(name) && foreign_name_problem(*p, name).empty()) add(name, kUndeclared);
     }
     answer(ctx, list);
 }

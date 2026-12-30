@@ -1,7 +1,7 @@
 ---
-title: "gFM Core 0.20.0 – function reference for AI agents"
+title: "gFM Core 0.20.1 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.20.0
+version: 0.20.1
 language: en
 date: 2026-12-30
 functions: 276
@@ -11,13 +11,13 @@ repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.20.0 – function reference for AI agents
+# gFM Core 0.20.1 – function reference for AI agents
 
 gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 276 functions in 35 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.20.0):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
+**Platforms (0.20.1):** Tested and confirmed: macOS and Windows x64. For Linux (FileMaker Server, x86_64 and arm64), gFM Core is built but not yet tested on a real Linux server; Linux information in this file describes the intended scope.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -84,11 +84,11 @@ This file is meant for AI agents and developers who write FileMaker calculations
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| FileMaker | FileMaker Pro and FileMaker Server 19 or later | FileMaker Pro and FileMaker Server 19 or later | FileMaker Server 19 or later |
+| FileMaker | FileMaker Pro and FileMaker Server 19 or later | FileMaker Pro and FileMaker Server 19 or later | FileMaker Server 20.1 or later (x86_64) or 21.0 or later (arm64) |
 | Operating system | macOS 10.15 (Intel) or 11 (Apple silicon) or later | Windows 10 or 11, 64-bit | x86_64 or arm64 with glibc 2.35 or later (e.g., Ubuntu 22.04) |
 | Plug-in file | `gFM Core.fmplugin` (one file for Intel and Apple silicon) | `gFM Core.fmx64` | `gFM Core.fmx` (one each for x86_64 and arm64) |
 
-So far, gFM Core has been tested in FileMaker Pro 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64). FileMaker version 19 or later and the Linux build for x86_64 are supported by design but not yet tested.
+So far, gFM Core has been tested in FileMaker Pro 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64 and x86_64). FileMaker version 19 or later is supported by design, but not every version has been tested yet.
 
 The plug-in file contains everything gFM Core needs, including the engines for Mail and MySQL. No further installation is required.
 
@@ -14075,7 +14075,7 @@ GFM ( "Custom.PDF.Archive" ; Receipts::PDF ; "Invoice 4711" )
 
 The module is **free and open source**, needs no license and runs without AI, without a cloud and without a network. Workflows are created in three equivalent ways: as JSON by hand, step by step with the builder functions (`Workflow.New` to `Workflow.Save`) or by a tool that generates JSON. All three produce the same definition and go through the same check and the same runtime. The free sample file **gFM Workflow Studio** provides a user interface for this in ten languages.
 
-**Platforms:** macOS, Windows and Linux, FileMaker 19 or later, also on FileMaker Server and in the Data API, provided the plug-in is loaded there. FileMaker 17 and 18 do not load gFM Core. On FileMaker Server, the script engine loads plug-ins from the database server’s `Extensions` folder, and the Web Publishing Engine (Data API, WebDirect) loads them from its own plug-in folder; third-party plug-ins must also be located and enabled there.
+**Platforms:** macOS, Windows and Linux, FileMaker 19 or later (on Linux, FileMaker Server 20.1 or later for x86_64 and 21.0 or later for arm64), also on FileMaker Server and in the Data API, provided the plug-in is loaded there. FileMaker 17 and 18 do not load gFM Core. On FileMaker Server, the script engine loads plug-ins from the database server’s `Extensions` folder, and the Web Publishing Engine (Data API, WebDirect) loads them from its own plug-in folder; third-party plug-ins must also be located and enabled there.
 
 **Third-party plug-ins:** A workflow calls only what is installed, enabled and licensed on the computer. gFM Core contains no third-party code and does not bypass any license check. If a plug-in is missing, the call ends before the first step with `WORKFLOW_PLUGIN_MISSING`.
 
@@ -14119,7 +14119,7 @@ Reading is always allowed. All other effects must be listed in `allow` when rele
 | `return` | return value: `value` (expression) and `type` |
 | `limits` | the workflow’s own limits `maxSteps` and `maxDurationMs`, at most those of the policy |
 | `documentation` | `usage` and `examples` with `title`, `parameters`, `result`, `call` |
-| `agent` | notes for AI tools: `whenToUse`, `whenNotToUse`, `generatedBy`, `sources`. They do not influence the run |
+| `agent` | notes for AI tools: `whenToUse`, `whenNotToUse`, `generatedBy`, `sources`. They do not influence the run; with `generatedBy`, the release needs a confirmation |
 
 **Types:** `any`, `text`, `number`, `date`, `time`, `timestamp`, `boolean`, `json`, `list` (one value per line) and `container`. A value that does not match ends with `WORKFLOW_PARAMETER` or `WORKFLOW_VALUE`. Values from FileMaker keep their type and precision between steps. Containers stay containers and are never converted to Base64.
 
@@ -14981,6 +14981,7 @@ JSON with `id`, `name`, `scope`, `status`, `version`, `revision`, `sha256` and t
 |---|---|
 | `WORKFLOW_EXISTS` | The name or `id` is already in use in this storage. |
 | `WORKFLOW_INVALID` | The name is invalid, or, with `release`, the definition has errors (`detail.problems`). |
+| `WORKFLOW_NOT_RELEASED` | With `release`: the definition contains `agent.generatedBy`. Workflows generated by AI need a confirmation with `Workflow.Release`. |
 | `WORKFLOW_PERMISSION` | With `release`: an effect is missing from `allow`. |
 | `WORKFLOW_SCHEMA` | The format is unknown or newer than this plug-in. |
 | `WORKFLOW_STORAGE` | The storage is not writable, or the file lacks the table `gFM_Workflow`. |
@@ -15408,7 +15409,7 @@ As with `Workflow.Register`.
 | `WORKFLOW_NOT_FOUND` | The workflow does not exist. |
 | `WORKFLOW_CONFLICT` | The revision no longer matches, the `id` belongs to another workflow, or `version` is not higher than that of the released version. |
 | `WORKFLOW_EXISTS` | The new name is already in use. |
-| `WORKFLOW_PERMISSION`, `WORKFLOW_INVALID` | Only with `release`, as with `Workflow.Release`. |
+| `WORKFLOW_PERMISSION`, `WORKFLOW_INVALID`, `WORKFLOW_NOT_RELEASED` | Only with `release`, as with `Workflow.Release`. |
 
 #### Example
 

@@ -177,6 +177,11 @@ void test_catalog() {
     CHECK_EQ(compare_versions("14.4.0.07", "14.4"), 1);
     CHECK_EQ(compare_versions("1.10", "1.9"), 1);
     CHECK_EQ(compare_versions("2.0", "2"), 0);
+    // MBS liefert seine Funktionen unsortiert und mit Komma getrennt, andere Plugins zeilenweise
+    const auto names = [](const char* t) { std::string o; for (const auto& n : split_function_list(t)) o += n + "|"; return o; };
+    CHECK_EQ(names("XL.Book.Create, DynaPDF.New, IBAN.CalcCheckSum, DynaPDF.New"), std::string("DynaPDF.New|IBAN.CalcCheckSum|XL.Book.Create|"));
+    CHECK_EQ(names("Eins\r\nZwei\rdrei\n\n; Vier ;"), std::string("drei|Eins|Vier|Zwei|"));
+    CHECK_EQ(names(""), std::string(""));
     CHECK(is_function_name("Custom.PDF.Archive") && !is_function_name("Custom") && !is_function_name("Custom..X") && !is_function_name("Custom.X Y"));
     // Jede Funktion von gFM Core hat eine bewusste Einstufung
     for (std::size_t i = 0; i < gfm::typeahead::number_count(); ++i) {
@@ -614,6 +619,27 @@ void test_import_export() {  // 10
     Value ki = def("Custom.Ki", R"("agent":{"generatedBy":"Beispiel"},"steps":[{"id":"a","assign":1}])");
     u.reg.import(ki, "user", "fail", {});
     CHECK_EQ(u.reg.require("Custom.Ki", "").record.origin, std::string("ai"));
+    // … und gilt auch ohne Import: direkt gespeichert oder später eingetragen, nie ohne Bestätigung freigegeben
+    Setup d;
+    d.reg.add(ki, "user", "own");
+    CHECK_EQ(d.reg.require("Custom.Ki", "").record.origin, std::string("ai"));
+    CHECK(throws_code([&] { d.reg.release(d.reg.require("Custom.Ki", ""), 0, "", {}); }, "WORKFLOW_NOT_RELEASED"));
+    CHECK(throws_code([&] { d.reg.release(d.reg.require("Custom.Ki", ""), 0, "falsch", {}); }, "WORKFLOW_NOT_RELEASED"));
+    const Value shown = d.reg.require("Custom.Ki", "").record.current();
+    CHECK(d.reg.release(d.reg.require("Custom.Ki", ""), 0, definition_hash(shown), {}).has_release());
+    const std::string own = R"("steps":[{"id":"a","assign":1}])";
+    d.reg.add(def("Custom.Eigen", own), "user", "own");
+    CHECK(d.reg.release(d.reg.require("Custom.Eigen", ""), 0, "", {}).has_release());
+    Value marked = d.reg.require("Custom.Eigen", "").record.current();
+    put(marked, "version", str("9.0"));
+    put(marked, "agent", parse(R"({"generatedBy":"Beispiel"})"));
+    d.reg.update(d.reg.require("Custom.Eigen", ""), marked, 0, false);
+    CHECK_EQ(d.reg.require("Custom.Eigen", "").record.origin, std::string("ai"));
+    CHECK(throws_code([&] { d.reg.release(d.reg.require("Custom.Eigen", ""), 0, "", {}); }, "WORKFLOW_NOT_RELEASED"));
+    // Die Kennzeichnung zu entfernen macht aus einem KI-Entwurf keinen eigenen
+    member(marked, "agent")->members.clear();
+    d.reg.update(d.reg.require("Custom.Eigen", ""), marked, 0, false);
+    CHECK_EQ(d.reg.require("Custom.Eigen", "").record.origin, std::string("ai"));
 }
 
 void test_folder_store() {  // 10: übersteht den Neustart

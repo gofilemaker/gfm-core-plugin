@@ -178,6 +178,22 @@ std::string foreign_name_problem(const Provider& p, const std::string& function)
     return "";
 }
 
+std::vector<std::string> split_function_list(const std::string& text) {
+    std::map<std::string, std::string> names;  // klein geschrieben → Name; sortiert unabhängig von Groß- und Kleinschreibung
+    std::string name;
+    for (const char c : text + "\r") {
+        if (c != '\r' && c != '\n' && c != ',' && c != ';') {
+            if (c != ' ' && c != '\t') name += c;
+            continue;
+        }
+        if (!name.empty()) names.emplace(utf::to_lower_ascii(name), name);
+        name.clear();
+    }
+    std::vector<std::string> out;
+    for (auto& n : names) out.push_back(std::move(n.second));
+    return out;
+}
+
 // ---- Native Funktionen ------------------------------------------------------------------------------------------------
 const std::vector<NativeFunction>& native_functions() {
     static const std::vector<NativeFunction> v = {

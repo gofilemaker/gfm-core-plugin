@@ -379,6 +379,12 @@ bool Registry::resolve(const std::string& key, Resolved& out) {
     return false;
 }
 
+// Von einer KI erzeugt laut Definition. Die Kennzeichnung gilt auf jedem Weg in die Ablage, nicht nur beim Import.
+static bool is_generated(const Value& definition) {
+    const Value* agent = definition.get("agent");
+    return agent && !text_of(agent, "generatedBy").empty();
+}
+
 Record Registry::add(Value definition, const std::string& scope, const std::string& origin) {
     definition = normalize(std::move(definition));
     const std::string name = text_of(&definition, "name"), id = text_of(&definition, "id");
@@ -397,7 +403,7 @@ Record Registry::add(Value definition, const std::string& scope, const std::stri
     Record r;
     r.id = id;
     r.name = name;
-    r.origin = origin;
+    r.origin = origin == "own" && is_generated(definition) ? "ai" : origin;
     r.revision = 1;
     r.created = r.modified = now_;
     r.draft = std::move(definition);
@@ -428,6 +434,7 @@ Record Registry::update(const Found& f, Value definition, long long expected, bo
     r.revision = before + 1;
     r.modified = now_;
     if (!origin.empty()) r.origin = origin;
+    if (r.origin == "own" && is_generated(definition)) r.origin = "ai";
     r.draft = std::move(definition);
     // Ein neuer Name gilt erst mit der Freigabe; bis dahin läuft die freigegebene Fassung unter dem alten Namen
     if (!r.has_release()) r.name = name;
@@ -442,6 +449,7 @@ Record Registry::release(const Found& f, unsigned grants, const std::string& con
     const std::string name = text_of(&def, "name"), sha = definition_hash(def);
     const Validation v = validate(def, policy_, core);
     require_valid(v, name);
+    if (r.origin == "own" && is_generated(def)) r.origin = "ai";  // gespeichert mit 0.20.0
     if (r.origin != "own" && confirm != sha)
         throw Error(err::WorkflowNotReleased,
                     "Dieser Workflow stammt nicht von hier (" + r.origin + "). Zuerst mit Workflow.Preview ansehen und dessen sha256 als Bestätigung angeben",
@@ -551,9 +559,7 @@ Value Registry::import(const Value& document, const std::string& scope, const st
     }
     Value out = array();
     for (auto& j : jobs) {
-        const Value* agent = j.def.get("agent");
-        // Von einer KI erzeugte Workflows behalten ihre Kennzeichnung; alles andere gilt als importiert
-        const std::string origin = agent && !text_of(agent, "generatedBy").empty() ? "ai" : "imported";
+        const std::string origin = is_generated(j.def) ? "ai" : "imported";
         Value v = object();
         put(v, "name", str(text_of(&j.def, "name")));
         put(v, "action", str(j.action));

@@ -76,6 +76,8 @@ std::vector<Provider> providers_of(const Value& definition);
 const Provider* find_provider(const std::vector<Provider>& list, const std::string& id);
 // Prüft den Funktionsnamen eines Fremdplugins; leer = in Ordnung, sonst Begründung.
 std::string foreign_name_problem(const Provider& p, const std::string& function);
+// Zerlegt die Funktionsliste eines Fremdplugins (Trenner: Komma, Semikolon oder Zeilenwechsel), sortiert und ohne Doppelte.
+std::vector<std::string> split_function_list(const std::string& text);
 
 struct NativeFunction {
     const char* name;

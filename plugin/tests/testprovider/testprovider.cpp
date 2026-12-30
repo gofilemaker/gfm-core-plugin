@@ -8,13 +8,23 @@
 //             Call ( formel ) wertet im Kontext des Aufrufers aus (Rückruf aus einem fremden Plugin), Functions, LastError
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
+// Windows-Querbau: Typbreiten des SDK wie unter MSVC, siehe plugin/src/core/fmx.h
+#if defined(_WIN32) && !defined(_MSC_VER)
+#define _MSC_VER 1900
+#define WFT_MSC_VER_GESETZT 1
+#endif
 #include "FMWrapper/FMXTypes.h"
 #include "FMWrapper/FMXExtern.h"
 #include "FMWrapper/FMXBinaryData.h"
@@ -25,6 +35,10 @@
 #include "FMWrapper/FMXFixPt.h"
 #include "FMWrapper/FMXText.h"
 #include "FMWrapper/FMXTextStyle.h"
+#if defined(WFT_MSC_VER_GESETZT)
+#undef _MSC_VER
+static_assert(sizeof(fmx::ptrtype) == 8 && sizeof(fmx::unusedid) == 2 && sizeof(FMX_ExternCallStruct) == 72, "FMX: Layout weicht von FileMaker ab");
+#endif
 
 FMX_ExternCallPtr gFMX_ExternCallPtr = nullptr;
 
