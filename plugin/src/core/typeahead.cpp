@@ -3,11 +3,17 @@
 #include <algorithm>
 #include <vector>
 
+#include "util/util.h"
+
 namespace gfm::typeahead {
 
 namespace {
 constexpr Number kNumbers[] = {
 #include "core/function_numbers.inc"
+};
+
+constexpr Elsewhere kElsewhere[] = {
+#include "core/function_platforms.inc"
 };
 
 bool is_upper(char c) { return c >= 'A' && c <= 'Z'; }
@@ -21,6 +27,16 @@ short number_of(const std::string& name) {
     for (const Number& n : kNumbers)
         if (name == n.name) return n.id;
     return 0;
+}
+
+const Elsewhere* elsewhere_table() { return kElsewhere; }
+std::size_t elsewhere_count() { return sizeof(kElsewhere) / sizeof(kElsewhere[0]); }
+
+const Elsewhere* elsewhere(const std::string& name) {
+    const std::string wanted = utf::to_lower_ascii(name);
+    for (const Elsewhere& e : kElsewhere)
+        if (wanted == utf::to_lower_ascii(e.name)) return &e;
+    return nullptr;
 }
 
 std::string alias_name(const std::string& name) {

@@ -174,6 +174,7 @@ void show_preferences();
 
 void register_core_module();
 void register_sql_module();
+void sql_release_session(fmx::ptrtype session);  // SQL.LastIdleError einer Sitzung auf FileMaker Server vergessen
 void sql_on_idle(int level);  // Schemaänderungen aus SQL.ExecuteOnIdle
 void register_file_module();
 void register_xml_module();

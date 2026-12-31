@@ -1,9 +1,9 @@
 ---
-title: "gFM Core 0.20.1 – function reference for AI agents"
+title: "gFM Core 0.20.2 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.20.1
+version: 0.20.2
 language: en
-date: 2026-12-30
+date: 2026-12-31
 functions: 276
 modules: 35
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
@@ -11,13 +11,13 @@ repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.20.1 – function reference for AI agents
+# gFM Core 0.20.2 – function reference for AI agents
 
 gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 276 functions in 35 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.20.1):** Tested and confirmed: macOS, Windows x64 and FileMaker Server on Linux (Ubuntu 22.04), arm64 and x86_64 (x86_64 with an emulated processor).
+**Platforms (0.20.2):** Tested and confirmed: macOS and FileMaker Server on Linux (Ubuntu 22.04), arm64 and x86_64 (x86_64 with an emulated processor). Windows x64: built from the same source, last tested with the previous version.
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -88,7 +88,7 @@ This file is meant for AI agents and developers who write FileMaker calculations
 | Operating system | macOS 10.15 (Intel) or 11 (Apple silicon) or later | Windows 10 or 11, 64-bit | x86_64 or arm64 with glibc 2.35 or later (e.g., Ubuntu 22.04) |
 | Plug-in file | `gFM Core.fmplugin` (one file for Intel and Apple silicon) | `gFM Core.fmx64` | `gFM Core.fmx` (one each for x86_64 and arm64) |
 
-So far, gFM Core has been tested in FileMaker Pro 20, 21, 22 and 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64 and x86_64). FileMaker 19 is supported by design, but has not been tested yet.
+So far, gFM Core has been tested in FileMaker Pro 19, 20, 21, 22 and 26 on macOS, in FileMaker Pro 21 on Windows 10 and in FileMaker Server 21 on Ubuntu 22.04 (arm64 and x86_64).
 
 The plug-in file contains everything gFM Core needs, including the engines for Mail and MySQL. No further installation is required.
 
@@ -452,7 +452,7 @@ Every function in the reference has a fact sheet with its platforms and server s
 If ( GFM ( "Core.Has" ; "Scan.Acquire" ) ; … ; … )
 ```
 
-`Core.Has` only tells you whether the installed version knows the function. Whether it runs on the current platform is shown in `GFM ( "Core.Functions" )` under `platforms` (`mac`, `win`, `linux`) and `server`.
+`Core.Has` returns 1 if the function exists in the installed version on the current operating system. Whether it also runs on FileMaker Server is stated in `GFM ( "Core.Functions" )` under `server`.
 
 ### Script callbacks
 
@@ -12569,7 +12569,9 @@ Returns 0 if the field was created, otherwise the FileMaker error number.
 
 #### Notes
 
-FileMaker executes the statements in order, one per idle cycle: when no script is running or a script is paused. As long as a script keeps running without a pause, the statement remains in the queue.
+On FileMaker Server, gFM Core 0.20.2 and later executes the statement immediately; no script pause is needed there. `SQL.LastIdleError` reports the result there as well. Up to 0.20.1 the function had no effect on the server; use `SQL.Execute` with the same statement there.
+
+In FileMaker Pro, FileMaker executes the statements in order, one per idle cycle: when no script is running or a script is paused. As long as a script keeps running without a pause, the statement stays in the queue.
 
 Schema changes require full access privileges in FileMaker. Change data with `SQL.Execute`; this function accepts only ALTER, CREATE and DROP.
 
@@ -12673,6 +12675,8 @@ Returns empty text if the last schema change has run.
 #### Notes
 
 The value applies to the statement executed last. If several statements are in the queue, each one overwrites the value of the previous one. A statement that is still waiting does not change it; query the value only after a pause (see `SQL.ExecuteOnIdle`).
+
+In FileMaker Pro the value applies to all open files, on FileMaker Server to your own session.
 
 #### Replaces
 

@@ -12,6 +12,7 @@
 
 #include <cctype>
 #include <deque>
+#include <map>
 
 namespace gfm {
 namespace {
@@ -28,6 +29,7 @@ struct IdleSql {
 std::mutex g_idleMutex;
 std::deque<IdleSql> g_idleQueue;
 long long g_idleLastError = 0;
+std::map<fmx::ptrtype, long long> g_sessionLastError;  // nur FileMaker Server: je Sitzung, dort laufen mehrere gleichzeitig
 
 std::string first_keyword(const std::string& sql) {
     size_t i = 0;
@@ -164,9 +166,23 @@ void remove(Context& ctx, bool exactlyOne) {
 void sql_delete(Context& ctx) { remove(ctx, true); }
 void sql_delete_all(Context& ctx) { remove(ctx, false); }
 
+fmx::errcode run_idle_sql(const fmx::ExprEnv& env, const IdleSql& job) {
+    fmx::TextUniquePtr expr, fileName;
+    assign_utf8(*expr, job.sql);
+    assign_utf8(*fileName, job.file);
+    fmx::DataVectUniquePtr params;
+    fmx::DataUniquePtr out;
+    const fmx::errcode e = env.ExecuteFileSQLTextResult(*expr, *fileName, *params, *out, 9, 13);
+    write_log(e == 0 ? "info" : "error", "SQL.ExecuteOnIdle " + job.file + " Fehler " + std::to_string(e) + ": " + job.sql +
+                                             (e == 0 ? "" : " – " + to_utf8(out->GetAsText())));
+    return e;
+}
+
 // GFM ( "SQL.ExecuteOnIdle" ; datei ; sql )   datei leer = aktuelle Datei; nur ALTER/CREATE/DROP
 //   Stellt die Anweisung in die Warteschlange und liefert "" (MBS: "OK"). Das Ergebnis der Ausführung meldet
 //   SQL.LastIdleError (0 = ausgeführt, sonst FileMaker-Fehlernummer, z. B. 8309).
+//   FileMaker Server: Im Leerlauf gehört dort keine Sitzung zum Aufruf (Fehler 5, gemessen 31.12.2026), dafür läuft die
+//   Schemaänderung während der Berechnung. Sie wird deshalb sofort ausgeführt; die Meldewege bleiben gleich.
 void sql_execute_on_idle(Context& ctx) {
     const std::string file = file_or_current(ctx, 0);
     const std::string sqlText = ctx.args.required(1, "sql");
@@ -175,6 +191,13 @@ void sql_execute_on_idle(Context& ctx) {
         throw Error(err::InvalidParameter,
                     "SQL.ExecuteOnIdle nimmt nur Schemaänderungen an (ALTER, CREATE, DROP); Daten ändert SQL.Execute",
                     json::object({{"keyword", json::quote(kw)}}));
+    if (!has_user_interface()) {
+        const fmx::errcode e = run_idle_sql(ctx.env, {file, sqlText});
+        std::lock_guard<std::mutex> l(g_idleMutex);
+        g_sessionLastError[ctx.env.SessionID()] = static_cast<long long>(e);
+        set_text(ctx.result, "");
+        return;
+    }
     std::lock_guard<std::mutex> l(g_idleMutex);
     if (g_idleQueue.size() >= 100) throw Error(err::InvalidParameter, "Warteschlange voll (100 Anweisungen)");
     g_idleQueue.push_back({file, sqlText});
@@ -184,10 +207,20 @@ void sql_execute_on_idle(Context& ctx) {
 // GFM ( "SQL.LastIdleError" )   Fehlernummer der zuletzt im Leerlauf ausgeführten Anweisung (0 = OK)
 void sql_last_idle_error(Context& ctx) {
     std::lock_guard<std::mutex> l(g_idleMutex);
-    set_number(ctx.result, g_idleLastError);
+    if (has_user_interface()) {
+        set_number(ctx.result, g_idleLastError);
+        return;
+    }
+    const auto it = g_sessionLastError.find(ctx.env.SessionID());
+    set_number(ctx.result, it == g_sessionLastError.end() ? 0 : it->second);
 }
 
 }  // namespace
+
+void sql_release_session(fmx::ptrtype session) {
+    std::lock_guard<std::mutex> l(g_idleMutex);
+    g_sessionLastError.erase(session);
+}
 
 // Aus kFMXT_Idle: höchstens eine Anweisung je Aufruf, nur wenn FileMaker frei ist oder ein Script pausiert.
 void sql_on_idle(int level) {
@@ -203,18 +236,9 @@ void sql_on_idle(int level) {
     // setzt sie auf die aktuelle Sitzung, danach findet ExecuteFileSQL jede geöffnete Datei per Name.
     fmx::ExprEnvUniquePtr env;
     if (gFMX_ExternCallPtr && gFMX_ExternCallPtr->cCurrentEnv) FMX_SetToCurrentEnv(env.get());
-    fmx::TextUniquePtr expr, fileName;
-    assign_utf8(*expr, job.sql);
-    assign_utf8(*fileName, job.file);
-    fmx::DataVectUniquePtr params;
-    fmx::DataUniquePtr out;
-    const fmx::errcode e = env->ExecuteFileSQLTextResult(*expr, *fileName, *params, *out, 9, 13);
-    {
-        std::lock_guard<std::mutex> l(g_idleMutex);
-        g_idleLastError = static_cast<long long>(e);
-    }
-    write_log(e == 0 ? "info" : "error", "SQL.ExecuteOnIdle " + job.file + " Fehler " + std::to_string(e) + ": " + job.sql +
-                                             (e == 0 ? "" : " – " + to_utf8(out->GetAsText())));
+    const fmx::errcode e = run_idle_sql(*env, job);
+    std::lock_guard<std::mutex> l(g_idleMutex);
+    g_idleLastError = static_cast<long long>(e);
 }
 
 void register_sql_module() {

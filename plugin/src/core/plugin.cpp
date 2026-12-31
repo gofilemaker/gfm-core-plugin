@@ -63,9 +63,14 @@ void trace(const std::string& text) {
 std::string gfm::invoke_function(const fmx::ExprEnv& env, const std::string& name, const fmx::DataVect& parms, fmx::uint32 offset,
                                  fmx::Data& result) {
     const FunctionInfo* f = find_function(name);
-    if (!f)
+    if (!f) {
+        // Auf diesem Betriebssystem nicht angemeldet, aber auf einem anderen vorhanden (Linux: Dialoge, Drucker …)
+        if (const typeahead::Elsewhere* o = typeahead::elsewhere(name))
+            throw Error(err::NotSupportedOnPlatform, std::string(o->name) + " gibt es auf dieser Plattform nicht",
+                        json::object({{"platforms", json::quote(o->platforms)}}));
         throw Error(err::UnknownFunction, "Unbekannte Funktion: " + name,
                     json::object({{"hint", json::quote("GFM ( \"Core.Functions\" ) listet alle Funktionen")}}));
+    }
     const Args args(parms, offset);
     const int n = static_cast<int>(args.size());
     const std::string signature = json::object({{"signature", json::quote(f->signature)}});
@@ -182,6 +187,25 @@ void register_aliases() {
             failed += (failed.empty() ? "" : ", ") + f->name + " (" + std::to_string(int(e)) + ")";
         }
     }
+#if defined(__linux__)
+    // Funktionen ohne Linux: Eine Formel mit GFM_Dialog_OpenFile soll auf dem Server NOT_SUPPORTED_ON_PLATFORM liefern
+    // statt „?“. Nur hier, denn unter Windows stünden sie sonst in der Vorschlagsliste.
+    for (std::size_t i = 0; i < gfm::typeahead::elsewhere_count(); ++i) {
+        const std::string name = gfm::typeahead::elsewhere_table()[i].name;
+        const short id = gfm::typeahead::number_of(name);
+        if (id == 0 || gfm::find_function(name)) continue;
+        fmx::TextUniquePtr n, pr, d;
+        gfm::assign_utf8(*n, gfm::typeahead::alias_name(name));
+        gfm::assign_utf8(*pr, gfm::typeahead::alias_name(name));
+        gfm::assign_utf8(*d, name);
+        const fmx::errcode e = fmx::ExprEnv::RegisterExternalFunctionEx(*plugin_id(), id, *n, *pr, *d, 0, -1,
+                                                                         fmx::ExprEnv::kServerCompatible, DispatchAlias);
+        if (e == 0)
+            table.emplace_back(id, name);
+        else
+            failed += (failed.empty() ? "" : ", ") + name + " (" + std::to_string(int(e)) + ")";
+    }
+#endif
     std::sort(table.begin(), table.end());
     gfm::write_log(failed.empty() && without.empty() ? "info" : "warn",
                    "Einzelfunktionen: " + std::to_string(ok) + " angemeldet" +
@@ -410,6 +434,7 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
         case kFMXT_SessionShutdown:
             gfm::clear_session(static_cast<fmx::ptrtype>(pb->parm2));
             try {
+                gfm::sql_release_session(static_cast<fmx::ptrtype>(pb->parm2));
                 gfm::process_release_session(static_cast<fmx::ptrtype>(pb->parm2));
             } catch (...) {
             }
@@ -432,3 +457,41 @@ void FMX_ENTRYPT FMExternCallProc(FMX_ExternCallPtr pb) {
     }
     if (traced) trace("Ende " + std::to_string(int(pb->whichCall)));
 }
+
+#if defined(__linux__)
+// Destruktoren statischer Objekte verwaltet das Plugin unter Linux selbst (seit 0.20.2).
+// Üblich ist: Jedes statische Objekt meldet seinen Destruktor bei der C-Laufzeit an, und der Startcode des Compilers
+// (crtbeginS.o) ruft sie beim Entladen auf. Diesen Startcode bindet zig bei Bibliotheken nicht ein. Die Destruktoren
+// blieben deshalb angemeldet, obwohl der Code schon entladen war, und die Script-Engine von FileMaker Server stürzte
+// beim Beenden ab. Nur __cxa_finalize nachzuholen genügt nicht: Das ruft auch die Altlasten einer vorher im selben
+// Prozess entladenen Version bis 0.20.1 auf, wenn sie an derselben Adresse lag (Absturz beim Plugin-Austausch im
+// laufenden Server, 31.12.2026). Mit der eigenen Liste erfährt die C-Laufzeit von diesen Destruktoren nichts.
+// tools/build-cross.sh prüft, dass die fertige Datei __cxa_atexit nicht importiert.
+namespace {
+struct AtUnload {
+    void (*fn)(void*);
+    void* arg;
+    AtUnload* next;
+};
+std::atomic<AtUnload*> g_atUnload{nullptr};  // ohne Konstruktor, steht also schon vor dem ersten statischen Objekt bereit
+}  // namespace
+
+extern "C" __attribute__((visibility("hidden"))) int __cxa_atexit(void (*fn)(void*), void* arg, void* /*dso*/) {
+    auto* n = static_cast<AtUnload*>(std::malloc(sizeof(AtUnload)));
+    if (!n) return -1;
+    n->fn = fn, n->arg = arg, n->next = g_atUnload.load();
+    while (!g_atUnload.compare_exchange_weak(n->next, n)) {
+    }
+    return 0;
+}
+
+__attribute__((destructor)) static void gfm_run_static_destructors() {
+    // zuletzt Angemeldetes zuerst; ein Destruktor darf dabei weitere anmelden
+    while (AtUnload* n = g_atUnload.load()) {
+        g_atUnload.store(n->next);
+        const AtUnload job = *n;
+        std::free(n);
+        job.fn(job.arg);
+    }
+}
+#endif

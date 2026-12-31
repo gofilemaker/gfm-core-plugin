@@ -1574,6 +1574,17 @@ void test_typeahead() {
 #else
     CHECK(!license_free);
 #endif
+    // Funktionen, die es nicht überall gibt (NOT_SUPPORTED_ON_PLATFORM statt UNKNOWN_FUNCTION)
+    CHECK_EQ(std::string(ta::elsewhere("Calendar.Access")->platforms), std::string("mac"));
+    CHECK_EQ(std::string(ta::elsewhere("printer.LIST")->name), std::string("Printer.List"));
+    CHECK_EQ(std::string(ta::elsewhere("Printer.List")->platforms), std::string("mac,win"));
+    CHECK(ta::elsewhere("SQL.Execute") == nullptr);
+    CHECK(ta::elsewhere("Gibt.EsNicht") == nullptr);
+    CHECK(ta::elsewhere("") == nullptr);
+    bool elsewhere_ok = true;
+    for (std::size_t i = 0; i < ta::elsewhere_count(); ++i)
+        if (ta::number_of(ta::elsewhere_table()[i].name) == 0) elsewhere_ok = false;
+    CHECK(elsewhere_ok);
     // Name, Musteraufruf und Suchwörter
     CHECK_EQ(ta::alias_name("PDF.CheckPDFA"), std::string("GFM_PDF_CheckPDFA"));
     CHECK_EQ(ta::prototype("PDF.CheckPDFA", "PDF.CheckPDFA ( pdf { ; icc } )"), std::string("GFM_PDF_CheckPDFA ( pdf { ; icc } )"));

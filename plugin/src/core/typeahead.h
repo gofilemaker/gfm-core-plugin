@@ -23,6 +23,17 @@ struct Number {
 const Number* numbers();
 std::size_t number_count();
 
+// Funktionen, die es nicht auf jedem Betriebssystem gibt (function_platforms.inc, ebenfalls aus
+// tools/funktionsnummern.py). So lässt sich „gibt es hier nicht“ von „gibt es gar nicht“ unterscheiden, auch wenn
+// ein Modul auf dieser Plattform nichts anmeldet.
+struct Elsewhere {
+    const char* name;       // "Modul.Funktion"
+    const char* platforms;  // "mac" oder "mac,win"
+};
+const Elsewhere* elsewhere_table();
+std::size_t elsewhere_count();
+const Elsewhere* elsewhere(const std::string& name);  // Groß-/Kleinschreibung egal; nullptr = nicht in der Tabelle
+
 // Feste Nummer einer Funktion, 0 wenn sie (noch) keine hat.
 short number_of(const std::string& name);
 
