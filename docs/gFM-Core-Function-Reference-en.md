@@ -141,6 +141,8 @@ Notes:
 
 On Linux, the FileMaker Server installer creates the account `fmserver` with the home folder `/home/fmserver`, but does not create the folder itself. In that case gFM Core keeps its settings, policies, license data, log and unpacked engines in the folder `gfm-core` next to the plug-in: `/opt/FileMaker/FileMaker Server/Database Server/Extensions/gfm-core`, readable only by the account `fmserver`. Policies such as `ai-policy.json` then belong there as well. `GFM ( "Core.Settings" )` shows which folder applies under `configFolder`. Updating the plug-in leaves the folder in place.
 
+On Linux, restart FileMaker Server once after replacing version 0.20.1 or earlier with a newer one. The first time you stop it afterward, the script engine may crash once more; this comes from the old version. From 0.20.2 on, it stops cleanly.
+
 There is no user interface on the server. Functions that need one (dialogs, clipboard, printers, scanners) return `NOT_SUPPORTED_ON_SERVER` there. The progress functions are the exception: on the server they display nothing and only count, so that the same script runs on client and server. For each function, the function reference states whether it runs on the server.
 
 On macOS, FileMaker Server loads only plug-ins with a valid signature (Developer ID). Use only signed release packages there.
