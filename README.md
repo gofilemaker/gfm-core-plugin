@@ -13,7 +13,7 @@ Instead of "?", a failed call returns a JSON object such as `{"gfmError":{"code"
 
 Since 0.15.1 every function is also available on its own, for example `GFM_PDF_ToPDFA ( Invoices::PDF )`, so FileMaker suggests gFM functions as you type in the calculation window.
 
-> **Status: 0.20.2** (three corrections for FileMaker Server on Linux). Tested and confirmed with FileMaker Pro 19, 20, 21, 22 and 26 on macOS and with FileMaker Server 21 on Linux arm64 and x86_64 (Ubuntu 22.04; x86_64 on an emulated processor), there with every command available on Linux. The Windows package is built from the same source; the last version tested on Windows was 0.20.1 (FileMaker Pro 21 on Windows 10, x64). FileMaker 19 is the minimum version; on Linux, FileMaker Server 20.1 (x86_64) or 21.0 (arm64). The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
+> **Status: 0.20.2** (three corrections for FileMaker Server on Linux). Tested and confirmed with FileMaker Pro 19, 20, 21, 22 and 26 on macOS, with FileMaker Pro 21 on Windows 10 (x64) and with FileMaker Server 21 on Linux arm64 and x86_64 (Ubuntu 22.04; x86_64 on an emulated processor), there with every command available on Linux. FileMaker 19 is the minimum version; on Linux, FileMaker Server 20.1 (x86_64) or 21.0 (arm64). The macOS plug-in is one file for Apple silicon and Intel. The macOS package is signed with Developer ID and notarized by Apple; the Windows plug-in is not Authenticode-signed yet.
 
 ## Modules
 
