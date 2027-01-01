@@ -9,7 +9,7 @@ Zehn fertige Funktionen für Webdienste und Server: JSON abrufen und senden, Sei
 | | |
 |---|---|
 | gFM Core | 0.20.0 oder neuer |
-| FileMaker Pro | ab 19; getestet mit 19, 20, 21, 22 und 26 |
+| FileMaker Pro | ab 19; getestet mit 19, 20, 21, 22 und 26 unter macOS und 21 unter Windows |
 | BaseElements | für alle außer `DownloadSFTPFolder`, ab 5.0.0, kostenlos |
 | MBS | nur für `DownloadSFTPFolder`, ab 10.5, mit Lizenz |
 
@@ -70,4 +70,4 @@ Im Ordner [`beispieldaten`](beispieldaten) liegt `feed.xml`, ein erfundener Feed
 - **BaseElements im deutschen FileMaker** hat andere Funktionsnamen als im englischen. Die Workflows kennen beide, deshalb steht mancher Aufruf zweimal im Ablauf.
 - Das Pack braucht MBS und BaseElements nicht gleichzeitig und lädt keine weitere Software nach.
 
-Geprüft mit gFM Core 0.20.1 und BaseElements 5.0.0 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch, gegen Testserver auf demselben Rechner. `DownloadSFTPFolder` lief nur in FileMaker 26 mit MBS 14.4. SFTP ist gegen einen OpenSSH-Server geprüft, `NotifyChat` nur gegen die dokumentierten Formate der Dienste, nicht gegen die Dienste selbst. Unter Windows und Linux ist das Pack noch nicht getestet.
+Geprüft mit gFM Core 0.20.1 und BaseElements 5.0.0 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch, gegen eigene Testserver. Unter Windows 10 mit gFM Core 0.20.2 in FileMaker Pro 21 auf Deutsch und Englisch. `DownloadSFTPFolder` lief unter macOS nur in FileMaker 26 mit MBS 14.4, unter Windows mit MBS 14.3. SFTP ist gegen einen OpenSSH-Server geprüft, `NotifyChat` nur gegen die dokumentierten Formate der Dienste, nicht gegen die Dienste selbst. Unter Linux ist das Pack noch nicht getestet.

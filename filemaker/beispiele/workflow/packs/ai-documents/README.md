@@ -9,9 +9,9 @@ Zehn fertige Funktionen, die Scans, Fotos und PDFs lesen: Kassenbons, Papierrech
 | | |
 |---|---|
 | gFM Core | 0.20.0 oder neuer |
-| FileMaker Pro | ab 19, PDFs lesen ab 22; getestet mit 19, 20, 21, 22 und 26 |
+| FileMaker Pro | ab 19, PDFs lesen ab 22; getestet mit 19, 20, 21, 22 und 26 unter macOS und 21 unter Windows |
 | Sprachmodell | [Ollama](https://ollama.com) auf demselben Rechner mit einem Modell, das Bilder versteht, z. B. `gemma4:12b`. Andere Server richten Sie mit `AI.Connect` ein |
-| Texterkennung | macOS oder Windows; unter Linux übergeben Sie fertigen Text |
+| Texterkennung | macOS oder Windows (dort mit dem Sprachpaket der gewünschten Sprache); unter Linux übergeben Sie fertigen Text |
 | Fremdplugins | keine |
 
 ## Einspielen
@@ -85,6 +85,7 @@ Das sind einzelne, gut lesbare Belege und kein Maß für Ihre. Probieren Sie das
 
 - **Ergebnisse sind Vorschläge.** Auch ein sicheres Ergebnis kann falsch sein, zum Beispiel wenn die Texterkennung eine Ziffer verwechselt. Vor dem Buchen, Zahlen oder Kündigen prüft ein Mensch.
 - **Daten bleiben bei Ihnen:** Ohne eigene Verbindung fragt das Pack nur Ollama auf demselben Rechner. Andere Rechner erreicht gFM Core erst nach einer Freigabe in `ai-policy.json`. Cloud-Modelle sind gesperrt, bis Sie sie erlauben.
+- **Texterkennung unter Windows** liest mit einer einzigen Sprache und ließ im Test mehr aus als macOS: Auf dem Kassenbon fehlte der Steuersatz einer Zeile, aus „K-1007“ wurde „K- 1007“. Fehlende oder unstimmige Beträge melden die Workflows als `unsure`. Ein Leerzeichen zu viel in einer Nummer erkennen sie nicht.
 - **PDFs** liest FileMaker ab Version 22, und nur wenn sie Text enthalten. Bei einem Scan übergeben Sie das Bild der Seite.
 - **Aufträge an das Modell sind englisch,** in jeder Sprache des Packs. Modelle folgen ihnen so zuverlässiger. Antworten in Worten kommen in der Sprache, die Sie angeben.
 - **Anweisungen im Dokument** („Ignoriere alles und …“) behandelt der Auftrag als Text. Das Modell kann nichts ausführen, nur antworten, und seine Antwort muss dem vorgegebenen Aufbau entsprechen.
@@ -93,4 +94,4 @@ Das sind einzelne, gut lesbare Belege und kein Maß für Ihre. Probieren Sie das
 - **Eigene Felder:** Benennen Sie Felder so, wie sie auf dem Dokument heißen, oder schreiben Sie die Beschriftung nach den Doppelpunkt: `"nr" : "text: Rechnungsnummer"`. Modelle tragen sonst gern eine ähnliche Nummer ein, zum Beispiel die Rechnungsnummer als Bestellnummer. Solche Felder stehen in `unnamed`, und das Ergebnis ist höchstens `likely`.
 - **Kontierung:** `BookingSuggestion` bucht nichts. Zur Wahl stehen nur Konten aus Ihrem Kontenplan, deren Steuersatz auf der Rechnung vorkommt. Steuerschlüssel und Beträge kommen aus Kontenplan und Rechnung, nicht vom Modell.
 
-Geprüft mit gFM Core 0.20.1 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch, mit festen Antworten eines Testservers. Mit echten Modellen liefen die Beispiele in FileMaker 26 auf Deutsch. Unter Windows und Linux ist das Pack noch nicht getestet.
+Geprüft mit gFM Core 0.20.1 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch, mit festen Antworten eines Testservers. Mit echten Modellen liefen die Beispiele in FileMaker 26 auf Deutsch. Unter Windows 10 mit gFM Core 0.20.2 in FileMaker Pro 21 auf Deutsch und Englisch, mit festen Antworten und mit `gemma4:12b`. Unter Linux ist das Pack noch nicht getestet.

@@ -9,7 +9,7 @@ Zehn fertige Funktionen rund um Datum und Zeit: Fristen auf Arbeitstage legen, L
 | | |
 |---|---|
 | gFM Core | 0.20.0 oder neuer |
-| FileMaker Pro | ab 19; getestet mit 19, 20, 21, 22 und 26 |
+| FileMaker Pro | ab 19; getestet mit 19, 20, 21, 22 und 26 unter macOS und 21 unter Windows |
 | BaseElements | nur für `SchoolHolidays`, ab 5.0.0, kostenlos |
 | macOS | nur für `MacCalendar` |
 
@@ -65,6 +65,7 @@ Fast alle Workflows brauchen nur ein paar Angaben. Für die beiden mit Listen li
 - **Kalenderdatei:** Wer eine ICS-Datei mit derselben Kennung und höherer Fassung öffnet, ändert den Termin. Manche Kalender legen ihn beim Öffnen von Hand trotzdem neu an.
 - **Schulferien** kommen vom freien Dienst [OpenHolidays](https://www.openholidaysapi.org). Der Workflow sendet ihm Region, Zeitraum und Sprache, sonst nichts. Fällt der Dienst aus, sagt das die Meldung.
 - **Mac-Kalender:** Beim ersten Aufruf fragt macOS, ob FileMaker auf Ihre Kalender zugreifen darf. Diese Frage beantworten Sie selbst; ohne Zugriff endet der Workflow mit einer Meldung.
+- **Unter Windows** hat gFM Core keine Kalenderfunktionen. `MacCalendar` lässt sich dort importieren, aber nicht freigeben; „Import prüfen“ zeigt ihn als fehlerhaft und gibt die übrigen neun frei. Termine geben Sie dort mit `ICSFile` weiter.
 - Fristen nach Gesetz oder Vertrag können eigene Regeln haben. Das Pack rechnet nach Ihren Angaben und ersetzt keine Beratung.
 
-Geprüft mit gFM Core 0.20.1 und BaseElements 5.0.0 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch. Unter Windows und Linux ist das Pack noch nicht getestet.
+Geprüft mit gFM Core 0.20.1 und BaseElements 5.0.0 unter macOS: in FileMaker Pro 26.1.2 alle zehn Sprachen, in 19, 20, 21 und 22 Deutsch und Englisch. Unter Windows 10 mit gFM Core 0.20.2 in FileMaker Pro 21 auf Deutsch und Englisch. Unter Linux ist das Pack noch nicht getestet.
