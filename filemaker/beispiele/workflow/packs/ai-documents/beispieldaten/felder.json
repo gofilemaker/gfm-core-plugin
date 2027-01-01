@@ -1,0 +1,6 @@
+{
+  "Kundennummer": "text",
+  "Rechnungsdatum": "date",
+  "Rechnungsbetrag": "number: brutto",
+  "Bestellnummer": "text: Nummer der Bestellung des Kunden"
+}

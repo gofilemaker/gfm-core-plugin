@@ -86,6 +86,9 @@ Im Ordner [`packs/`](packs) liegen fertige Sammlungen zum Einspielen. Im Studio 
 | [E-Rechnung ausstellen](packs/einvoice-out/README.md) | zehn Workflows vom Datensatz bis zum Versand: prüfen, als XRechnung oder ZUGFeRD ausstellen, gutschreiben, mailen, ins Portal laden |
 | [Eingangsrechnungen](packs/einvoice-in/README.md) | zehn Workflows vom Posteingang bis zum Zahlungsvorschlag: annehmen, ansehen, auf Dubletten, Bankverbindung und Bestellung prüfen, CSV für die Buchhaltung |
 | [PDF-Werkzeuge](packs/pdf-tools/README.md) | zehn Workflows für PDFs: zusammenfügen, teilen, archivieren, Text lesen, stempeln, Wasserzeichen, Kennwort, Formulare; ein Teil braucht BaseElements oder MBS mit DynaPDF |
+| [Web und Schnittstellen](packs/web-api/README.md) | zehn Workflows für Webdienste und Server: JSON abrufen und senden, anmelden, signieren, SFTP, Links prüfen, Feeds lesen, Nachrichten an Teams und Slack; braucht BaseElements, einer MBS |
+| [Termine und Fristen](packs/dates/README.md) | zehn Workflows rund ums Datum: Fristen, Liefertermine, Serien, Urlaub, Arbeitszeit, Jahreskalender, Kalenderdateien; nur die Schulferien brauchen BaseElements |
+| [Belege und Dokumente verstehen](packs/ai-documents/README.md) | zehn Workflows mit einem Sprachmodell auf dem eigenen Rechner: Kassenbons, Papierrechnungen, Verträge, Angebote und Bilder lesen und nachrechnen |
 
 Jedes Pack kommt in einen eigenen Ordner der Bibliothek. Eine neue Fassung spielen Sie genauso ein. Was Sie selbst geändert haben, bleibt stehen, bis Sie „ersetzen“ oder „als Kopie“ wählen. Das gilt ab Studio 1.1.
 

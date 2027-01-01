@@ -1,0 +1,2431 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Termine und Fristen",
+  "x-pack": {
+    "id": "dates",
+    "version": "1.0.0",
+    "title": "Termine und Fristen",
+    "description": "Zehn Workflows rund um Datum und Zeit: Fristen auf Arbeitstage legen, Liefertermine zusagen, Serien bilden, Urlaub und Arbeitszeit rechnen, Konflikte finden, Kalenderdateien schreiben. Feiertage für Deutschland, Österreich und die Schweiz sind eingebaut.",
+    "language": "de"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-deadline",
+      "name": "Custom.Date.Deadline",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Frist auf einen Arbeitstag legen",
+      "description": "Rechnet Tage, Wochen, Monate, Jahre oder Arbeitstage ab einem Datum und verschiebt ein Ende am Wochenende oder Feiertag. Sagt dazu, warum verschoben wurde.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "start",
+          "type": "date",
+          "description": "Beginn; der Tag selbst zählt nicht mit"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "description": "Dauer; eine negative Zahl rechnet rückwärts"
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": false,
+          "default": "days",
+          "description": "days, weeks, months, years oder workdays"
+        },
+        {
+          "name": "move",
+          "type": "text",
+          "required": false,
+          "default": "next",
+          "description": "Ende an einem freien Tag verschieben: next, previous oder none"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region der Feiertage, z. B. DE-BY, AT oder CH"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Arbeitstage als Ziffern, 1 = Montag bis 7 = Sonntag"
+        }
+      ],
+      "steps": [
+        {
+          "id": "known",
+          "title": "Angaben bekannt?",
+          "calculate": "not IsEmpty ( FilterValues ( {params.unit} ; List ( \"days\" ; \"weeks\" ; \"months\" ; \"years\" ; \"workdays\" ) ) ) and not IsEmpty ( FilterValues ( {params.move} ; List ( \"next\" ; \"previous\" ; \"none\" ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Abbruch bei unbekannter Angabe",
+          "fail": {
+            "code": "UNIT",
+            "message": {
+              "template": "Erlaubt sind für unit days, weeks, months, years, workdays und für move next, previous, none."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "counted",
+          "title": "Arbeitstage zählen",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "params.start"
+              },
+              {
+                "ref": "params.amount"
+              },
+              {
+                "ref": "params.region"
+              },
+              {
+                "ref": "params.workdays"
+              }
+            ]
+          },
+          "type": "date",
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "params.unit"
+            },
+            "right": "workdays"
+          }
+        },
+        {
+          "id": "raw",
+          "title": "Ende nach dem Kalender",
+          "calculate": "Let ( [ ~s = {params.start} ; ~n = Int ( {params.amount} ) ; ~m = If ( {params.unit} = \"years\" ; 12 * ~n ; ~n ) ; ~e = Date ( Month ( ~s ) + ~m ; 1 ; Year ( ~s ) ) ; ~l = Date ( Month ( ~e ) + 1 ; 0 ; Year ( ~e ) ) ] ; Case ( {params.unit} = \"workdays\" ; {steps.counted} ; {params.unit} = \"days\" ; ~s + ~n ; {params.unit} = \"weeks\" ; ~s + 7 * ~n ; Min ( ~e + Day ( ~s ) - 1 ; ~l ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "open",
+          "title": "Ist das ein Arbeitstag?",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.IsWorkday",
+            "arguments": [
+              {
+                "ref": "steps.raw"
+              },
+              {
+                "ref": "params.region"
+              },
+              {
+                "ref": "params.workdays"
+              }
+            ]
+          },
+          "type": "boolean"
+        },
+        {
+          "id": "holiday",
+          "title": "Feiertag?",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.HolidayName",
+            "arguments": [
+              {
+                "ref": "steps.raw"
+              },
+              {
+                "ref": "params.region"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "moving",
+          "title": "Verschieben?",
+          "calculate": "not {steps.open} and {params.move} ≠ \"none\"",
+          "type": "boolean"
+        },
+        {
+          "id": "step",
+          "title": "Richtung",
+          "calculate": "If ( {params.move} = \"previous\" ; -1 ; 0 )",
+          "type": "number"
+        },
+        {
+          "id": "moved",
+          "title": "Auf den nächsten passenden Arbeitstag legen",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "steps.raw"
+              },
+              {
+                "ref": "steps.step"
+              },
+              {
+                "ref": "params.region"
+              },
+              {
+                "ref": "params.workdays"
+              }
+            ]
+          },
+          "type": "date",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.moving"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "Let ( [ ~r = {steps.raw} ; ~d = If ( {steps.moving} ; {steps.moved} ; ~r ) ; ~w = GetValue ( Substitute ( \"Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag\" ; \",\" ; ¶ ) ; Mod ( GetAsNumber ( ~r ) - 1 ; 7 ) + 1 ) ; ~g = Case ( {steps.open} ; \"\" ; IsEmpty ( {steps.holiday} ) ; ~w ; {steps.holiday} ) ] ; JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( ~d ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"serial\" ; GetAsNumber ( ~d ) ; JSONNumber ] ; [ \"weekday\" ; GetValue ( Substitute ( \"Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag\" ; \",\" ; ¶ ) ; Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ) ; JSONString ] ; [ \"calculated\" ; Let ( ~iso = GetAsDate ( ~r ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"moved\" ; {steps.moving} ; JSONBoolean ] ; [ \"reason\" ; ~g ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GetAsDate ( JSONGetElement ( GFM ( \"Custom.Date.Deadline\" ; Rechnungen::Datum ; 1 ; \"months\" ) ; \"serial\" ) )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "81c28f26c717e697389fc63a79db79388f9f3119ec45c0c49419106b6c2fcf21"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-deliverydate",
+      "name": "Custom.Date.DeliveryDate",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Liefertermin zusagen",
+      "description": "Rechnet vom Bestellzeitpunkt über Annahmeschluss, Bearbeitung und Versand bis zur Zustellung, mit den Feiertagen am Lager und beim Empfänger.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "ordered",
+          "type": "timestamp",
+          "description": "Zeitpunkt der Bestellung"
+        },
+        {
+          "name": "cutoff",
+          "type": "text",
+          "required": false,
+          "default": "14:00",
+          "description": "Annahmeschluss hh:mm; danach zählt der nächste Arbeitstag"
+        },
+        {
+          "name": "handling",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Arbeitstage für die Bearbeitung; 0: Versand am selben Tag"
+        },
+        {
+          "name": "transit",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Arbeitstage für den Versand"
+        },
+        {
+          "name": "regionFrom",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region des Lagers, z. B. DE-NI"
+        },
+        {
+          "name": "regionTo",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region des Empfängers, z. B. AT"
+        },
+        {
+          "name": "workdaysFrom",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Arbeitstage im Lager als Ziffern, 1 = Montag bis 7 = Sonntag"
+        },
+        {
+          "name": "workdaysTo",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Zustelltage als Ziffern"
+        }
+      ],
+      "steps": [
+        {
+          "id": "day",
+          "title": "Tag der Bestellung",
+          "calculate": "GetAsDate ( {params.ordered} )",
+          "type": "date"
+        },
+        {
+          "id": "open",
+          "title": "Arbeitet das Lager an diesem Tag?",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.IsWorkday",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              {
+                "ref": "params.regionFrom"
+              },
+              {
+                "ref": "params.workdaysFrom"
+              }
+            ]
+          },
+          "type": "boolean"
+        },
+        {
+          "id": "late",
+          "title": "Annahmeschluss verpasst?",
+          "calculate": "{steps.open} and Div ( GetAsNumber ( GetAsTime ( {params.ordered} ) ) ; 60 ) > Let ( ~mx = Substitute ( {params.cutoff} ; \":\" ; ¶ ) ; 60 * GetAsNumber ( GetValue ( ~mx ; 1 ) ) + GetAsNumber ( GetValue ( ~mx ; 2 ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "one",
+          "title": "Erst am nächsten Arbeitstag?",
+          "calculate": "If ( {steps.late} ; 1 ; 0 )",
+          "type": "number"
+        },
+        {
+          "id": "begin",
+          "title": "Beginn der Bearbeitung",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              {
+                "ref": "steps.one"
+              },
+              {
+                "ref": "params.regionFrom"
+              },
+              {
+                "ref": "params.workdaysFrom"
+              }
+            ]
+          },
+          "type": "date"
+        },
+        {
+          "id": "h",
+          "title": "Bearbeitung in Tagen",
+          "calculate": "Max ( 0 ; Int ( {params.handling} ) )",
+          "type": "number"
+        },
+        {
+          "id": "ship",
+          "title": "Versandtag",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "steps.begin"
+              },
+              {
+                "ref": "steps.h"
+              },
+              {
+                "ref": "params.regionFrom"
+              },
+              {
+                "ref": "params.workdaysFrom"
+              }
+            ]
+          },
+          "type": "date"
+        },
+        {
+          "id": "t",
+          "title": "Versand in Tagen",
+          "calculate": "Max ( 0 ; Int ( {params.transit} ) )",
+          "type": "number"
+        },
+        {
+          "id": "arrive",
+          "title": "Tag der Zustellung",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "steps.ship"
+              },
+              {
+                "ref": "steps.t"
+              },
+              {
+                "ref": "params.regionTo"
+              },
+              {
+                "ref": "params.workdaysTo"
+              }
+            ]
+          },
+          "type": "date"
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( {steps.arrive} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"serial\" ; GetAsNumber ( {steps.arrive} ) ; JSONNumber ] ; [ \"weekday\" ; GetValue ( Substitute ( \"Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag\" ; \",\" ; ¶ ) ; Mod ( GetAsNumber ( {steps.arrive} ) - 1 ; 7 ) + 1 ) ; JSONString ] ; [ \"begin\" ; Let ( ~iso = GetAsDate ( {steps.begin} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"ship\" ; Let ( ~iso = GetAsDate ( {steps.ship} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"late\" ; {steps.late} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.DeliveryDate\" ; Get ( CurrentTimestamp ) ; \"13:00\" ; 1 ; 2 ; \"DE-NI\" ; \"AT\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "59cfbf5dfe8e66720a3ef68c7dd9b71fc079d392c9f98f2b6e329375b3cd2ebb"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-series",
+      "name": "Custom.Date.Series",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Serientermine",
+      "description": "Bildet Termine wie „jeder zweite Dienstag“, „der letzte Freitag im Monat“ oder „am 15. jedes Quartals“ und überspringt oder verschiebt sie an Feiertagen und freien Tagen.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "start",
+          "type": "date",
+          "description": "erster möglicher Tag"
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": false,
+          "default": "week",
+          "description": "day, week, month oder year"
+        },
+        {
+          "name": "every",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "jede wievielte Einheit, z. B. 2 für alle zwei Wochen"
+        },
+        {
+          "name": "on",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Woche: Wochentage als Ziffern, z. B. 24 (Dienstag und Donnerstag). Monat und Jahr: 15 (Tag), last (letzter Tag), 2-2 (zweiter Dienstag) oder last-5 (letzter Freitag). Leer: wie der Beginn"
+        },
+        {
+          "name": "until",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "letzter möglicher Tag"
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "required": false,
+          "default": "",
+          "description": "höchstens so viele Termine, bis 1000"
+        },
+        {
+          "name": "free",
+          "type": "text",
+          "required": false,
+          "default": "keep",
+          "description": "An freien Tagen: keep (lassen), skip (weglassen), next (danach) oder previous (davor)"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region der Feiertage, z. B. DE-BY, AT oder CH"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Arbeitstage als Ziffern, 1 = Montag bis 7 = Sonntag"
+        }
+      ],
+      "steps": [
+        {
+          "id": "known",
+          "title": "Angaben bekannt?",
+          "calculate": "not IsEmpty ( FilterValues ( {params.unit} ; List ( \"day\" ; \"week\" ; \"month\" ; \"year\" ) ) ) and not IsEmpty ( FilterValues ( {params.free} ; List ( \"keep\" ; \"skip\" ; \"next\" ; \"previous\" ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Abbruch bei unbekannter Angabe",
+          "fail": {
+            "code": "RULE",
+            "message": {
+              "template": "Erlaubt sind für unit day, week, month, year und für free keep, skip, next, previous."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "endless",
+          "title": "Abbruch ohne Ende",
+          "fail": {
+            "code": "NO_END",
+            "message": {
+              "template": "Bitte until oder count angeben, sonst endet die Serie nie."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.until"
+                }
+              },
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.count"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "most",
+          "title": "Höchstzahl der Termine",
+          "calculate": "If ( {params.count} > 0 ; Min ( 1000 ; Int ( {params.count} ) ) ; 1000 )",
+          "type": "number"
+        },
+        {
+          "id": "end",
+          "title": "Letzter Tag für die Suche",
+          "calculate": "Let ( [ ~s = GetAsNumber ( {params.start} ) ; ~g = ~s + 18262 ] ; GetAsDate ( If ( not IsEmpty ( {params.until} ) ; Min ( ~g ; GetAsNumber ( {params.until} ) ) ; Min ( ~g ; ~s + 400 + 2 * {steps.most} * Max ( 1 ; Int ( {params.every} ) ) * Case ( {params.unit} = \"day\" ; 1 ; {params.unit} = \"week\" ; 7 ; {params.unit} = \"month\" ; 31 ; 366 ) ) ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "years",
+          "title": "Betroffene Jahre",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {params.start} ) ) ; ~b = Year ( GetAsDate ( GetAsNumber ( {steps.end} ) + 31 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Feiertage je Jahr",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Feiertage lesen",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Feiertage als Zeilen",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~d = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~r = ~r & If ( ~i = 0 ; \"\" ; ¶ ) & GetAsNumber ( Date ( Middle ( ~d ; 6 ; 2 ) ; Right ( ~d ; 2 ) ; Left ( ~d ; 4 ) ) ) & \"|\" & JSONGetElement ( ~j ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Feiertage zum Nachschlagen",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "dates",
+          "title": "Termine bilden",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~w = {params.workdays} ; ~sd = {params.start} ; ~s = GetAsNumber ( ~sd ) ; ~e = Max ( 1 ; Int ( {params.every} ) ) ; ~u = {params.unit} ; ~on = Lower ( Trim ( {params.on} ) ) ; ~g = GetAsNumber ( {steps.end} ) ; ~max = {steps.most} ; ~b = {params.free} ; ~on = If ( IsEmpty ( ~on ) ; If ( ~u = \"week\" ; Mod ( GetAsNumber ( ~s ) - 1 ; 7 ) + 1 ; Day ( ~sd ) ) ; ~on ) ; ~wt = GetAsNumber ( Right ( ~on ; 1 ) ) ; ~nth = If ( Left ( ~on ; 4 ) = \"last\" ; 0 ; GetAsNumber ( Left ( ~on ; 1 ) ) ) ; ~mon = ~s - ( Mod ( GetAsNumber ( ~s ) - 1 ; 7 ) + 1 ) ] ; While ( [ ~k = 0 ; ~n = 0 ; ~o = \"\" ; ~l = 0 ; ~halt = False ] ; not ~halt and ~k < 20000 ; [ ~m1 = GetAsNumber ( Date ( Month ( ~sd ) + ~e * ~k * If ( ~u = \"year\" ; 12 ; 1 ) ; 1 ; Year ( ~sd ) ) ) ; ~ml = GetAsNumber ( Date ( Month ( GetAsDate ( ~m1 ) ) + 1 ; 0 ; Year ( GetAsDate ( ~m1 ) ) ) ) ; ~c = Case ( ~u = \"day\" ; ~s + ~e * ~k ; ~u = \"week\" ; While ( [ ~j = 1 ; ~x = \"\" ] ; ~j ≤ 7 ; [ ~x = If ( PatternCount ( ~on ; ~j ) ; List ( ~x ; ~mon + 7 * ~e * ~k + ~j ) ; ~x ) ; ~j = ~j + 1 ] ; ~x ) ; ~on = \"last\" ; ~ml ; PatternCount ( ~on ; \"-\" ) ; Let ( ~d = If ( ~nth = 0 ; ~ml - Mod ( Mod ( GetAsNumber ( ~ml ) - 1 ; 7 ) + 1 - ~wt ; 7 ) ; ~m1 + Mod ( ~wt - ( Mod ( GetAsNumber ( ~m1 ) - 1 ; 7 ) + 1 ) ; 7 ) + 7 * ( ~nth - 1 ) ) ; If ( ~d > ~ml ; 0 ; ~d ) ) ; Min ( ~ml ; ~m1 + GetAsNumber ( ~on ) - 1 ) ) ; ~cn = ValueCount ( ~c ) ; ~halt = ~cn = 0 or ~n ≥ ~max or Min ( ~m1 ; If ( ~u = \"day\" or ~u = \"week\" ; GetAsNumber ( GetValue ( ~c ; 1 ) ) ; ~m1 ) ) > ~g ; ~z = If ( ~halt ; \"\" ; While ( [ ~j = 1 ; ~a = \"\" ; ~q = ~n ; ~v = ~l ] ; ~j ≤ ~cn and ~q < ~max ; [ ~d = GetAsNumber ( GetValue ( ~c ; ~j ) ) ; ~t = ~d ; ~zu = PatternCount ( ~w ; Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ) = 0 or PatternCount ( ~f ; ¶ & ( ~d ) & \"|\" ) > 0 ; ~t = Case ( not ~zu or ~b = \"keep\" ; ~d ; ~b = \"skip\" ; 0 ; While ( [ ~t = ~d ; ~i = 0 ] ; ~i < 31 and ( PatternCount ( ~w ; Mod ( GetAsNumber ( ~t ) - 1 ; 7 ) + 1 ) = 0 or PatternCount ( ~f ; ¶ & ( ~t ) & \"|\" ) > 0 ) ; [ ~t = ~t + If ( ~b = \"next\" ; 1 ; -1 ) ; ~i = ~i + 1 ] ; ~t ) ) ; ~ok = ~d ≥ ~s and ~d ≤ ~g and ~t > ~v ; ~a = If ( ~ok ; ~a & ~d & \"|\" & ~t & ¶ ; ~a ) ; ~v = If ( ~ok ; ~t ; ~v ) ; ~q = ~q + ~ok ; ~j = ~j + 1 ] ; ~q & ¶ & ~v & ¶ & ~a ) ) ; ~n = If ( ~halt ; ~n ; GetAsNumber ( GetValue ( ~z ; 1 ) ) ) ; ~l = If ( ~halt ; ~l ; GetAsNumber ( GetValue ( ~z ; 2 ) ) ) ; ~o = If ( ~halt ; ~o ; ~o & RightValues ( ~z ; ValueCount ( ~z ) - 2 ) ) ; ~k = ~k + 1 ] ; ~o ) )",
+          "type": "list"
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~l = {steps.dates} ; ~n = ValueCount ( ~l ) ] ; If ( ~n = 0 ; \"[]\" ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; \"|\" ; ¶ ) ; ~d = GetAsNumber ( GetValue ( ~z ; 1 ) ) ; ~t = GetAsNumber ( GetValue ( ~z ; 2 ) ) ; ~h = Let ( ~fp = Position ( ~f ; ¶ & ( ~d ) & \"|\" ; 1 ; 1 ) ; If ( ~fp = 0 ; \"\" ; Let ( ~fa = Position ( ~f ; \"|\" ; ~fp ; 1 ) + 1 ; Middle ( ~f ; ~fa ; Position ( ~f ; ¶ ; ~fa ; 1 ) - ~fa ) ) ) ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( GetAsDate ( ~t ) ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"serial\" ; GetAsNumber ( GetAsDate ( ~t ) ) ; JSONNumber ] ; [ \"weekday\" ; GetValue ( Substitute ( \"Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag\" ; \",\" ; ¶ ) ; Mod ( GetAsNumber ( GetAsDate ( ~t ) ) - 1 ; 7 ) + 1 ) ; JSONString ] ; [ \"moved\" ; ~t ≠ ~d ; JSONBoolean ] ; [ \"planned\" ; Let ( ~iso = GetAsDate ( ~d ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"holiday\" ; ~h ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.Series\" ; Date ( 1 ; 5 ; 2027 ) ; \"week\" ; 2 ; \"2\" ; Date ( 6 ; 30 ; 2027 ) ; \"\" ; \"next\" ; \"DE-NI\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "a72c38dbfbedb57f26ac55a0e0c448bb01b76ca83f8d080ac8ee4340f6bfa1d1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-vacationdays",
+      "name": "Custom.Date.VacationDays",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Urlaubstage rechnen",
+      "description": "Zählt nur die Tage, an denen jemand nach seinem Wochenmodell gearbeitet hätte. Feiertage zählen nicht, halbe Tage zur Hälfte, und das Ergebnis ist nach Jahren getrennt.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "start",
+          "type": "date",
+          "description": "erster Urlaubstag"
+        },
+        {
+          "name": "end",
+          "type": "date",
+          "description": "letzter Urlaubstag"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Arbeitstage als Ziffern, 1 = Montag bis 7 = Sonntag"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region der Feiertage, z. B. DE-BY, AT oder CH"
+        },
+        {
+          "name": "half",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Tage, die nur halb zählen, einer je Zeile: 2027-12-24 oder jedes Jahr 12-24"
+        },
+        {
+          "name": "halfStart",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "erster Tag nur halb"
+        },
+        {
+          "name": "halfEnd",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "letzter Tag nur halb"
+        }
+      ],
+      "steps": [
+        {
+          "id": "order",
+          "title": "Abbruch bei vertauschten Tagen",
+          "fail": {
+            "code": "ORDER",
+            "message": {
+              "template": "Der letzte Tag liegt vor dem ersten."
+            }
+          },
+          "when": {
+            "op": "lt",
+            "left": {
+              "ref": "params.end"
+            },
+            "right": {
+              "ref": "params.start"
+            }
+          }
+        },
+        {
+          "id": "long",
+          "title": "Länger als drei Jahre?",
+          "calculate": "{params.end} - {params.start} > 1100",
+          "type": "boolean"
+        },
+        {
+          "id": "toolong",
+          "title": "Abbruch bei sehr langem Zeitraum",
+          "fail": {
+            "code": "TOO_LONG",
+            "message": {
+              "template": "Der Zeitraum ist länger als drei Jahre."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.long"
+            }
+          }
+        },
+        {
+          "id": "years",
+          "title": "Betroffene Jahre",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {params.start} ) ) ; ~b = Year ( GetAsDate ( {params.end} ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Feiertage je Jahr",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Feiertage lesen",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Feiertage als Zeilen",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~d = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~r = ~r & If ( ~i = 0 ; \"\" ; ¶ ) & GetAsNumber ( Date ( Middle ( ~d ; 6 ; 2 ) ; Right ( ~d ; 2 ) ; Left ( ~d ; 4 ) ) ) & \"|\" & JSONGetElement ( ~j ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Feiertage zum Nachschlagen",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "days",
+          "title": "Jeden Tag prüfen",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~w = {params.workdays} ; ~a = GetAsNumber ( {params.start} ) ; ~b = GetAsNumber ( {params.end} ) ; ~hl = {params.half} ] ; While ( [ ~d = ~a ; ~r = \"\" ] ; ~d ≤ ~b ; [ ~i = Let ( ~iso = GetAsDate ( ~d ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; ~x = Case ( PatternCount ( ~w ; Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ) = 0 ; 0 ; PatternCount ( ~f ; ¶ & ( ~d ) & \"|\" ) > 0 ; 0 ; not IsEmpty ( FilterValues ( List ( ~i ; Right ( ~i ; 5 ) ) ; ~hl ) ) or ( ~d = ~a and {params.halfStart} ) or ( ~d = ~b and {params.halfEnd} ) ; 5 ; 10 ) ; ~r = ~r & ~d & \"|\" & ~x & \"|\" & Left ( ~i ; 4 ) & ¶ ; ~d = ~d + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~l = {steps.days} ; ~n = ValueCount ( ~l ) ; ~w = {params.workdays} ] ; While ( [ ~i = 1 ; ~s = 0 ; ~j = \"\" ; ~js = 0 ; ~r = \"{}\" ; ~h = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; \"|\" ; ¶ ) ; ~d = GetAsNumber ( GetValue ( ~z ; 1 ) ) ; ~x = GetAsNumber ( GetValue ( ~z ; 2 ) ) / 10 ; ~y = GetValue ( ~z ; 3 ) ; ~js = If ( ~y = ~j ; ~js + ~x ; ~x ) ; ~j = ~y ; ~r = If ( ~i = ~n or GetValue ( Substitute ( GetValue ( ~l ; ~i + 1 ) ; \"|\" ; ¶ ) ; 3 ) ≠ ~y ; JSONSetElement ( ~r ; \"years.\" & ~y ; ~js ; JSONNumber ) ; ~r ) ; ~s = ~s + ~x ; ~h = If ( PatternCount ( ~f ; ¶ & ( ~d ) & \"|\" ) > 0 and PatternCount ( ~w ; Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ) ; ~h & JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( ~d ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"name\" ; Let ( ~fp = Position ( ~f ; ¶ & ( ~d ) & \"|\" ; 1 ; 1 ) ; If ( ~fp = 0 ; \"\" ; Let ( ~fa = Position ( ~f ; \"|\" ; ~fp ; 1 ) + 1 ; Middle ( ~f ; ~fa ; Position ( ~f ; ¶ ; ~fa ; 1 ) - ~fa ) ) ) ) ; JSONString ] ) & \",\" ; ~h ) ; ~i = ~i + 1 ] ; JSONSetElement ( ~r ; [ \"days\" ; ~s ; JSONNumber ] ; [ \"calendarDays\" ; ~n ; JSONNumber ] ; [ \"holidays\" ; If ( IsEmpty ( ~h ) ; \"[]\" ; \"[\" & Left ( ~h ; Length ( ~h ) - 1 ) & \"]\" ) ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Date.VacationDays\" ; Urlaub::Von ; Urlaub::Bis ; \"1234\" ; \"DE-BY\" ; List ( \"12-24\" ; \"12-31\" ) ) ; \"days\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "828b910bfd19f0673460bf5ae9fb8c531b30ecbe9b6a15a620fcfe39ba10d647"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-yearcalendar",
+      "name": "Custom.Date.YearCalendar",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Jahreskalender",
+      "description": "Liefert alle Tage eines Jahres mit Kalenderwoche, Feiertag und Arbeitstag: als JSON für Auswertungen oder als HTML-Seite im Querformat zum Anzeigen und Drucken.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "year",
+          "type": "number",
+          "description": "Jahr"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region der Feiertage, z. B. DE-BY, AT oder CH"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "json",
+          "description": "json oder html"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "Jahreskalender",
+          "description": "Überschrift der HTML-Seite"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Arbeitstage als Ziffern, 1 = Montag bis 7 = Sonntag"
+        }
+      ],
+      "steps": [
+        {
+          "id": "known",
+          "title": "Format bekannt?",
+          "calculate": "{params.format} = \"json\" or {params.format} = \"html\"",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Abbruch bei unbekanntem Format",
+          "fail": {
+            "code": "FORMAT",
+            "message": {
+              "template": "Erlaubt sind nur json und html, nicht: {params.format}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "years",
+          "title": "Betroffene Jahre",
+          "calculate": "Int ( {params.year} )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Feiertage je Jahr",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Feiertage lesen",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Feiertage als Zeilen",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~d = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~r = ~r & If ( ~i = 0 ; \"\" ; ¶ ) & GetAsNumber ( Date ( Middle ( ~d ; 6 ; 2 ) ; Right ( ~d ; 2 ) ; Left ( ~d ; 4 ) ) ) & \"|\" & JSONGetElement ( ~j ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Feiertage zum Nachschlagen",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "json",
+          "title": "Alle Tage",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~w = {params.workdays} ; ~a = GetAsNumber ( Date ( 1 ; 1 ; {params.year} ) ) ; ~b = GetAsNumber ( Date ( 12 ; 31 ; {params.year} ) ) ] ; While ( [ ~d = ~a ; ~r = \"\" ] ; ~d ≤ ~b ; [ ~t = Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ; ~h = Let ( ~fp = Position ( ~f ; ¶ & ( ~d ) & \"|\" ; 1 ; 1 ) ; If ( ~fp = 0 ; \"\" ; Let ( ~fa = Position ( ~f ; \"|\" ; ~fp ; 1 ) + 1 ; Middle ( ~f ; ~fa ; Position ( ~f ; ¶ ; ~fa ; 1 ) - ~fa ) ) ) ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( ~d ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"serial\" ; ~d ; JSONNumber ] ; [ \"weekday\" ; ~t ; JSONNumber ] ; [ \"week\" ; WeekOfYearFiscal ( GetAsDate ( ~d ) ; 2 ) ; JSONNumber ] ; [ \"holiday\" ; ~h ; JSONString ] ; [ \"workday\" ; IsEmpty ( ~h ) and PatternCount ( ~w ; ~t ) > 0 ; JSONBoolean ] ) & \",\" ; ~d = ~d + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) )",
+          "type": "text",
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "params.format"
+            },
+            "right": "json"
+          }
+        },
+        {
+          "id": "rows",
+          "title": "Zeilen der Seite",
+          "calculate": "Let ( [ ~f = {steps.free} ; ~w = {params.workdays} ; ~y = Int ( {params.year} ) ; ~kurz = Substitute ( \"Mo,Di,Mi,Do,Fr,Sa,So\" ; \",\" ; ¶ ) ] ; While ( [ ~t = 1 ; ~r = \"\" ] ; ~t ≤ 31 ; [ ~r = ~r & \"<tr>\" & While ( [ ~m = 1 ; ~z = \"\" ] ; ~m ≤ 12 ; [ ~dt = Date ( ~m ; ~t ; ~y ) ; ~d = GetAsNumber ( ~dt ) ; ~wt = Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ; ~h = If ( Month ( ~dt ) = ~m ; Let ( ~fp = Position ( ~f ; ¶ & ( ~d ) & \"|\" ; 1 ; 1 ) ; If ( ~fp = 0 ; \"\" ; Let ( ~fa = Position ( ~f ; \"|\" ; ~fp ; 1 ) + 1 ; Middle ( ~f ; ~fa ; Position ( ~f ; ¶ ; ~fa ; 1 ) - ~fa ) ) ) ) ; \"\" ) ; ~z = ~z & If ( Month ( ~dt ) ≠ ~m ; \"<td></td>\" ; \"<td class=\\\"\" & Case ( not IsEmpty ( ~h ) ; \"h\" ; PatternCount ( ~w ; ~wt ) = 0 ; \"f\" ; \"w\" ) & \"\\\"><b>\" & ~t & \"</b> \" & GetValue ( ~kurz ; ~wt ) & If ( ~wt = 1 ; \"<i>\" & WeekOfYearFiscal ( ~dt ; 2 ) & \"</i>\" ; \"\" ) & If ( IsEmpty ( ~h ) ; \"\" ; \"<span>\" & ~h & \"</span>\" ) & \"</td>\" ) ; ~m = ~m + 1 ] ; ~z ) & \"</tr>\" ; ~t = ~t + 1 ] ; ~r ) )",
+          "type": "text",
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "params.format"
+            },
+            "right": "html"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "If ( {params.format} = \"json\" ; {steps.json} ; Let ( ~t = Substitute ( {params.title} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ) & \" \" & Int ( {params.year} ) ; \"<!DOCTYPE html><html><head><meta charset=\\\"utf-8\\\"><title>\" & ~t & \"</title><style>@page{size:A4 landscape;margin:8mm}body{font:11px -apple-system,'Segoe UI',Arial,sans-serif;margin:12px;color:#1d1d1f;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:18px;margin:0 0 8px}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{border:1px solid #d2d2d7;padding:2px 4px;text-align:left;height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}th{background:#f5f5f7}.f{background:#ececf0}.h{background:#fde3e1}i{float:right;color:#6e6e73;font-style:normal;font-size:9px}span{display:block;color:#a1281e;font-size:8px;line-height:9px;white-space:normal}</style></head><body><h1>\" & ~t & \"</h1><table><tr><th>\" & Substitute ( \"Januar,Februar,März,April,Mai,Juni,Juli,August,September,Oktober,November,Dezember\" ; \",\" ; \"</th><th>\" ) & \"</th></tr>\" & {steps.rows} & \"</table></body></html>\" ) )",
+          "type": "text"
+        }
+      ],
+      "return": {
+        "type": "any",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.YearCalendar\" ; 2027 ; \"DE-NI\" ; \"html\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "c6c48f4d51906587c1db96876d710b110db1ba434055bc139b79ece6cf65457f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-overlaps",
+      "name": "Custom.Date.Overlaps",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Terminkonflikte finden",
+      "description": "Prüft eine Liste auf Überschneidungen je Person oder Raum, auf Wunsch mit Mindestabstand. Liefert jedes Paar mit dem Zeitraum, der sich überschneidet.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "entries",
+          "type": "json",
+          "description": "Termine als JSON-Array mit id, who (Person oder Raum, auch mehrere als Array), start und end. Ohne Uhrzeit gilt der ganze Tag.",
+          "example": "[ { \"id\" : \"17\" , \"who\" : \"Raum 1\" , \"start\" : \"2027-01-05T09:00\" , \"end\" : \"2027-01-05T10:30\" } ]"
+        },
+        {
+          "name": "gap",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Minuten, die zwischen zwei Terminen frei bleiben müssen"
+        }
+      ],
+      "steps": [
+        {
+          "id": "count",
+          "title": "Termine zählen",
+          "calculate": "Let ( ~z = {params.entries} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "many",
+          "title": "Abbruch bei sehr vielen Terminen",
+          "fail": {
+            "code": "TOO_MANY",
+            "message": {
+              "template": "Mehr als 2000 Termine auf einmal. Bitte den Zeitraum eingrenzen."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.count"
+            },
+            "right": 2000
+          }
+        },
+        {
+          "id": "who",
+          "title": "Personen und Räume",
+          "calculate": "Let ( [ ~e = {params.entries} ; ~n = {steps.count} ] ; UniqueValues ( While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~w = JSONGetElement ( ~e ; \"[\" & ~i & \"].who\" ) ; ~l = If ( Left ( ~w ; 1 ) = \"[\" ; JSONListValues ( ~w ; \"\" ) ; ~w ) ; ~r = ~r & ~l & ¶ ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "lines",
+          "title": "Nach Person und Beginn sortieren",
+          "calculate": "Let ( [ ~e = {params.entries} ; ~n = {steps.count} ; ~p = ¶ & {steps.who} & ¶ ] ; SortValues ( While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~o = JSONGetElement ( ~e ; \"[\" & ~i & \"]\" ) ; ~w = JSONGetElement ( ~o ; \"who\" ) ; ~l = If ( Left ( ~w ; 1 ) = \"[\" ; JSONListValues ( ~w ; \"\" ) ; ~w ) ; ~v = JSONGetElement ( ~o ; \"start\" ) ; ~b = JSONGetElement ( ~o ; \"end\" ) ; ~a = Let ( [ ~zx = Trim ( ~v ) ; ~zn = Case ( IsEmpty ( ~zx ) ; \"\" ; Middle ( ~zx ; 5 ; 1 ) = \"-\" ; If ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) > 12 or GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) > 31 or GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) > 24 or GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) > 59 ; 0 ; 1 ) * GetAsNumber ( Date ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~zx ; 4 ) ) ) - 1 ) * 86400 + 3600 * GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) + 60 * GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) + If ( Middle ( ~zx ; 17 ; 1 ) = \":\" ; GetAsNumber ( Middle ( ~zx ; 18 ; 2 ) ) ; 0 ) ; Length ( Filter ( ~zx ; \"0123456789.\" ) ) = Length ( ~zx ) ; GetAsNumber ( ~zx ) ; Length ( Filter ( ~zx ; \"0123456789\" ) ) ≥ 6 and PatternCount ( ~zx ; \":\" ) ; GetAsNumber ( GetAsTimestamp ( ~zx ) ) ; \"\" ) ] ; If ( ~zn > 86400 ; ~zn ; \"\" ) ) ; ~z = Let ( [ ~zx = Trim ( If ( IsEmpty ( ~b ) ; Left ( ~v ; 10 ) ; ~b ) ) ; ~zn = Case ( IsEmpty ( ~zx ) ; \"\" ; Middle ( ~zx ; 5 ; 1 ) = \"-\" ; If ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) > 12 or GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) > 31 or GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) > 24 or GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) > 59 ; 0 ; 1 ) * GetAsNumber ( Date ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~zx ; 4 ) ) ) - 1 ) * 86400 + 3600 * GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) + 60 * GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) + If ( Middle ( ~zx ; 17 ; 1 ) = \":\" ; GetAsNumber ( Middle ( ~zx ; 18 ; 2 ) ) ; 0 ) ; Length ( Filter ( ~zx ; \"0123456789.\" ) ) = Length ( ~zx ) ; GetAsNumber ( ~zx ) ; Length ( Filter ( ~zx ; \"0123456789\" ) ) ≥ 6 and PatternCount ( ~zx ; \":\" ) ; GetAsNumber ( GetAsTimestamp ( ~zx ) ) ; \"\" ) ] ; If ( ~zn > 86400 ; ~zn ; \"\" ) ) ; ~z = If ( Middle ( ~v ; 5 ; 1 ) = \"-\" and Length ( If ( IsEmpty ( ~b ) ; Left ( ~v ; 10 ) ; ~b ) ) = 10 ; ~z + 86400 ; ~z ) ; ~k = ValueCount ( ~l ) ; ~r = ~r & If ( IsEmpty ( ~a ) or IsEmpty ( ~z ) or ~z ≤ ~a ; \"x\" & ~i & ¶ ; While ( [ ~j = 1 ; ~x = \"\" ] ; ~j ≤ ~k ; [ ~x = ~x & Right ( \"00000\" & PatternCount ( Left ( ~p ; Position ( ~p ; ¶ & GetValue ( ~l ; ~j ) & ¶ ; 1 ; 1 ) ) ; ¶ ) ; 5 ) & Right ( \"000000000000\" & Int ( ~a ) ; 12 ) & Right ( \"000000000000\" & Int ( ~z ) ; 12 ) & Right ( \"0000\" & ~i ; 4 ) & ¶ ; ~j = ~j + 1 ] ; ~x ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "pairs",
+          "title": "Nachbarn vergleichen",
+          "calculate": "Let ( [ ~l = {steps.lines} ; ~n = ValueCount ( ~l ) ; ~g = 60 * Max ( 0 ; {params.gap} ) ] ; While ( [ ~i = 1 ; ~r = \"\" ; ~c = 0 ] ; ~i < ~n and ~c < 1000 ; [ ~a = GetValue ( ~l ; ~i ) ; ~w = Left ( ~a ; 5 ) ; ~e = GetAsNumber ( Middle ( ~a ; 18 ; 12 ) ) + ~g ; ~f = If ( Left ( ~a ; 1 ) = \"x\" ; \"\" ; While ( [ ~j = ~i + 1 ; ~b = GetValue ( ~l ; ~j ) ; ~x = \"\" ] ; ~j ≤ ~n and Left ( ~b ; 5 ) = ~w and GetAsNumber ( Middle ( ~b ; 6 ; 12 ) ) < ~e and ~j < ~i + 300 ; [ ~x = ~x & ~a & \"|\" & ~b & ¶ ; ~j = ~j + 1 ; ~b = GetValue ( ~l ; ~j ) ] ; ~x ) ) ; ~r = ~r & ~f ; ~c = ~c + ValueCount ( ~f ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "Let ( [ ~e = {params.entries} ; ~p = {steps.pairs} ; ~n = ValueCount ( ~p ) ; ~l = {steps.lines} ; ~id = \"id\" ; ~liste = If ( ~n = 0 ; \"[]\" ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~p ; ~i ) ; ~b = Middle ( ~z ; 35 ; 33 ) ; ~von = Max ( GetAsNumber ( Middle ( ~z ; 6 ; 12 ) ) ; GetAsNumber ( Middle ( ~b ; 6 ; 12 ) ) ) ; ~bis = Min ( GetAsNumber ( Middle ( ~z ; 18 ; 12 ) ) ; GetAsNumber ( Middle ( ~b ; 18 ; 12 ) ) ) ; ~m = Round ( ( ~bis - ~von ) / 60 ; 0 ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"who\" ; GetValue ( {steps.who} ; GetAsNumber ( Left ( ~z ; 5 ) ) ) ; JSONString ] ; [ \"first\" ; JSONGetElement ( ~e ; \"[\" & GetAsNumber ( Middle ( ~z ; 30 ; 4 ) ) & \"].id\" ) ; JSONString ] ; [ \"second\" ; JSONGetElement ( ~e ; \"[\" & GetAsNumber ( Middle ( ~b ; 30 ; 4 ) ) & \"].id\" ) ; JSONString ] ; [ \"kind\" ; If ( ~bis > ~von ; \"overlap\" ; \"gap\" ) ; JSONString ] ; [ \"from\" ; Let ( [ ~isz = Int ( Min ( ~von ; ~bis ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"to\" ; Let ( [ ~isz = Int ( Max ( ~von ; ~bis ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"minutes\" ; Abs ( ~m ) ; JSONNumber ] ) & \",\" ; ~i = ~i + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) ) ; ~xn = PatternCount ( ~l ; \"x\" ) ; ~ungueltig = If ( ~xn = 0 ; \"[]\" ; While ( [ ~i = 1 ; ~k = ValueCount ( ~l ) ; ~r = \"\" ] ; ~i ≤ ~k ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 1 ) = \"x\" ; ~r & JSONSetElement ( \"{}\" ; \"id\" ; JSONGetElement ( ~e ; \"[\" & Middle ( ~z ; 2 ; 9 ) & \"].id\" ) ; JSONString ) & \",\" ; ~r ) ; ~i = ~i + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) ) ] ; JSONSetElement ( \"{}\" ; [ \"count\" ; ~n ; JSONNumber ] ; [ \"conflicts\" ; ~liste ; JSONArray ] ; [ \"invalid\" ; ~ungueltig ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.Overlaps\" ; $termine ; 15 )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "8d64d3d10b92722f7ccff98138f433042bb3def744bfa2ff35207701eadfb02c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-worktime",
+      "name": "Custom.Date.WorkTime",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Arbeitszeit mit Pausen",
+      "description": "Rechnet die Stunden je Tag und Woche, auch über Mitternacht. Fehlt die vorgeschriebene Pause, zieht er sie ab, aber nie mehr als nötig. Warnt bei zu langen Tagen und zu kurzer Ruhe.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "entries",
+          "type": "json",
+          "description": "Einträge als JSON-Array mit start und end, auf Wunsch break in Minuten. Nur Uhrzeiten brauchen dazu date.",
+          "example": "[ { \"date\" : \"2027-01-04\" , \"start\" : \"08:00\" , \"end\" : \"16:45\" } ]"
+        },
+        {
+          "name": "rule",
+          "type": "json",
+          "required": false,
+          "default": "[{\"over\":6,\"break\":30},{\"over\":9,\"break\":45}]",
+          "description": "Pausenregel: über so vielen Stunden so viele Minuten"
+        },
+        {
+          "name": "maxDay",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Warnen über so vielen Stunden am Tag; 0: nie"
+        },
+        {
+          "name": "rest",
+          "type": "number",
+          "required": false,
+          "default": 11,
+          "description": "Warnen bei weniger Stunden Ruhe zwischen zwei Tagen; 0: nie"
+        }
+      ],
+      "steps": [
+        {
+          "id": "count",
+          "title": "Einträge zählen",
+          "calculate": "Let ( ~z = {params.entries} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "many",
+          "title": "Abbruch bei sehr vielen Einträgen",
+          "fail": {
+            "code": "TOO_MANY",
+            "message": {
+              "template": "Mehr als 2000 Einträge auf einmal. Bitte den Zeitraum eingrenzen."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.count"
+            },
+            "right": 2000
+          }
+        },
+        {
+          "id": "lines",
+          "title": "Nach Tag und Beginn sortieren",
+          "calculate": "Let ( [ ~e = {params.entries} ; ~n = {steps.count} ] ; SortValues ( While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~o = JSONGetElement ( ~e ; \"[\" & ~i & \"]\" ) ; ~a = Let ( [ ~zx = Trim ( Let ( ~uv = JSONGetElement ( ~o ; \"start\" ) ; If ( PatternCount ( ~uv ; \":\" ) and PatternCount ( ~uv ; \"-\" ) = 0 ; JSONGetElement ( ~o ; \"date\" ) & \"T\" & Right ( \"0\" & ~uv ; If ( PatternCount ( ~uv ; \":\" ) = 2 ; 8 ; 5 ) ) ; ~uv ) ) ) ; ~zn = Case ( IsEmpty ( ~zx ) ; \"\" ; Middle ( ~zx ; 5 ; 1 ) = \"-\" ; If ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) > 12 or GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) > 31 or GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) > 24 or GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) > 59 ; 0 ; 1 ) * GetAsNumber ( Date ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~zx ; 4 ) ) ) - 1 ) * 86400 + 3600 * GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) + 60 * GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) + If ( Middle ( ~zx ; 17 ; 1 ) = \":\" ; GetAsNumber ( Middle ( ~zx ; 18 ; 2 ) ) ; 0 ) ; Length ( Filter ( ~zx ; \"0123456789.\" ) ) = Length ( ~zx ) ; GetAsNumber ( ~zx ) ; Length ( Filter ( ~zx ; \"0123456789\" ) ) ≥ 6 and PatternCount ( ~zx ; \":\" ) ; GetAsNumber ( GetAsTimestamp ( ~zx ) ) ; \"\" ) ] ; If ( ~zn > 86400 ; ~zn ; \"\" ) ) ; ~z = Let ( [ ~zx = Trim ( Let ( ~uv = JSONGetElement ( ~o ; \"end\" ) ; If ( PatternCount ( ~uv ; \":\" ) and PatternCount ( ~uv ; \"-\" ) = 0 ; JSONGetElement ( ~o ; \"date\" ) & \"T\" & Right ( \"0\" & ~uv ; If ( PatternCount ( ~uv ; \":\" ) = 2 ; 8 ; 5 ) ) ; ~uv ) ) ) ; ~zn = Case ( IsEmpty ( ~zx ) ; \"\" ; Middle ( ~zx ; 5 ; 1 ) = \"-\" ; If ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) > 12 or GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) > 31 or GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) > 24 or GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) > 59 ; 0 ; 1 ) * GetAsNumber ( Date ( GetAsNumber ( Middle ( ~zx ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~zx ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~zx ; 4 ) ) ) - 1 ) * 86400 + 3600 * GetAsNumber ( Middle ( ~zx ; 12 ; 2 ) ) + 60 * GetAsNumber ( Middle ( ~zx ; 15 ; 2 ) ) + If ( Middle ( ~zx ; 17 ; 1 ) = \":\" ; GetAsNumber ( Middle ( ~zx ; 18 ; 2 ) ) ; 0 ) ; Length ( Filter ( ~zx ; \"0123456789.\" ) ) = Length ( ~zx ) ; GetAsNumber ( ~zx ) ; Length ( Filter ( ~zx ; \"0123456789\" ) ) ≥ 6 and PatternCount ( ~zx ; \":\" ) ; GetAsNumber ( GetAsTimestamp ( ~zx ) ) ; \"\" ) ] ; If ( ~zn > 86400 ; ~zn ; \"\" ) ) ; ~z = If ( not IsEmpty ( ~z ) and ~z ≤ ~a and PatternCount ( JSONGetElement ( ~o ; \"end\" ) ; \"-\" ) = 0 ; ~z + 86400 ; ~z ) ; ~r = ~r & If ( IsEmpty ( ~a ) or IsEmpty ( ~z ) or ~z ≤ ~a or ~z - ~a > 172800 ; \"x\" & ( ~i + 1 ) ; Right ( \"000000\" & ( Div ( ~a ; 86400 ) + 1 ) ; 6 ) & \"|\" & Right ( \"000000000000\" & Int ( ~a ) ; 12 ) & \"|\" & Int ( ~z ) & \"|\" & ( 0 + GetAsNumber ( JSONGetElement ( ~o ; \"break\" ) ) ) ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "bad",
+          "title": "Unlesbare Einträge",
+          "calculate": "Let ( [ ~l = {steps.lines} ; ~n = PatternCount ( ~l ; \"x\" ) ; ~k = ValueCount ( ~l ) ] ; If ( ~n = 0 ; \"\" ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~k ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 1 ) = \"x\" ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & Middle ( ~z ; 2 ; 9 ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "unreadable",
+          "title": "Abbruch bei unlesbaren Einträgen",
+          "fail": {
+            "code": "ENTRY",
+            "message": {
+              "template": "Beginn oder Ende fehlt oder passt nicht, Eintrag Nr.: {steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "daylines",
+          "title": "Je Tag zusammenfassen",
+          "calculate": "Let ( [ ~l = {steps.lines} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~t = \"\" ; ~w = 0 ; ~p = 0 ; ~a = 0 ; ~z = 0 ; ~x = 0 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = Substitute ( GetValue ( ~l ; ~i ) ; \"|\" ; ¶ ) ; ~d = GetAsNumber ( GetValue ( ~v ; 1 ) ) ; ~b = GetAsNumber ( GetValue ( ~v ; 2 ) ) ; ~e = GetAsNumber ( GetValue ( ~v ; 3 ) ) ; ~q = 60 * GetAsNumber ( GetValue ( ~v ; 4 ) ) ; ~neu = ~d ≠ ~t ; ~x = If ( ~neu ; 0 ; Max ( ~x ; ~b < ~z ) ) ; ~luft = If ( ~neu ; 0 ; Max ( 0 ; ~b - ~z ) ) ; ~a = If ( ~neu ; ~b ; ~a ) ; ~von = If ( ~neu ; ~b ; Max ( ~b ; ~z ) ) ; ~z = If ( ~neu ; ~e ; Max ( ~e ; ~z ) ) ; ~w = If ( ~neu ; 0 ; ~w ) + Max ( 0 ; ~e - ~von - ~q ) ; ~p = If ( ~neu ; 0 ; ~p ) + If ( ~luft ≥ 900 ; ~luft ; 0 ) + If ( ~q ≥ 900 ; ~q ; 0 ) ; ~t = ~d ; ~r = If ( ~i = ~n or GetAsNumber ( Left ( GetValue ( ~l ; ~i + 1 ) ; 6 ) ) ≠ ~d ; ~r & ~d & \"|\" & ~a & \"|\" & ~z & \"|\" & ~w & \"|\" & ~p & \"|\" & ~x & ¶ ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Pausen abziehen und summieren",
+          "calculate": "Let ( [ ~l = {steps.daylines} ; ~n = ValueCount ( ~l ) ; ~g = {params.rule} ; ~gn = Let ( ~z = ~g ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ; ~sum = 0 ; ~wid = \"\" ; ~ws = 0 ; ~wr = \"\" ; ~ende = 0 ] ; ~i ≤ ~n ; [ ~v = Substitute ( GetValue ( ~l ; ~i ) ; \"|\" ; ¶ ) ; ~d = GetAsNumber ( GetValue ( ~v ; 1 ) ) ; ~a = GetAsNumber ( GetValue ( ~v ; 2 ) ) ; ~z = GetAsNumber ( GetValue ( ~v ; 3 ) ) ; ~w = GetAsNumber ( GetValue ( ~v ; 4 ) ) ; ~p = GetAsNumber ( GetValue ( ~v ; 5 ) ) ; ~ab = While ( [ ~k = 0 ; ~m = ~w ] ; ~k ≤ ~gn ; [ ~need = If ( ~k = 0 ; 0 ; 60 * GetAsNumber ( JSONGetElement ( ~g ; \"[\" & ~k - 1 & \"].break\" ) ) ) ; ~bis = If ( ~k = ~gn ; 999999 ; 3600 * GetAsNumber ( JSONGetElement ( ~g ; \"[\" & ~k & \"].over\" ) ) ) ; ~m = Min ( ~m ; Max ( 0 ; ~w - ~bis ; ~need - ~p ) ) ; ~k = ~k + 1 ] ; ~m ) ; ~net = Div ( ~w - ~ab ; 60 ) ; ~h = List ( If ( {params.maxDay} > 0 and ~net > 60 * {params.maxDay} ; \"Mehr Stunden als erlaubt\" ; \"\" ) ; If ( {params.rest} > 0 and ~ende > 0 and ~a - ~ende < 3600 * {params.rest} ; \"Zu wenig Ruhe seit dem letzten Arbeitsende\" ; \"\" ) ; If ( GetValue ( ~v ; 6 ) = 1 ; \"Einträge überschneiden sich\" ; \"\" ) ; If ( ~ab > 0 ; \"Fehlende Pause abgezogen\" ; \"\" ) ) ; ~wt = Mod ( GetAsNumber ( ~d ) - 1 ; 7 ) + 1 ; ~id = Year ( GetAsDate ( ~d - ~wt + 4 ) ) & \"-W\" & Right ( \"0\" & WeekOfYearFiscal ( GetAsDate ( ~d ) ; 2 ) ; 2 ) ; ~ws = If ( ~id = ~wid ; ~ws ; 0 ) + ~net ; ~wid = ~id ; ~nd = GetAsNumber ( GetValue ( Substitute ( GetValue ( ~l ; ~i + 1 ) ; \"|\" ; ¶ ) ; 1 ) ) ; ~wr = If ( ~i = ~n or ~nd - ( Mod ( GetAsNumber ( ~nd ) - 1 ; 7 ) + 1 ) ≠ ~d - ~wt ; ~wr & JSONSetElement ( \"{}\" ; [ \"week\" ; ~id ; JSONString ] ; [ \"minutes\" ; ~ws ; JSONNumber ] ; [ \"hours\" ; Round ( ~ws / 60 ; 2 ) ; JSONNumber ] ; [ \"text\" ; Let ( ~hm = ~ws ; Div ( ~hm ; 60 ) & \":\" & Right ( \"0\" & Mod ( ~hm ; 60 ) ; 2 ) ) ; JSONString ] ) & \",\" ; ~wr ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"date\" ; Let ( ~iso = GetAsDate ( GetAsDate ( ~d ) ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"serial\" ; GetAsNumber ( GetAsDate ( ~d ) ) ; JSONNumber ] ; [ \"weekday\" ; GetValue ( Substitute ( \"Montag,Dienstag,Mittwoch,Donnerstag,Freitag,Samstag,Sonntag\" ; \",\" ; ¶ ) ; Mod ( GetAsNumber ( GetAsDate ( ~d ) ) - 1 ; 7 ) + 1 ) ; JSONString ] ; [ \"start\" ; Let ( [ ~isz = Int ( ~a ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"end\" ; Let ( [ ~isz = Int ( ~z ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"breaks\" ; Div ( ~p ; 60 ) ; JSONNumber ] ; [ \"deducted\" ; Round ( ~ab / 60 ; 0 ) ; JSONNumber ] ; [ \"minutes\" ; ~net ; JSONNumber ] ; [ \"hours\" ; Round ( ~net / 60 ; 2 ) ; JSONNumber ] ; [ \"text\" ; Let ( ~hm = ~net ; Div ( ~hm ; 60 ) & \":\" & Right ( \"0\" & Mod ( ~hm ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"hints\" ; Substitute ( ~h ; ¶ ; \", \" ) ; JSONString ] ) & \",\" ; ~sum = ~sum + ~net ; ~ende = ~z ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"minutes\" ; ~sum ; JSONNumber ] ; [ \"hours\" ; Round ( ~sum / 60 ; 2 ) ; JSONNumber ] ; [ \"text\" ; Let ( ~hm = ~sum ; Div ( ~hm ; 60 ) & \":\" & Right ( \"0\" & Mod ( ~hm ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"days\" ; If ( ~n = 0 ; \"[]\" ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) ; JSONArray ] ; [ \"weeks\" ; If ( ~n = 0 ; \"[]\" ; \"[\" & Left ( ~wr ; Length ( ~wr ) - 1 ) & \"]\" ) ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Date.WorkTime\" ; $zeiten ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "213d45b5a8cf06c3340b2cff3c1523e98bddc72da6381fc0c072e9dd792e6432"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-icsfile",
+      "name": "Custom.Date.ICSFile",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Kalenderdatei schreiben",
+      "description": "Erzeugt eine ICS-Datei, die Outlook, Apple Kalender und Google Kalender öffnen: mit Zeitzone, Ort, Beschreibung, Erinnerung und auf Wunsch als Serie. Dieselbe Kennung mit höherer Fassung ändert einen Termin.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date",
+        "ics",
+        "calendar"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "title",
+          "type": "text",
+          "description": "Titel"
+        },
+        {
+          "name": "start",
+          "type": "timestamp",
+          "description": "Beginn"
+        },
+        {
+          "name": "end",
+          "type": "timestamp",
+          "required": false,
+          "default": "",
+          "description": "Ende; leer: eine Stunde später, bei ganztägigen Terminen derselbe Tag"
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ort"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Beschreibung"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Web-Adresse zum Termin"
+        },
+        {
+          "name": "allDay",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "ganztägig"
+        },
+        {
+          "name": "reminder",
+          "type": "number",
+          "required": false,
+          "default": "",
+          "description": "Erinnerung so viele Minuten vorher; leer: keine"
+        },
+        {
+          "name": "timezone",
+          "type": "text",
+          "required": false,
+          "default": "Europe/Berlin",
+          "description": "Zeitzone, z. B. Europe/Berlin, Europe/London oder UTC; leer: Ortszeit des Empfängers"
+        },
+        {
+          "name": "repeat",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Wiederholung als RRULE, z. B. FREQ=WEEKLY;COUNT=10"
+        },
+        {
+          "name": "uid",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kennung des Termins; leer: neue"
+        },
+        {
+          "name": "revision",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Fassung: bei jeder Änderung um 1 erhöhen"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Pfad, unter dem die Datei zusätzlich gespeichert wird; leer: nur Container"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "vorhandene Datei ersetzen"
+        }
+      ],
+      "steps": [
+        {
+          "id": "offset",
+          "title": "Zeitzone bestimmen",
+          "calculate": "Let ( ~z = {params.timezone} ; Case ( IsEmpty ( ~z ) or ~z = \"UTC\" ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Berlin Europe/Vienna Europe/Zurich Europe/Paris Europe/Rome Europe/Madrid Europe/Amsterdam Europe/Brussels Europe/Luxembourg Europe/Prague Europe/Warsaw Europe/Copenhagen Europe/Oslo Europe/Stockholm Europe/Budapest Europe/Bratislava Europe/Ljubljana Europe/Zagreb Europe/Belgrade Europe/Sarajevo Europe/Skopje Europe/Podgorica Europe/Tirane Europe/Malta Europe/Monaco Europe/Vaduz Europe/San_Marino Europe/Andorra Europe/Vatican Europe/Gibraltar Europe/Busingen\" ; \" \" ; ¶ ) ) ) ; 1 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/London Europe/Dublin Europe/Lisbon Atlantic/Canary Atlantic/Faroe Atlantic/Madeira\" ; \" \" ; ¶ ) ) ) ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Athens Europe/Helsinki Europe/Bucharest Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius Europe/Kyiv Europe/Mariehamn Asia/Nicosia\" ; \" \" ; ¶ ) ) ) ; 2 ; ~z = \"Europe/Istanbul\" ; 3 ; \"\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "zone",
+          "title": "Abbruch bei unbekannter Zeitzone",
+          "fail": {
+            "code": "TIMEZONE",
+            "message": {
+              "template": "Diese Zeitzone kennt der Workflow nicht: {params.timezone}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.offset"
+            }
+          }
+        },
+        {
+          "id": "until",
+          "title": "Ende des Termins",
+          "calculate": "If ( not IsEmpty ( {params.end} ) ; {params.end} ; {params.start} + If ( {params.allDay} ; 0 ; 3600 ) )",
+          "type": "timestamp"
+        },
+        {
+          "id": "order",
+          "title": "Abbruch, wenn das Ende vor dem Beginn liegt",
+          "fail": {
+            "code": "ORDER",
+            "message": {
+              "template": "Das Ende liegt vor dem Beginn."
+            }
+          },
+          "when": {
+            "op": "lt",
+            "left": {
+              "ref": "steps.until"
+            },
+            "right": {
+              "ref": "params.start"
+            }
+          }
+        },
+        {
+          "id": "rule",
+          "title": "Wiederholung prüfen",
+          "calculate": "Let ( ~r = Trim ( {params.repeat} ) ; ~r = \"\" or ( Left ( ~r ; 5 ) = \"FREQ=\" and Length ( Filter ( Upper ( ~r ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789=;,-+\" ) ) = Length ( ~r ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "badrule",
+          "title": "Abbruch bei fehlerhafter Wiederholung",
+          "fail": {
+            "code": "REPEAT",
+            "message": {
+              "template": "Die Wiederholung muss mit FREQ= beginnen, z. B. FREQ=WEEKLY;COUNT=10."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.rule"
+              }
+            }
+          }
+        },
+        {
+          "id": "there",
+          "title": "Liegt dort schon eine Datei?",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.path"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "keep",
+          "title": "Abbruch, wenn die Datei schon da ist",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Unter diesem Pfad gibt es schon eine Datei: {params.path}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.there"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "text",
+          "title": "Zeilen der Datei",
+          "calculate": "Let ( [ ~z = {params.timezone} ; ~a = {params.start} ; ~e = {steps.until} ; ~o = {steps.offset} ; ~fest = IsEmpty ( ~z ) or ~z = \"UTC\" ; ~utc = GetAsTimestamp ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) ) ; ~p = Case ( {params.allDay} ; \";VALUE=DATE:\" ; ~fest ; \":\" ; \";TZID=\" & ~z & \":\" ) ; ~q = If ( not {params.allDay} and ~z = \"UTC\" ; \"Z\" ; \"\" ) ; ~std = \"+0\" & ~o & \"00\" ; ~dst = \"+0\" & ( ~o + 1 ) & \"00\" ; ~zone = Case ( ~fest or {params.allDay} ; \"\" ; ~o = 3 ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:STANDARD\" ; \"DTSTART:19700101T000000\" ; \"TZOFFSETFROM:+0300\" ; \"TZOFFSETTO:+0300\" ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:DAYLIGHT\" ; \"DTSTART:19700329T0\" & ( ~o + 1 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~std ; \"TZOFFSETTO:\" & ~dst ; \"END:DAYLIGHT\" ; \"BEGIN:STANDARD\" ; \"DTSTART:19701025T0\" & ( ~o + 2 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~dst ; \"TZOFFSETTO:\" & ~std ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) ) ] ; List ( \"BEGIN:VCALENDAR\" ; \"VERSION:2.0\" ; \"PRODID:-//M.Schall IT-Services//gFM Core//EN\" ; \"CALSCALE:GREGORIAN\" ; \"METHOD:PUBLISH\" ; ~zone ; \"BEGIN:VEVENT\" ; \"UID:\" & If ( IsEmpty ( {params.uid} ) ; Lower ( Get ( UUID ) ) ; Substitute ( {params.uid} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; \"SEQUENCE:\" & Max ( 0 ; Int ( {params.revision} ) ) ; \"DTSTAMP:\" & Let ( ~kz = ~utc ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & \"Z\" ; \"DTSTART\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~a ) ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~a ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; \"DTEND\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~e ) + 1 ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~e ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; If ( IsEmpty ( {params.repeat} ) ; \"\" ; \"RRULE:\" & Upper ( Trim ( {params.repeat} ) ) ) ; \"SUMMARY:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; If ( IsEmpty ( {params.location} ) ; \"\" ; \"LOCATION:\" & Substitute ( {params.location} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( IsEmpty ( {params.description} ) ; \"\" ; \"DESCRIPTION:\" & Substitute ( {params.description} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( IsEmpty ( {params.link} ) ; \"\" ; \"URL:\" & Substitute ( Trim ( {params.link} ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] ; [ \" \" ; \"%20\" ] ) ) ; If ( {params.allDay} ; \"TRANSP:TRANSPARENT\" ; \"\" ) ; If ( IsEmpty ( {params.reminder} ) ; \"\" ; List ( \"BEGIN:VALARM\" ; \"ACTION:DISPLAY\" ; \"DESCRIPTION:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; \"TRIGGER:-PT\" & Max ( 0 ; Int ( {params.reminder} ) ) & \"M\" ; \"END:VALARM\" ) ) ; \"END:VEVENT\" ; \"END:VCALENDAR\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "folded",
+          "title": "Lange Zeilen umbrechen",
+          "calculate": "Let ( [ ~l = {steps.text} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~k = While ( [ ~x = \"\" ; ~y = ~z ; ~v = \"\" ] ; not IsEmpty ( ~y ) ; [ ~c = Left ( ~y ; 73 ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 36 ) ; ~c ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 18 ) ; ~c ) ; ~x = ~x & ~v & ~c ; ~v = ¶ & \" \" ; ~y = Middle ( ~y ; Length ( ~c ) + 1 ; 999999 ) ] ; ~x ) ; ~r = ~r & ~k & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "name",
+          "title": "Dateiname",
+          "calculate": "Left ( Substitute ( Substitute ( {params.title} ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; 80 ) & \".ics\"",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Datei als Container",
+          "calculate": "Base64Decode ( Base64Encode ( TextEncode ( {steps.folded} ; \"utf-8\" ; 4 ) ) ; {steps.name} )",
+          "type": "container"
+        },
+        {
+          "id": "write",
+          "title": "Datei speichern",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "params.path"
+              },
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.file"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.ICSFile\" ; Termine::Titel ; Termine::Beginn ; Termine::Ende ; Termine::Ort )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "1a999b3f74d7c32bacda08845e46ab19a1abce61c1c87b9a3b7f9b6c37a0fedf"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-schoolholidays",
+      "name": "Custom.Date.SchoolHolidays",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Schulferien abrufen",
+      "description": "Holt die Schulferien einer Region vom freien Dienst OpenHolidays und sagt, ob ein Termin hineinfällt. Kennt Bundesländer, Kantone und Regionen in vielen Ländern Europas.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date",
+        "school",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "region",
+          "type": "text",
+          "description": "Region nach ISO 3166-2, z. B. DE-NI, AT-9 oder CH-ZH"
+        },
+        {
+          "name": "from",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "erster Tag; leer: heute"
+        },
+        {
+          "name": "to",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "letzter Tag; leer: ein Jahr später"
+        },
+        {
+          "name": "check",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Tag, der geprüft wird"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Sprache der Namen, z. B. DE oder EN"
+        },
+        {
+          "name": "service",
+          "type": "text",
+          "required": false,
+          "default": "https://openholidaysapi.org",
+          "description": "Adresse des Dienstes"
+        }
+      ],
+      "steps": [
+        {
+          "id": "valid",
+          "title": "Region und Dienst prüfen",
+          "calculate": "Length ( Filter ( Upper ( {params.region} ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-\" ) ) = Length ( {params.region} ) and ( Middle ( {params.region} & \"-\" ; 3 ; 1 ) = \"-\" ) and ( Left ( {params.service} ; 8 ) = \"https://\" or Left ( {params.service} ; 17 ) = \"http://127.0.0.1:\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "badregion",
+          "title": "Abbruch bei ungültiger Region",
+          "fail": {
+            "code": "REGION",
+            "message": {
+              "template": "Die Region muss die Form DE-NI haben und der Dienst mit https:// beginnen."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.valid"
+              }
+            }
+          }
+        },
+        {
+          "id": "first",
+          "title": "Erster Tag der Abfrage",
+          "calculate": "If ( not IsEmpty ( {params.from} ) ; {params.from} ; Min ( Get ( CurrentDate ) ; If ( IsEmpty ( {params.check} ) ; Get ( CurrentDate ) ; {params.check} ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "last",
+          "title": "Letzter Tag der Abfrage",
+          "calculate": "If ( not IsEmpty ( {params.to} ) ; {params.to} ; Max ( {steps.first} + 365 ; If ( IsEmpty ( {params.check} ) ; 0 ; {params.check} ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "target",
+          "title": "Adresse der Abfrage",
+          "calculate": "Let ( ~r = Upper ( {params.region} ) ; {params.service} & \"/SchoolHolidays?countryIsoCode=\" & Left ( ~r ; 2 ) & If ( Length ( ~r ) > 2 ; \"&subdivisionCode=\" & ~r ; \"\" ) & \"&languageIsoCode=\" & GetAsURLEncoded ( Upper ( {params.language} ) ) & \"&validFrom=\" & Let ( ~iso = GetAsDate ( {steps.first} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"&validTo=\" & Let ( ~iso = GetAsDate ( {steps.last} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Einstellungen der Übertragung",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; \"30\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Namen der Einstellungen",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Übertragungsoptionen zurücksetzen",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Funktionsnamen von BaseElements: englisch oder deutsch",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Übertragung einstellen",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wert der Einstellung",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Einstellung setzen",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "accept_en",
+              "title": "Kopfzeile setzen",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_SetCustomHeader",
+                "arguments": [
+                  "Accept",
+                  "application/json"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "get_en",
+              "title": "Ferien abrufen",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "[]"
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Fehlernummer",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Status des Servers",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Übertragungsoptionen zurücksetzen",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Übertragung einstellen",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wert der Einstellung",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Einstellung setzen",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "accept_de",
+              "title": "Kopfzeile setzen",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                "arguments": [
+                  "Accept",
+                  "application/json"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "get_de",
+              "title": "Ferien abrufen",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "[]"
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Fehlernummer",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Status des Servers",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Fehlernummer der Übertragung",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Status als Zahl",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Antwort des Dienstes",
+          "calculate": "{steps.get_en} & {steps.get_de}",
+          "type": "text"
+        },
+        {
+          "id": "fine",
+          "title": "Brauchbare Antwort?",
+          "calculate": "{steps.curl} = 0 and {steps.status} = 200 and Left ( Trim ( {steps.body} ) ; 1 ) = \"[\"",
+          "type": "boolean"
+        },
+        {
+          "id": "noanswer",
+          "title": "Abbruch ohne brauchbare Antwort",
+          "fail": {
+            "code": "SERVICE",
+            "message": {
+              "template": "Der Dienst hat keine Ferien geliefert. Region und Zeitraum prüfen oder später noch einmal versuchen. Fehlernummer und Status: {steps.curl}, {steps.status}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.fine"
+              }
+            }
+          }
+        },
+        {
+          "id": "none",
+          "title": "Für ein halbes Jahr keine Ferien?",
+          "calculate": "{steps.last} - {steps.first} > 180 and Let ( ~z = {steps.body} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) = 0",
+          "type": "boolean"
+        },
+        {
+          "id": "noregion",
+          "title": "Abbruch, wenn es die Region nicht gibt",
+          "fail": {
+            "code": "NO_HOLIDAYS",
+            "message": {
+              "template": "Für diese Region kennt der Dienst keine Ferien. Bitte die Kennung prüfen: {params.region}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.none"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "Let ( [ ~j = {steps.body} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~c = If ( IsEmpty ( {params.check} ) ; \"\" ; Let ( ~iso = GetAsDate ( {params.check} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ; ~g = \"\" ; ~in = \"\" ] ; ~i < ~n ; [ ~o = JSONGetElement ( ~j ; \"[\" & ~i & \"]\" ) ; ~a = JSONGetElement ( ~o ; \"startDate\" ) ; ~b = JSONGetElement ( ~o ; \"endDate\" ) ; ~x = JSONGetElement ( ~o ; \"name[0].text\" ) ; ~s = ~a & \"|\" & ~b & \"|\" & ~x ; ~neu = IsEmpty ( FilterValues ( ~s ; ~g ) ) ; ~g = ~g & ~s & ¶ ; ~da = Date ( Middle ( ~a ; 6 ; 2 ) ; Right ( ~a ; 2 ) ; Left ( ~a ; 4 ) ) ; ~db = Date ( Middle ( ~b ; 6 ; 2 ) ; Right ( ~b ; 2 ) ; Left ( ~b ; 4 ) ) ; ~r = If ( ~neu ; ~r & JSONSetElement ( \"{}\" ; [ \"name\" ; ~x ; JSONString ] ; [ \"from\" ; ~a ; JSONString ] ; [ \"to\" ; ~b ; JSONString ] ; [ \"serialFrom\" ; GetAsNumber ( ~da ) ; JSONNumber ] ; [ \"serialTo\" ; GetAsNumber ( ~db ) ; JSONNumber ] ; [ \"days\" ; ~db - ~da + 1 ; JSONNumber ] ) & \",\" ; ~r ) ; ~in = If ( IsEmpty ( ~in ) and not IsEmpty ( ~c ) and {params.check} ≥ ~da and {params.check} ≤ ~db ; ~x ; ~in ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"holidays\" ; If ( IsEmpty ( ~r ) ; \"[]\" ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) ; JSONArray ] ; [ \"checked\" ; ~c ; JSONString ] ; [ \"inside\" ; not IsEmpty ( ~in ) ; JSONBoolean ] ; [ \"name\" ; ~in ; JSONString ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Übertragungsoptionen zurücksetzen",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Übertragungsoptionen zurücksetzen",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Übertragungsoptionen zurücksetzen",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Übertragungsoptionen zurücksetzen",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Date.SchoolHolidays\" ; \"DE-NI\" ; \"\" ; \"\" ; Termine::Datum ) ; \"inside\" )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "e0d8ed89648d6ef459a6782c632dceb50a5e9d353595ecb3f05ba4fbafc609a9"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "dates-maccalendar",
+      "name": "Custom.Date.MacCalendar",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Termin in den Mac-Kalender",
+      "description": "Legt einen Termin in der App Kalender an oder ändert den vorhandenen. Er erkennt ihn an der Kennung vom letzten Mal oder an Titel und Beginn, damit nichts doppelt entsteht. Nur macOS.",
+      "categories": [
+        "Termine"
+      ],
+      "tags": [
+        "date",
+        "calendar",
+        "macos"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "title",
+          "type": "text",
+          "description": "Titel"
+        },
+        {
+          "name": "start",
+          "type": "timestamp",
+          "description": "Beginn"
+        },
+        {
+          "name": "end",
+          "type": "timestamp",
+          "required": false,
+          "default": "",
+          "description": "Ende; leer: eine Stunde später, bei ganztägigen Terminen derselbe Tag"
+        },
+        {
+          "name": "calendar",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Name oder Kennung des Kalenders; leer: Standardkalender"
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kennung aus einem früheren Aufruf"
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ort"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Notizen"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Web-Adresse zum Termin"
+        },
+        {
+          "name": "allDay",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "ganztägig"
+        },
+        {
+          "name": "reminder",
+          "type": "number",
+          "required": false,
+          "default": "",
+          "description": "Erinnerung so viele Minuten vorher; leer: keine"
+        }
+      ],
+      "steps": [
+        {
+          "id": "mac",
+          "title": "Läuft macOS?",
+          "calculate": "Get ( SystemPlatform ) = 1",
+          "type": "boolean"
+        },
+        {
+          "id": "nomac",
+          "title": "Abbruch außerhalb von macOS",
+          "fail": {
+            "code": "MACOS_ONLY",
+            "message": {
+              "template": "Diesen Workflow gibt es nur auf dem Mac. Für andere Systeme: Custom.Date.ICSFile."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.mac"
+              }
+            }
+          }
+        },
+        {
+          "id": "access",
+          "title": "Zugriff auf die Kalender",
+          "call": {
+            "provider": "gfm",
+            "function": "Calendar.Access",
+            "arguments": [
+              1
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "denied",
+          "title": "Abbruch ohne Zugriff",
+          "fail": {
+            "code": "NO_ACCESS",
+            "message": {
+              "template": "FileMaker darf nicht auf die Kalender zugreifen. Bitte den Dialog von macOS bestätigen oder in den Systemeinstellungen unter Datenschutz und Sicherheit, Kalender, den Vollzugriff erlauben."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.access"
+            },
+            "right": "fullAccess"
+          }
+        },
+        {
+          "id": "until",
+          "title": "Ende des Termins",
+          "calculate": "If ( not IsEmpty ( {params.end} ) ; {params.end} ; {params.start} + If ( {params.allDay} ; 0 ; 3600 ) )",
+          "type": "timestamp"
+        },
+        {
+          "id": "order",
+          "title": "Abbruch, wenn das Ende vor dem Beginn liegt",
+          "fail": {
+            "code": "ORDER",
+            "message": {
+              "template": "Das Ende liegt vor dem Beginn."
+            }
+          },
+          "when": {
+            "op": "lt",
+            "left": {
+              "ref": "steps.until"
+            },
+            "right": {
+              "ref": "params.start"
+            }
+          }
+        },
+        {
+          "id": "known",
+          "title": "Termin mit dieser Kennung",
+          "call": {
+            "provider": "gfm",
+            "function": "Calendar.Event",
+            "arguments": [
+              {
+                "ref": "params.id"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.id"
+            }
+          },
+          "onError": {
+            "value": "{}"
+          }
+        },
+        {
+          "id": "remote",
+          "title": "Termin mit dieser Kennung vom Kalenderserver",
+          "call": {
+            "provider": "gfm",
+            "function": "Calendar.FindExternal",
+            "arguments": [
+              {
+                "ref": "params.id"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.id"
+            }
+          },
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "day",
+          "title": "Tag des Termins",
+          "calculate": "Let ( ~iso = GetAsDate ( {params.start} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) )",
+          "type": "text"
+        },
+        {
+          "id": "day2",
+          "title": "Ende des Tages",
+          "calculate": "Let ( ~iso = GetAsDate ( {params.start} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \" 23:59:59\"",
+          "type": "text"
+        },
+        {
+          "id": "sameday",
+          "title": "Termine an diesem Tag",
+          "call": {
+            "provider": "gfm",
+            "function": "Calendar.Events",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              {
+                "ref": "steps.day2"
+              },
+              {
+                "ref": "params.calendar"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "found",
+          "title": "Vorhandenen Termin bestimmen",
+          "calculate": "Let ( [ ~i = not IsEmpty ( {params.id} ) ; ~k = If ( ~i ; JSONGetElement ( {steps.known} ; \"id\" ) ; \"\" ) ; ~e = If ( ~i ; JSONGetElement ( {steps.remote} ; \"[0].id\" ) ; \"\" ) ; ~l = {steps.sameday} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~b = Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( {params.start} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; \"T\" ; \" \" ) ; ~b = If ( {params.allDay} ; Left ( ~b ; 10 ) ; ~b ) ] ; Case ( not IsEmpty ( ~k ) ; ~k ; not IsEmpty ( ~e ) ; ~e ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n and IsEmpty ( ~r ) ; [ ~r = If ( Exact ( JSONGetElement ( ~l ; \"[\" & ~i & \"].title\" ) ; {params.title} ) and JSONGetElement ( ~l ; \"[\" & ~i & \"].start\" ) = ~b ; JSONGetElement ( ~l ; \"[\" & ~i & \"].id\" ) ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "event",
+          "title": "Angaben zum Termin",
+          "calculate": "Let ( [ ~a = Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( {params.start} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; \"T\" ; \" \" ) ; ~e = Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( {steps.until} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; \"T\" ; \" \" ) ; ~g = {params.allDay} ; ~j = JSONSetElement ( \"{}\" ; [ \"title\" ; {params.title} ; JSONString ] ; [ \"start\" ; If ( ~g ; Left ( ~a ; 10 ) ; ~a ) ; JSONString ] ; [ \"end\" ; If ( ~g ; Left ( ~e ; 10 ) ; ~e ) ; JSONString ] ; [ \"allDay\" ; ~g ; JSONBoolean ] ; [ \"location\" ; {params.location} ; JSONString ] ; [ \"notes\" ; {params.notes} ; JSONString ] ; [ \"url\" ; {params.link} ; JSONString ] ; [ \"alarms\" ; If ( IsEmpty ( {params.reminder} ) ; \"[]\" ; \"[\" & Max ( 0 ; Int ( {params.reminder} ) ) & \"]\" ) ; JSONArray ] ) ; ~j = If ( IsEmpty ( {params.calendar} ) ; ~j ; JSONSetElement ( ~j ; \"calendarId\" ; {params.calendar} ; JSONString ) ) ] ; If ( IsEmpty ( {steps.found} ) ; ~j ; JSONSetElement ( ~j ; \"id\" ; {steps.found} ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "saved",
+          "title": "Termin speichern",
+          "call": {
+            "provider": "gfm",
+            "function": "Calendar.Save",
+            "arguments": [
+              {
+                "ref": "steps.event"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Ergebnis zusammenstellen",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"id\" ; JSONGetElement ( {steps.saved} ; \"id\" ) ; JSONString ] ; [ \"externalId\" ; JSONGetElement ( {steps.saved} ; \"externalId\" ) ; JSONString ] ; [ \"calendar\" ; JSONGetElement ( {steps.saved} ; \"calendar\" ) ; JSONString ] ; [ \"created\" ; IsEmpty ( {steps.found} ) ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Date.MacCalendar\" ; Termine::Titel ; Termine::Beginn ; Termine::Ende ; \"Arbeit\" ; Termine::KalenderID )"
+      },
+      "x-pack": {
+        "id": "dates",
+        "version": "1.0.0",
+        "sha256": "ce78d0ef467c07e47619156739caf0802b6a4bb91d72bee9d70fd0be793c4ea4"
+      }
+    }
+  ]
+}

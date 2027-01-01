@@ -1,0 +1,5648 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Web i API",
+  "x-pack": {
+    "id": "web-api",
+    "version": "1.0.0",
+    "title": "Web i API",
+    "description": "Dziesięć workflow do usług sieciowych i serwerów: pobieranie i wysyłanie JSON, zbieranie stron wyników, logowanie, podpisywanie, przesyłanie plików przez SFTP, sprawdzanie linków, odczyt kanałów RSS i wysyłanie wiadomości do Teams, Slack i innych usług. Wymaga bezpłatnego plug-inu BaseElements, jeden workflow wymaga MBS.",
+    "language": "pl"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-getjson",
+      "name": "Custom.Web.GetJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Pobierz dane z REST API",
+      "description": "Pobiera JSON, sprawdza certyfikat i status, a przy zakłóceniach ponawia próbę po krótkiej przerwie. Błędy są opisane zrozumiałym tekstem, z komunikatem serwera.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Nagłówki jako JSON, np. do logowania",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "attempts",
+          "type": "number",
+          "required": false,
+          "default": 3,
+          "description": "najwyżej tyle prób, od 1 do 5"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Nazwa serwera",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Nazwa serwera do komunikatów",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od https://. Bez szyfrowania inni mogą odczytać dane w sieci: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "headers",
+          "title": "Uzupełnij nagłówki",
+          "calculate": "Let ( ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; If ( not IsEmpty ( FilterValues ( JSONListKeys ( ~h ; \"\" ) ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Nazwy nagłówków",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "target",
+          "title": "Zastąp spacje w adresie",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "tries",
+          "title": "Pobierz, przy zakłóceniach ponów próbę",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 5,
+          "steps": [
+            {
+              "id": "wait",
+              "title": "Przerwa w milisekundach",
+              "calculate": "Let ( ~s = Filter ( {steps.after_en} & {steps.after_de} ; \"0123456789\" ) ; 1000 * Min ( 10 ; Max ( 2 ^ ( {loop.index} - 2 ) ; If ( Length ( ~s ) < 4 ; GetAsNumber ( ~s ) ; 0 ) ) ) )",
+              "type": "number",
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              }
+            },
+            {
+              "id": "pause",
+              "title": "Odczekaj chwilę",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_Pause",
+                "arguments": [
+                  {
+                    "ref": "steps.wait"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "language",
+              "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "setoptions_en",
+                  "title": "Skonfiguruj przesyłanie",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_en",
+                      "title": "Wartość ustawienia",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_en",
+                      "title": "Zastosuj ustawienie",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlSetOption",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_en",
+                  "title": "Ustaw nagłówki",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_en",
+                      "title": "Wartość nagłówka",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_en",
+                      "title": "Ustaw nagłówek",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_SetCustomHeader",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_en",
+                  "title": "Pobierz dane",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_en",
+                  "title": "Numer błędu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_GetLastError",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_en"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_en",
+                  "title": "Status serwera",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_en",
+                  "title": "Czas oczekiwania podany przez serwer",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_en",
+                  "title": "Nowy adres, jeśli go zmieniono",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "id": "reset_de",
+                  "title": "Zresetuj opcje przesyłania",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                },
+                {
+                  "id": "setoptions_de",
+                  "title": "Skonfiguruj przesyłanie",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_de",
+                      "title": "Wartość ustawienia",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_de",
+                      "title": "Zastosuj ustawienie",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_OptionSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_de",
+                  "title": "Ustaw nagłówki",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_de",
+                      "title": "Wartość nagłówka",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_de",
+                      "title": "Ustaw nagłówek",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_de",
+                  "title": "Pobierz dane",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_de",
+                  "title": "Numer błędu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HoleLetzeFehlerNr",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_de"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_de",
+                  "title": "Status serwera",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_de",
+                  "title": "Czas oczekiwania podany przez serwer",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_de",
+                  "title": "Nowy adres, jeśli go zmieniono",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ]
+            },
+            {
+              "id": "curl",
+              "title": "Numer błędu przesyłania",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "status",
+              "title": "Status jako liczba",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "finished",
+              "title": "Gotowe lub brak kolejnej próby?",
+              "calculate": "{loop.index} ≥ Min ( 5 ; {params.attempts} ) or not ( {steps.curl} = 6 or {steps.curl} = 7 or {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 56 or {steps.status} = 429 or {steps.status} = 500 or {steps.status} = 502 or {steps.status} = 503 or {steps.status} = 504 )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "body",
+          "title": "Odpowiedź serwera",
+          "calculate": "Substitute ( {steps.get_en} & {steps.get_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Nieudane?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Nie znaleziono serwera.\" ; {steps.curl} = 7 ; \"Serwer nie przyjmuje połączenia.\" ; {steps.curl} = 28 ; \"Serwer nie odpowiedział na czas.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Certyfikat serwera jest nieprawidłowy.\" ; {steps.curl} ≠ 0 ; \"Numer błędu przesyłania:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres się zmienił. Wpisz nowy:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Serwer odrzuca przesłane dane.\" ; {steps.status} = 401 ; \"Brak danych logowania lub są one błędne.\" ; {steps.status} = 403 ; \"Dostęp jest niedozwolony.\" ; {steps.status} = 404 ; \"Ten adres nie istnieje na serwerze.\" ; {steps.status} = 429 ; \"Zbyt wiele żądań w krótkim czasie.\" ; {steps.status} ≥ 500 ; \"Awaria serwera.\" ; \"Nieoczekiwana odpowiedź.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Przerwij przy błędzie",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "isjson",
+          "title": "Czy odpowiedź to JSON?",
+          "calculate": "{steps.status} = 204 or ( not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "nojson",
+          "title": "Przerwij, jeśli to nie JSON",
+          "fail": {
+            "code": "NO_JSON",
+            "message": {
+              "template": "Odpowiedź nie jest w formacie JSON: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.isjson"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Przejmij wynik",
+          "calculate": "If ( IsEmpty ( {steps.body} ) ; \"{}\" ; {steps.body} )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.GetJSON\" ; \"https://api.example.com/v1/artikel?seite=1\" ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "bbab15104cc9587e37b3bdc831163191e04200c177e1483ac6452b630f250b8e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-postjson",
+      "name": "Custom.Web.PostJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij dane do REST API",
+      "description": "Wysyła JSON lub pola formularza metodą POST, PUT lub PATCH i zwraca odpowiedź jako JSON. Błędy są opisane zrozumiałym tekstem, z komunikatem serwera. Tylko jedna próba, aby nic nie dotarło dwa razy.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "JSON do wysłania; przy Content-Type application/x-www-form-urlencoded zostaje zamieniony na pola formularza"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Nagłówki jako JSON, np. do logowania",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT lub PATCH"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Nazwa serwera",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Nazwa serwera do komunikatów",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od https://. Bez szyfrowania inni mogą odczytać dane w sieci: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "verb",
+          "title": "Sprawdź metodę",
+          "calculate": "Let ( ~m = Upper ( Trim ( {params.method} ) ) ; If ( ~m = \"POST\" or ~m = \"PUT\" or ~m = \"PATCH\" ; ~m ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badmethod",
+          "title": "Przerwij przy nieznanej metodzie",
+          "fail": {
+            "code": "METHOD",
+            "message": {
+              "template": "Dozwolone są tylko POST, PUT i PATCH, a nie: {params.method}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.verb"
+            }
+          }
+        },
+        {
+          "id": "valid",
+          "title": "Czy to JSON?",
+          "calculate": "not IsEmpty ( {params.body} ) and Left ( JSONFormatElements ( {params.body} ) ; 1 ) ≠ \"?\"",
+          "type": "boolean"
+        },
+        {
+          "id": "badjson",
+          "title": "Przerwij, jeśli to nie JSON",
+          "fail": {
+            "code": "BODY_INVALID",
+            "message": {
+              "template": "Zawartość do wysłania nie jest poprawnym JSON."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.valid"
+              }
+            }
+          }
+        },
+        {
+          "id": "headers",
+          "title": "Uzupełnij nagłówki",
+          "calculate": "Let ( [ ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; ~n = JSONListKeys ( ~h ; \"\" ) ; ~h = If ( not IsEmpty ( FilterValues ( ~n ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) ] ; If ( not IsEmpty ( FilterValues ( ~n ; \"Content-Type\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Content-Type\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Nazwy nagłówków",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "form",
+          "title": "Wysłać jako formularz?",
+          "calculate": "PatternCount ( JSONGetElement ( {steps.headers} ; GetValue ( FilterValues ( {steps.headernames} ; \"Content-Type\" ) ; 1 ) ) ; \"x-www-form-urlencoded\" ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "content",
+          "title": "Zawartość do wysłania",
+          "calculate": "If ( {steps.form} ; Let ( [ ~j = {params.body} ; ~k = JSONListKeys ( ~j ; \"\" ) ; ~n = Min ( 500 ; ValueCount ( ~k ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~s = GetValue ( ~k ; ~i ) ; ~r = ~r & If ( ~i > 1 ; \"&\" ; \"\" ) & GetAsURLEncoded ( ~s ) & \"=\" & GetAsURLEncoded ( Substitute ( JSONGetElement ( ~j ; \"['\" & ~s & \"']\" ) ; Char ( 13 ) ; Char ( 10 ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) ; Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "target",
+          "title": "Zastąp spacje w adresie",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_en",
+              "title": "Ustaw nagłówki",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_en",
+                  "title": "Wartość nagłówka",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_en",
+                  "title": "Ustaw nagłówek",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_SetCustomHeader",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_en",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_en",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTData",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_en",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_en",
+              "title": "Przejmij odpowiedź",
+              "calculate": "{steps.post_en} & {steps.put_en} & {steps.patch_en}",
+              "type": "text"
+            },
+            {
+              "id": "curl_en",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Status serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "Nowy adres, jeśli go zmieniono",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_de",
+              "title": "Ustaw nagłówki",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_de",
+                  "title": "Wartość nagłówka",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_de",
+                  "title": "Ustaw nagłówek",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_de",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_de",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTDaten",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_de",
+              "title": "Wyślij dane",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_de",
+              "title": "Przejmij odpowiedź",
+              "calculate": "{steps.post_de} & {steps.put_de} & {steps.patch_de}",
+              "type": "text"
+            },
+            {
+              "id": "curl_de",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Status serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "Nowy adres, jeśli go zmieniono",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Numer błędu przesyłania",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Status jako liczba",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Odpowiedź serwera",
+          "calculate": "Substitute ( {steps.answer_en} & {steps.answer_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Nieudane?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Nie znaleziono serwera.\" ; {steps.curl} = 7 ; \"Serwer nie przyjmuje połączenia.\" ; {steps.curl} = 28 ; \"Serwer nie odpowiedział na czas.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Certyfikat serwera jest nieprawidłowy.\" ; {steps.curl} ≠ 0 ; \"Numer błędu przesyłania:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres się zmienił. Wpisz nowy:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Serwer odrzuca przesłane dane.\" ; {steps.status} = 401 ; \"Brak danych logowania lub są one błędne.\" ; {steps.status} = 403 ; \"Dostęp jest niedozwolony.\" ; {steps.status} = 404 ; \"Ten adres nie istnieje na serwerze.\" ; {steps.status} = 429 ; \"Zbyt wiele żądań w krótkim czasie.\" ; {steps.status} ≥ 500 ; \"Awaria serwera.\" ; \"Nieoczekiwana odpowiedź.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & If ( {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 55 or {steps.curl} = 56 or {steps.status} = 502 or {steps.status} = 504 ; \" \" & \"Nie wiadomo, czy dane dotarły.\" ; \"\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Przerwij przy błędzie",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Przejmij wynik",
+          "calculate": "Case ( IsEmpty ( {steps.body} ) ; \"{}\" ; PatternCount ( \"{[\" ; Left ( Trim ( {steps.body} ) ; 1 ) ) and not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" ; {steps.body} ; JSONSetElement ( \"{}\" ; \"text\" ; {steps.body} ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.PostJSON\" ; \"https://api.example.com/v1/kunden\" ; $json ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "7a97a2d6747a000aac665c3cef099fd9b6a7901ae21333bfeac25a6d4dff3872"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-allpages",
+      "name": "Custom.Web.AllPages",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Zbierz wyniki strona po stronie",
+      "description": "Odpytuje API strona po stronie i łączy wszystkie wyniki w jedną listę. Korzysta z numerów stron, linków do następnej strony lub tokenów kontynuacji.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "items",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ścieżka do listy w odpowiedzi, np. data.items; puste: wyszukaj automatycznie"
+        },
+        {
+          "name": "next",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ścieżka do linku lub tokenu następnej strony, np. links.next; puste: użyj numerów stron"
+        },
+        {
+          "name": "page",
+          "type": "text",
+          "required": false,
+          "default": "page",
+          "description": "Nazwa parametru strony lub tokenu"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Numer pierwszej strony"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Nagłówki jako JSON, np. do logowania",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "maxPages",
+          "type": "number",
+          "required": false,
+          "default": 50,
+          "description": "najwyżej tyle stron, do 200"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Nazwa serwera",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Nazwa serwera do komunikatów",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od https://. Bez szyfrowania inni mogą odczytać dane w sieci: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "origin",
+          "title": "Adres bez ścieżki",
+          "calculate": "Left ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 2 ) & {steps.host}",
+          "type": "text"
+        },
+        {
+          "id": "limit",
+          "title": "Maksymalna liczba stron",
+          "calculate": "Max ( 1 ; Min ( 200 ; {params.maxPages} ) )",
+          "type": "number"
+        },
+        {
+          "id": "pages",
+          "title": "Pobieraj strona po stronie",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 201,
+          "steps": [
+            {
+              "id": "toomany",
+              "title": "Przerwij, gdy końca nie osiągnięto",
+              "fail": {
+                "code": "TOO_MANY_PAGES",
+                "message": {
+                  "template": "Po {params.maxPages} str. nadal nie osiągnięto końca. Zwiększ maxPages lub zawęź zapytanie."
+                }
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": {
+                  "ref": "steps.limit"
+                }
+              }
+            },
+            {
+              "id": "address",
+              "title": "Adres strony",
+              "calculate": "Let ( [ ~u = {params.url} ; ~t = If ( PatternCount ( ~u ; \"?\" ) ; \"&\" ; \"?\" ) & {params.page} & \"=\" ] ; Case ( not IsEmpty ( {params.next} ) ; Case ( {loop.index} = 1 ; ~u ; Left ( {steps.more} ; 8 ) = \"https://\" or Left ( {steps.more} ; 7 ) = \"http://\" ; {steps.more} ; Left ( {steps.more} ; 1 ) = \"/\" ; {steps.origin} & {steps.more} ; ~u & ~t & GetAsURLEncoded ( {steps.more} ) ) ; ~u & ~t & ( {params.start} + {loop.index} - 1 ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "foreign",
+              "title": "Inny serwer?",
+              "calculate": "Let ( [ ~r = Substitute ( Middle ( {steps.address} ; Position ( {steps.address} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ≠ {steps.host} or Left ( {steps.address} ; 5 ) ≠ Left ( {params.url} ; 5 )",
+              "type": "boolean"
+            },
+            {
+              "id": "leave",
+              "title": "Przerwij, zanim nagłówki trafią na inny serwer",
+              "fail": {
+                "code": "OTHER_SERVER",
+                "message": {
+                  "template": "Następna strona jest na innym serwerze. Przerwano, aby Twoje dane logowania tam nie trafiły."
+                }
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.foreign"
+                }
+              }
+            },
+            {
+              "id": "answer",
+              "title": "Pobierz stronę",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Web.GetJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.address"
+                  },
+                  {
+                    "ref": "params.headers"
+                  },
+                  3,
+                  {
+                    "ref": "params.timeout"
+                  },
+                  {
+                    "ref": "params.unencrypted"
+                  }
+                ]
+              },
+              "type": "json",
+              "test": {
+                "result": "[]"
+              }
+            },
+            {
+              "id": "found",
+              "title": "Lista ze strony",
+              "calculate": "Let ( [ ~a = {steps.answer} ; ~p = If ( IsEmpty ( {params.items} ) ; While ( [ ~k = List ( \"items\" ; \"data\" ; \"results\" ; \"value\" ; \"records\" ; \"entries\" ; \"content\" ) ; ~i = 1 ; ~r = \"\" ] ; ~i ≤ 7 and IsEmpty ( ~r ) ; [ ~r = If ( Left ( JSONGetElement ( ~a ; GetValue ( ~k ; ~i ) ) ; 1 ) = \"[\" ; GetValue ( ~k ; ~i ) ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) ; {params.items} ) ; ~l = If ( Left ( Trim ( ~a ) ; 1 ) = \"[\" ; JSONFormatElements ( ~a ) ; JSONFormatElements ( JSONGetElement ( ~a ; ~p ) ) ) ] ; If ( Left ( ~l ; 1 ) = \"[\" ; ~l ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "nolist",
+              "title": "Przerwij bez listy",
+              "fail": {
+                "code": "NO_LIST",
+                "message": {
+                  "template": "Odpowiedź nie zawiera listy. Podaj ścieżkę w parametrze items."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.found"
+                }
+              }
+            },
+            {
+              "id": "same",
+              "title": "Nic nowego?",
+              "calculate": "{steps.found} = \"[]\" or ( {loop.index} > 1 and Exact ( {steps.found} ; {steps.previous} ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "all",
+              "title": "Dołącz do dotychczasowych wyników",
+              "calculate": "Case ( {steps.same} ; {steps.all} ; IsEmpty ( {steps.all} ) ; {steps.found} ; Left ( {steps.all} ; Length ( {steps.all} ) - 1 ) & \",\" & Middle ( {steps.found} ; 2 ; Length ( {steps.found} ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "previous",
+              "title": "Zapamiętaj stronę",
+              "calculate": "{steps.found}",
+              "type": "text"
+            },
+            {
+              "id": "before",
+              "title": "Zapamiętaj ostatni link",
+              "calculate": "{steps.more}",
+              "type": "text"
+            },
+            {
+              "id": "more",
+              "title": "Link do następnej strony",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; \"\" ; Let ( ~m = JSONGetElement ( {steps.answer} ; {params.next} ) ; If ( Left ( ~m ; 1 ) = \"?\" ; \"\" ; ~m ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "finished",
+              "title": "Ostatnia strona?",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; {steps.same} ; IsEmpty ( {steps.more} ) or Exact ( {steps.more} ; {steps.before} ) )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Przejmij wynik",
+          "calculate": "If ( IsEmpty ( {steps.all} ) ; \"[]\" ; {steps.all} )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.AllPages\" ; \"https://api.example.com/v1/artikel\" ; \"data\" ; \"links.next\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "fba1a4367eee50bdf4ea5d4843d9b9de6091d9b21031c812a15abcbcbd976fb5"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-oauthtoken",
+      "name": "Custom.Web.OAuthToken",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Pobierz token dostępu",
+      "description": "Loguje się przez OAuth 2.0 za pomocą identyfikatora i klucza tajnego klienta, a następnie zwraca token i czas jego wygaśnięcia. Podany czas wypada minutę przed rzeczywistym wygaśnięciem, aby można było odnowić token na czas.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "oauth",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "clientId",
+          "type": "text",
+          "description": "Identyfikator klienta"
+        },
+        {
+          "name": "clientSecret",
+          "type": "text",
+          "description": "Klucz tajny klienta; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "żądane uprawnienia, oddzielone spacjami"
+        },
+        {
+          "name": "basic",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Wysyłaj dane klienta jako uwierzytelnianie Basic w nagłówku zamiast w formularzu"
+        },
+        {
+          "name": "extra",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "dodatkowe pola, np. audience lub refresh_token",
+          "example": "{ \"audience\" : \"https://api.example.com\" }"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "fields",
+          "title": "Pola formularza",
+          "calculate": "Let ( [ ~f = JSONSetElement ( \"{}\" ; \"grant_type\" ; \"client_credentials\" ; JSONString ) ; ~f = If ( {params.basic} ; ~f ; JSONSetElement ( ~f ; [ \"client_id\" ; {params.clientId} ; JSONString ] ; [ \"client_secret\" ; {params.clientSecret} ; JSONString ] ) ) ; ~f = If ( IsEmpty ( {params.scope} ) ; ~f ; JSONSetElement ( ~f ; \"scope\" ; {params.scope} ; JSONString ) ) ; ~e = If ( IsEmpty ( {params.extra} ) ; \"{}\" ; {params.extra} ) ; ~k = JSONListKeys ( ~e ; \"\" ) ; ~n = ValueCount ( ~k ) ] ; While ( [ ~i = 1 ; ~r = ~f ] ; ~i ≤ ~n ; [ ~r = JSONSetElement ( ~r ; GetValue ( ~k ; ~i ) ; JSONGetElement ( ~e ; GetValue ( ~k ; ~i ) ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "head",
+          "title": "Nagłówki",
+          "calculate": "Let ( ~h = JSONSetElement ( \"{}\" ; \"Content-Type\" ; \"application/x-www-form-urlencoded\" ; JSONString ) ; If ( {params.basic} ; JSONSetElement ( ~h ; \"Authorization\" ; \"Basic \" & Base64EncodeRFC ( 4648 ; GetAsURLEncoded ( {params.clientId} ) & \":\" & GetAsURLEncoded ( {params.clientSecret} ) ) ; JSONString ) ; ~h ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "Zaloguj się",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.fields"
+              },
+              {
+                "ref": "steps.head"
+              },
+              "POST",
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"access_token\":\"-\",\"expires_in\":3600}"
+          }
+        },
+        {
+          "id": "token",
+          "title": "Token z odpowiedzi",
+          "calculate": "JSONGetElement ( {steps.answer} ; \"access_token\" )",
+          "type": "text"
+        },
+        {
+          "id": "notoken",
+          "title": "Przerwij bez tokenu",
+          "fail": {
+            "code": "NO_TOKEN",
+            "message": {
+              "template": "Odpowiedź nie zawiera tokenu (access_token)."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.token"
+            }
+          }
+        },
+        {
+          "id": "seconds",
+          "title": "Ważność w sekundach",
+          "calculate": "GetAsNumber ( JSONGetElement ( {steps.answer} ; \"expires_in\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "until",
+          "title": "Odnów od",
+          "calculate": "If ( {steps.seconds} > 0 ; GetAsNumber ( Get ( CurrentTimestamp ) ) + Max ( 0 ; {steps.seconds} - 60 ) ; \"\" )",
+          "type": "number"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~z = GetAsTimestamp ( {steps.until} ) ; ~d = GetAsDate ( ~z ) ; ~x = {steps.seconds} > 0 ; ~t = JSONGetElement ( {steps.answer} ; \"token_type\" ) ; ~r = JSONGetElement ( {steps.answer} ; \"refresh_token\" ) ; ~j = JSONSetElement ( \"{}\" ; [ \"token\" ; {steps.token} ; JSONString ] ; [ \"type\" ; If ( IsEmpty ( ~t ) ; \"Bearer\" ; ~t ) ; JSONString ] ; [ \"scope\" ; JSONGetElement ( {steps.answer} ; \"scope\" ) ; JSONString ] ; [ \"header\" ; \"Bearer \" & {steps.token} ; JSONString ] ; [ \"expiresIn\" ; If ( ~x ; {steps.seconds} ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ; [ \"validUntil\" ; If ( ~x ; Year ( ~d ) & \"-\" & Right ( \"0\" & Month ( ~d ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~d ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Minute ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Int ( Seconds ( ~z ) ) ; 2 ) ; \"\" ) ; JSONString ] ; [ \"serial\" ; If ( ~x ; Int ( {steps.until} ) ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ) ] ; If ( IsEmpty ( ~r ) ; ~j ; JSONSetElement ( ~j ; \"refreshToken\" ; ~r ; JSONString ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.OAuthToken\" ; \"https://login.example.com/oauth/token\" ; $kennung ; $geheimnis )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "f1d47cc94ef6fead34e5c9a34c1ff88bcb1d451f0a16bde166cacdbc96d85808"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-signedrequest",
+      "name": "Custom.Web.SignedRequest",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Podpisane żądanie",
+      "description": "Podpisuje JSON metodą HMAC i wysyła go. Za pomocą symboli zastępczych określasz, co jest podpisywane i w którym nagłówku znajduje się podpis, zgodnie z wymaganiami usług płatniczych i sklepowych.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "hmac",
+        "signature",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "JSON do wysłania"
+        },
+        {
+          "name": "secret",
+          "type": "text",
+          "description": "tajny klucz; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{\"X-Signature\":\"{{signature}}\"}",
+          "description": "Nagłówki z symbolami zastępczymi {{signature}}, {{timestamp}} i {{uuid}}",
+          "example": "{ \"X-Hub-Signature-256\" : \"sha256={{signature}}\" }"
+        },
+        {
+          "name": "sign",
+          "type": "text",
+          "required": false,
+          "default": "{{body}}",
+          "description": "co jest podpisywane, z {{body}}, {{timestamp}}, {{uuid}}, {{method}} i {{path}}"
+        },
+        {
+          "name": "algorithm",
+          "type": "text",
+          "required": false,
+          "default": "SHA256",
+          "description": "SHA256, SHA384, SHA512 lub SHA1"
+        },
+        {
+          "name": "encoding",
+          "type": "text",
+          "required": false,
+          "default": "hex",
+          "description": "hex lub base64"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT lub PATCH"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "content",
+          "title": "JSON w postaci, w jakiej jest wysyłany",
+          "calculate": "Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "known",
+          "title": "Algorytm znany?",
+          "calculate": "not IsEmpty ( FilterValues ( {params.algorithm} ; List ( \"SHA256\" ; \"SHA384\" ; \"SHA512\" ; \"SHA1\" ) ) ) and ( {params.encoding} = \"hex\" or {params.encoding} = \"base64\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Przerwij przy nieznanym algorytmie",
+          "fail": {
+            "code": "ALGORITHM",
+            "message": {
+              "template": "Nieznany algorytm lub kodowanie podpisu: {params.algorithm}, {params.encoding}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "values",
+          "title": "Wartości symboli zastępczych",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ; ~w = Middle ( ~u ; Position ( ~u ; \"://\" ; 1 ; 1 ) + 3 + Length ( ~h ) ; 9999 ) ] ; JSONSetElement ( \"{}\" ; [ \"body\" ; {steps.content} ; JSONString ] ; [ \"timestamp\" ; GetAsText ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) - 62135596800 ) ; JSONString ] ; [ \"uuid\" ; Lower ( Get ( UUID ) ) ; JSONString ] ; [ \"method\" ; Upper ( {params.method} ) ; JSONString ] ; [ \"path\" ; If ( IsEmpty ( ~w ) ; \"/\" ; ~w ) ; JSONString ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Tekst do podpisania",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.sign"
+              },
+              {
+                "ref": "steps.values"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "signature",
+          "title": "Utwórz podpis",
+          "calculate": "Let ( ~s = CryptAuthCode ( Substitute ( {steps.message} ; Char ( 13 ) ; Char ( 10 ) ) ; {params.algorithm} ; {params.secret} ) ; If ( {params.encoding} = \"hex\" ; Lower ( HexEncode ( ~s ) ) ; Base64EncodeRFC ( 4648 ; ~s ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "values2",
+          "title": "Dodaj podpis",
+          "calculate": "JSONSetElement ( {steps.values} ; \"signature\" ; {steps.signature} ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "filled",
+          "title": "Wypełnij nagłówki",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.headers"
+              },
+              {
+                "ref": "steps.values2"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Wyślij żądanie",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.content"
+              },
+              {
+                "ref": "steps.filled"
+              },
+              {
+                "ref": "params.method"
+              },
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.SignedRequest\" ; \"https://api.example.com/zahlung\" ; $json ; $schluessel )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "eebfd5d71625b7b80ab5da870b0918144dbdfd5fd2a04639bc039fb26d895eec"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-uploadsftp",
+      "name": "Custom.Web.UploadSFTP",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij plik przez SFTP",
+      "description": "Przesyła plik na serwer SFTP lub FTPS, pobiera go z powrotem do kontroli i porównuje sumę kontrolną. Istniejące pliki pozostają, dopóki nie zezwolisz na ich zastąpienie.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "upload",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "type": "any",
+          "description": "Plik jako kontener lub ścieżka"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder na serwerze, np. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Nazwa użytkownika"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Hasło; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nazwa pliku na serwerze; puste: jak plik źródłowy"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Odcisk MD5 serwera SFTP, 32 znaki bez dwukropków; puste: nie sprawdzaj"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zastąp istniejący plik"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na nieszyfrowane FTP, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od sftp:// ani ftps://. Bez szyfrowania hasło idzie przez sieć otwartym tekstem."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder na serwerze",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ispath",
+          "title": "Ścieżka czy kontener?",
+          "calculate": "GetContainerAttribute ( {params.file} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "source",
+          "title": "Nazwa pliku źródłowego",
+          "calculate": "If ( {steps.ispath} ; Let ( [ ~p = Substitute ( {params.file} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; GetContainerAttribute ( {params.file} ; \"filename\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "name",
+          "title": "Nazwa pliku na serwerze",
+          "calculate": "Substitute ( Case ( not IsEmpty ( {params.name} ) ; {params.name} ; IsEmpty ( {steps.source} ) or {steps.source} = \"?\" ; \"Plik\" ; {steps.source} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Odczytaj plik",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.file"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Przygotuj plik",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.file} )",
+          "type": "container"
+        },
+        {
+          "id": "sha",
+          "title": "Suma kontrolna",
+          "calculate": "Lower ( HexEncode ( CryptDigest ( {steps.content} ; \"SHA256\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "temp",
+          "title": "Plik tymczasowy",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Zapisz plik tymczasowo",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ]
+          }
+        },
+        {
+          "id": "target",
+          "title": "Adres docelowy",
+          "calculate": "{steps.base} & GetAsURLEncoded ( {steps.name} )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_en",
+              "title": "Wypisz tylko nazwy",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_en",
+              "title": "Odczytaj folder na serwerze",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_en",
+              "title": "Znów całe pliki",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_de",
+              "title": "Wypisz tylko nazwy",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_de",
+              "title": "Odczytaj folder na serwerze",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_de",
+              "title": "Znów całe pliki",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "title": "Numer błędu przesyłania",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Przerwij, gdy folderu nie można odczytać",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "exists",
+          "title": "Już istnieje?",
+          "calculate": "not IsEmpty ( FilterValues ( {steps.name} ; Substitute ( {steps.names_en} & {steps.names_de} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "keep",
+          "title": "Przerwij, gdy plik już istnieje",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Na serwerze jest już plik o tej nazwie: {steps.name}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.exists"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "transfer",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "upload_en",
+              "title": "Prześlij plik",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_UploadFile",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_en",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_en",
+              "title": "Pobierz plik z powrotem do kontroli",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ],
+          "else": [
+            {
+              "id": "upload_de",
+              "title": "Prześlij plik",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_HochladenDatei",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_de",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_de",
+              "title": "Pobierz plik z powrotem do kontroli",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ]
+        },
+        {
+          "id": "code2",
+          "title": "Numer błędu przesyłania",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.uploadcurl_en} & {steps.uploadcurl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why2",
+          "title": "Powód opisany słowami",
+          "calculate": "If ( {steps.upload_en} & {steps.upload_de} = \"?\" and {steps.code2} = 0 ; \"Przesyłanie nie powiodło się.\" ; Let ( ~c = {steps.code2} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "notsent",
+          "title": "Przerwij, gdy przesyłanie się nie udało",
+          "fail": {
+            "code": "UPLOAD_FAILED",
+            "message": {
+              "template": "{steps.why2}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why2"
+            }
+          }
+        },
+        {
+          "id": "equal",
+          "title": "Kopia na serwerze bez zmian?",
+          "calculate": "Case ( {steps.upload_en} & {steps.upload_de} = \"TEST\" ; True ; {steps.reset} = \"DE\" ; Lower ( HexEncode ( CryptDigest ( {steps.back_de} ; \"SHA256\" ) ) ) = {steps.sha} ; Lower ( HexEncode ( CryptDigest ( {steps.back_en} ; \"SHA256\" ) ) ) = {steps.sha} )",
+          "type": "boolean"
+        },
+        {
+          "id": "different",
+          "title": "Przerwij, gdy kopia się nie zgadza",
+          "fail": {
+            "code": "VERIFY_FAILED",
+            "message": {
+              "template": "Plik na serwerze nie zgadza się z oryginałem. Wyślij go ponownie: {steps.name}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.equal"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"url\" ; {steps.target} ; JSONString ] ; [ \"name\" ; {steps.name} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"sha256\" ; {steps.sha} ; JSONString ] ; [ \"replaced\" ; {steps.exists} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Usuń plik tymczasowy",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.temp"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.UploadSFTP\" ; Auftraege::Datei ; \"sftp://server.example.com/eingang/\" ; \"muster\" ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "41fa5f27f88b20366dc0901faa99aba7c4cfc7b5c09e654f19eb8477cbba269c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-downloadsftpfolder",
+      "name": "Custom.Web.DownloadSFTPFolder",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Pobierz folder SFTP",
+      "description": "Pobiera nowe pliki z folderu na serwerze SFTP lub FTPS. Znane i już istniejące pliki pomija, na serwerze niczego nie zmienia. Wymaga MBS FileMaker Plugin.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "download",
+        "mbs"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder na serwerze, np. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Nazwa użytkownika"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Hasło; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Folder na pliki; w razie potrzeby zostanie utworzony"
+        },
+        {
+          "name": "known",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "już znane nazwy plików, jedna w wierszu"
+        },
+        {
+          "name": "ending",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "tylko pliki z tym rozszerzeniem, np. .xml"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Odcisk MD5 serwera SFTP, 32 znaki bez dwukropków; puste: nie sprawdzaj"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 100,
+          "description": "najwyżej tyle plików"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na nieszyfrowane FTP, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od sftp:// ani ftps://. Bez szyfrowania hasło idzie przez sieć otwartym tekstem."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder na serwerze",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "curl",
+          "title": "Przygotuj przesyłanie",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "CURL.Release",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer",
+          "title": "Sprawdź certyfikat serwera",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyPeer",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer2",
+          "title": "Sprawdź nazwę w certyfikacie",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyHost",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              2
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "mac",
+          "title": "Działa na macOS?",
+          "calculate": "Get ( SystemPlatform ) = 1",
+          "type": "boolean"
+        },
+        {
+          "id": "ca",
+          "title": "Użyj certyfikatów macOS",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionCAInfo",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "/etc/ssl/cert.pem"
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.mac"
+            }
+          }
+        },
+        {
+          "id": "ca2",
+          "title": "Użyj certyfikatów systemu",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLOptions",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              16
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.mac"
+              }
+            }
+          }
+        },
+        {
+          "id": "fingerprint",
+          "title": "Odcisk bez dwukropków",
+          "calculate": "Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "hostkey",
+          "title": "Wymagaj odcisku serwera",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSHHostPublicKeyMD5",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.fingerprint"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.fingerprint"
+            }
+          }
+        },
+        {
+          "id": "wait1",
+          "title": "Czas na nawiązanie połączenia",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionConnectionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              10
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "wait2",
+          "title": "Czas na przesyłanie",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.timeout"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "name",
+          "title": "Nazwa użytkownika",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionUserName",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.user"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "word",
+          "title": "Hasło",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionPassword",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.password"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirurl",
+          "title": "Wybierz folder",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionURL",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.base"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dironly",
+          "title": "Wypisz tylko nazwy",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list1",
+          "title": "Odczytaj nazwy",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "code",
+          "title": "Numer błędu przesyłania",
+          "calculate": "If ( {steps.list1} = \"OK\" ; 0 ; GetAsNumber ( Left ( {steps.list1} ; Position ( {steps.list1} & \":\" ; \":\" ; 1 ; 1 ) - 1 ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Przerwij, gdy folderu nie można odczytać",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "names",
+          "title": "Przejmij nazwy",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirall",
+          "title": "Wypisz szczegółowo",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list2",
+          "title": "Odczytaj listę plików folderu",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "lines",
+          "title": "Przejmij listę plików folderu",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "localbase",
+          "title": "Folder na tym komputerze",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Utwórz folder",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          }
+        },
+        {
+          "id": "have",
+          "title": "Istniejące pliki",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "present",
+          "title": "Nazwy istniejących plików",
+          "calculate": "Let ( ~n = Min ( 20000 ; Let ( ~z = {steps.have} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( {steps.have} ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "fresh",
+          "title": "Nowe pliki",
+          "calculate": "Let ( [ ~l = Substitute ( {steps.names} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~z = ¶ & Substitute ( {steps.lines} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & ¶ ; ~b = {params.known} & ¶ & {steps.present} ; ~n = ValueCount ( ~l ) ; ~x = {params.ending} ] ; While ( [ ~i = 1 ; ~k = 0 ; ~r = \"\" ] ; ~i ≤ ~n and ~k < {params.limit} ; [ ~s = GetValue ( ~l ; ~i ) ; ~s = Let ( [ ~p = Substitute ( ~s ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~p = Position ( ~z ; \" \" & ~s & ¶ ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; \"\" ; Middle ( ~z ; Position ( ~z ; ¶ ; ~p ; -1 ) + 1 ; 200 ) ) ; ~ok = not IsEmpty ( ~s ) and ~s ≠ \".\" and ~s ≠ \"..\" and not Exact ( Left ( ~v ; 1 ) ; \"d\" ) and PatternCount ( Left ( ~v ; 40 ) ; \"<DIR>\" ) = 0 and IsEmpty ( FilterValues ( ~s ; ~b ) ) and ( IsEmpty ( ~x ) or Right ( ~s ; Length ( ~x ) ) = ~x ) ; ~r = If ( ~ok ; List ( ~r ; ~s ) ; ~r ) ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "files",
+          "title": "Pobierz każdy nowy plik",
+          "forEach": {
+            "ref": "steps.fresh"
+          },
+          "steps": [
+            {
+              "id": "fileurl",
+              "title": "Adres pliku",
+              "calculate": "{steps.base} & GetAsURLEncoded ( {loop.item} )",
+              "type": "text"
+            },
+            {
+              "id": "seturl",
+              "title": "Wybierz plik",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.SetOptionURL",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "steps.fileurl"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "load",
+              "title": "Pobierz plik",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.Perform",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "test": {
+                "result": "OK"
+              }
+            },
+            {
+              "id": "good",
+              "title": "Pobrano?",
+              "calculate": "{steps.load} = \"OK\"",
+              "type": "boolean"
+            },
+            {
+              "id": "data",
+              "title": "Przejmij zawartość",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.GetResultAsContainer",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "path",
+              "title": "Ścieżka docelowa",
+              "calculate": "{steps.localbase} & Substitute ( {loop.item} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Zapisz plik",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Zestaw wpis",
+              "calculate": "If ( {steps.good} ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"size\" ; GetAsNumber ( GetContainerAttribute ( {steps.data} ; \"fileSize\" ) ) ; JSONNumber ] ) ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"error\" ; {steps.load} ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.files"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.DownloadSFTPFolder\" ; \"sftp://server.example.com/ausgang/\" ; \"muster\" ; $kennwort ; \"/Users/erika/Documents/Eingang\" ; $bekannt )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "fc35ecbce67a491d50df04f3023c9d9f1b8c5e588bbade1279f5c8e2ac028244"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-checklinks",
+      "name": "Custom.Web.CheckLinks",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Sprawdź adresy internetowe",
+      "description": "Otwiera każdy adres z listy i zgłasza, które są dostępne, przekierowane, zablokowane lub nieaktywne. W miarę możliwości pobiera tylko nagłówki.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "links",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "links",
+          "type": "list",
+          "description": "Adresy internetowe, jeden w wierszu"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Sekundy na adres"
+        }
+      ],
+      "steps": [
+        {
+          "id": "unique",
+          "title": "Każdy adres tylko raz, najwyżej 300",
+          "calculate": "LeftValues ( UniqueValues ( {params.links} ) ; 300 )",
+          "type": "list"
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_NOBODY\" ; \"1\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "list",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.unique"
+          },
+          "steps": [
+            {
+              "id": "target",
+              "title": "Zastąp spacje w adresie",
+              "calculate": "Substitute ( Trim ( {loop.item} ) ; \" \" ; \"%20\" )",
+              "type": "text"
+            },
+            {
+              "id": "web",
+              "title": "Adres internetowy?",
+              "calculate": "Left ( {steps.target} ; 8 ) = \"https://\" or Left ( {steps.target} ; 7 ) = \"http://\"",
+              "type": "boolean"
+            },
+            {
+              "id": "ask",
+              "title": "Otwórz adres",
+              "if": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.web"
+                }
+              },
+              "then": [
+                {
+                  "id": "call",
+                  "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+                  "if": {
+                    "op": "ne",
+                    "left": {
+                      "ref": "steps.reset"
+                    },
+                    "right": "DE"
+                  },
+                  "then": [
+                    {
+                      "id": "head_en",
+                      "title": "Pobierz tylko nagłówki",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_en",
+                      "title": "Numer błędu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_GetLastError",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_en"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_en",
+                      "title": "Status serwera",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_ResponseCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_en",
+                      "title": "Cel przekierowania",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlGetInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_en",
+                      "title": "Pobrać ponownie w całości?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_en} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_en} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_en",
+                      "title": "Pobierz całą stronę, gdy serwer odmawia wysłania samych nagłówków",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_en"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_en",
+                          "title": "Zezwól na zawartość",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_en",
+                          "title": "Zwykłe żądanie",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_en",
+                          "title": "Pobierz stronę",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_en",
+                          "title": "Numer błędu",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_GetLastError",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_en",
+                          "title": "Status serwera",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_ResponseCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_en",
+                          "title": "Cel przekierowania",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlGetInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_en",
+                          "title": "Znów tylko nagłówki",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "id": "head_de",
+                      "title": "Pobierz tylko nagłówki",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_de",
+                      "title": "Numer błędu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HoleLetzeFehlerNr",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_de"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_de",
+                      "title": "Status serwera",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_AntwortCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_de",
+                      "title": "Cel przekierowania",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_HoleInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_de",
+                      "title": "Pobrać ponownie w całości?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_de} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_de} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_de",
+                      "title": "Pobierz całą stronę, gdy serwer odmawia wysłania samych nagłówków",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_de"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_de",
+                          "title": "Zezwól na zawartość",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_de",
+                          "title": "Zwykłe żądanie",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_de",
+                          "title": "Pobierz stronę",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_de",
+                          "title": "Numer błędu",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HoleLetzeFehlerNr",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_de",
+                          "title": "Status serwera",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_AntwortCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_de",
+                          "title": "Cel przekierowania",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_HoleInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_de",
+                          "title": "Znów tylko nagłówki",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "title": "Zestaw wpis",
+              "calculate": "Let ( [ ~z = {steps.again_en} or {steps.again_de} ; ~s = If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.status2_en} & {steps.status2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) ) ) ; ~c = If ( ~s > 0 ; 0 ; If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.curl2_en} & {steps.curl2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) ) ) ) ; ~w = If ( ~z ; {steps.where2_en} & {steps.where2_de} ; {steps.where_en} & {steps.where_de} ) ; ~a = Case ( not {steps.web} ; \"unsupported\" ; ~s ≥ 200 and ~s < 300 ; \"ok\" ; ~s ≥ 300 and ~s < 400 ; \"moved\" ; ~s = 401 or ~s = 403 ; \"restricted\" ; \"broken\" ) ] ; JSONSetElement ( \"{}\" ; [ \"url\" ; {loop.item} ; JSONString ] ; [ \"state\" ; ~a ; JSONString ] ; [ \"status\" ; ~s ; JSONNumber ] ; [ \"location\" ; If ( ~a = \"moved\" ; ~w ; \"\" ) ; JSONString ] ; [ \"text\" ; Case ( ~a = \"unsupported\" ; \"To nie jest adres internetowy\" ; ~a = \"ok\" ; \"dostępny\" ; ~a = \"moved\" ; \"przekierowany na\" & \" \" & ~w ; ~a = \"restricted\" ; \"tylko po zalogowaniu lub zablokowany\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat serwera jest nieprawidłowy.\" ; ~s = 404 or ~s = 410 ; \"Ten adres nie istnieje na serwerze.\" ; ~s = 429 ; \"Zbyt wiele żądań w krótkim czasie.\" ; ~s ≥ 500 ; \"Awaria serwera.\" ; \"Nieoczekiwana odpowiedź.\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( ~l = {steps.list} ; JSONSetElement ( \"{}\" ; [ \"ok\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"ok\\\"\" ) ; JSONNumber ] ; [ \"moved\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"moved\\\"\" ) ; JSONNumber ] ; [ \"restricted\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"restricted\\\"\" ) ; JSONNumber ] ; [ \"broken\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"broken\\\"\" ) ; JSONNumber ] ; [ \"unsupported\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"unsupported\\\"\" ) ; JSONNumber ] ; [ \"links\" ; ~l ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.CheckLinks\" ; $adressen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "eb76b9de357464b7723b7b1fe38a6aa6c373624eb6013734a50472113c2e9e51"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-readfeed",
+      "name": "Custom.Web.ReadFeed",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Odczytaj kanał RSS",
+      "description": "Pobiera kanał w formacie RSS lub Atom i zwraca tytuł, datę, link i streszczenie każdego wpisu, w takiej kolejności jak w kanale.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rss",
+        "atom",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, zaczyna się od https://"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "najwyżej tyle wpisów"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na http://, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Nazwa serwera",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Nazwa serwera do komunikatów",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od https://. Bez szyfrowania inni mogą odczytać dane w sieci: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "target",
+          "title": "Zastąp spacje w adresie",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_FOLLOWLOCATION\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_MAXREDIRS\" ; \"5\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_en",
+              "title": "Pobierz kanał",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Status serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "Nowy adres, jeśli go zmieniono",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_de",
+              "title": "Pobierz kanał",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Status serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "Nowy adres, jeśli go zmieniono",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Numer błędu przesyłania",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Status jako liczba",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Komunikat serwera",
+          "calculate": "\"<\"",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Nieudane?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Nie znaleziono serwera.\" ; {steps.curl} = 7 ; \"Serwer nie przyjmuje połączenia.\" ; {steps.curl} = 28 ; \"Serwer nie odpowiedział na czas.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Certyfikat serwera jest nieprawidłowy.\" ; {steps.curl} ≠ 0 ; \"Numer błędu przesyłania:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres się zmienił. Wpisz nowy:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Serwer odrzuca przesłane dane.\" ; {steps.status} = 401 ; \"Brak danych logowania lub są one błędne.\" ; {steps.status} = 403 ; \"Dostęp jest niedozwolony.\" ; {steps.status} = 404 ; \"Ten adres nie istnieje na serwerze.\" ; {steps.status} = 429 ; \"Zbyt wiele żądań w krótkim czasie.\" ; {steps.status} ≥ 500 ; \"Awaria serwera.\" ; \"Nieoczekiwana odpowiedź.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Przerwij przy błędzie",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Kanał jako plik",
+          "calculate": "If ( {steps.reset} = \"DE\" ; {steps.get_de} ; {steps.get_en} )",
+          "type": "container"
+        },
+        {
+          "id": "xml",
+          "title": "Uwzględnij kodowanie znaków",
+          "calculate": "If ( IsEmpty ( {steps.file} ) ; \"<rss/>\" ; Let ( [ ~u = TextDecode ( {steps.file} ; \"utf-8\" ) ; ~l = TextDecode ( {steps.file} ; \"iso-8859-1\" ) ; ~k = Left ( ~l ; 200 ) ; ~c = Lower ( Middle ( ~k ; Position ( ~k ; \"encoding=\" ; 1 ; 1 ) + 10 ; 12 ) ) ; ~c = Left ( ~c ; Position ( Substitute ( ~c & \"\\\"\" ; \"'\" ; \"\\\"\" ) ; \"\\\"\" ; 1 ; 1 ) - 1 ) ; ~t = Case ( PatternCount ( ~k ; \"encoding=\" ) = 0 or ~c = \"utf-8\" ; ~u ; TextDecode ( {steps.file} ; ~c ) ) ; ~t = Substitute ( ~t ; Char ( 65279 ) ; \"\" ) ; ~e = If ( Left ( Trim ( ~t ) ; 5 ) = \"<?xml\" ; Position ( ~t ; \"?>\" ; 1 ; 1 ) + 2 ; 1 ) ] ; Middle ( ~t ; ~e ; Length ( ~t ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "counted",
+          "title": "Policz wpisy",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "count(//*[local-name()='item' or local-name()='entry'])"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "nofeed",
+          "title": "Przerwij, jeśli to nie kanał RSS",
+          "fail": {
+            "code": "NO_FEED",
+            "message": {
+              "template": "Pod tym adresem nie ma kanału RSS: {steps.server}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "title",
+          "title": "Tytuł kanału",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "string(/*/*[local-name()='channel']/*[local-name()='title'] | /*[local-name()='feed']/*[local-name()='title'])"
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "numbers",
+          "title": "Numery wpisów",
+          "calculate": "Let ( ~n = Min ( 200 ; {params.limit} ; GetAsNumber ( {steps.counted} ) ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "items",
+          "title": "Odczytaj każdy wpis",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "head",
+              "title": "Tytuł",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='title'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "link",
+              "title": "Link",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and not(@href)][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "href",
+              "title": "Link (Atom)",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and (@rel='alternate' or not(@rel))][1]/@href)"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "published",
+              "title": "Data",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='pubDate' or local-name()='published' or local-name()='date'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "updated",
+              "title": "Data zmiany",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='updated'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "summary",
+              "title": "Streszczenie",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='description' or local-name()='summary' or local-name()='content'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Zestaw wpis",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Let ( [ ~t = Left ( Substitute ( {steps.head} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; JSONString ] ; [ \"date\" ; Let ( [ ~d = Trim ( List ( {steps.published} ; {steps.updated} ) ) ; ~d = GetValue ( ~d ; 1 ) ; ~k = Position ( ~d ; \",\" ; 1 ; 1 ) ; ~w = Substitute ( Trim ( Middle ( ~d ; ~k + 1 ; 60 ) ) ; [ \"  \" ; \" \" ] ; [ \" \" ; ¶ ] ) ; ~m = ( Position ( \"JanFebMarAprMayJunJulAugSepOctNovDec\" ; GetValue ( ~w ; 2 ) ; 1 ; 1 ) + 2 ) / 3 ; ~z = GetValue ( ~w ; 5 ) ; ~t = GetValue ( ~w ; 4 ) ] ; Case ( IsEmpty ( ~d ) ; \"\" ; Middle ( ~d ; 5 ; 1 ) = \"-\" ; ~d ; ~m ≥ 1 and ~m = Int ( ~m ) ; GetValue ( ~w ; 3 ) & \"-\" & Right ( \"0\" & ~m ; 2 ) & \"-\" & Right ( \"0\" & GetValue ( ~w ; 1 ) ; 2 ) & \"T\" & ~t & If ( Length ( ~t ) = 5 ; \":00\" ; \"\" ) & Case ( Left ( ~z ; 1 ) = \"+\" or Left ( ~z ; 1 ) = \"-\" ; Left ( ~z ; 3 ) & \":\" & Right ( ~z ; 2 ) ; ~z = \"EST\" or ~z = \"CDT\" ; \"-05:00\" ; ~z = \"EDT\" ; \"-04:00\" ; ~z = \"CST\" or ~z = \"MDT\" ; \"-06:00\" ; ~z = \"MST\" or ~z = \"PDT\" ; \"-07:00\" ; ~z = \"PST\" ; \"-08:00\" ; \"Z\" ) ; ~d ) ) ; JSONString ] ; [ \"link\" ; Trim ( If ( IsEmpty ( {steps.link} ) ; {steps.href} ; {steps.link} ) ) ; JSONString ] ; [ \"summary\" ; Left ( Let ( [ ~t = Left ( Substitute ( {steps.summary} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; 500 ) ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Trim ( {steps.title} ) ; JSONString ] ; [ \"items\" ; {steps.items} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.ReadFeed\" ; \"https://www.example.com/feed/\" ; 10 )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "a845261a4cbab339719c026c2bbae75f4761ef3052b35ffb983971c97ac37ea1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-notifychat",
+      "name": "Custom.Web.NotifyChat",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wiadomość do Teams, Slack lub Mattermost",
+      "description": "Wysyła wiadomość z tytułem, tekstem i linkiem na przychodzący webhook usługi Teams, Slack, Mattermost, Rocket.Chat, Google Chat lub Discord. Usługę workflow rozpoznaje po adresie.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "teams",
+        "slack",
+        "webhook",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres webhooka; jest tajny i znajduje się tylko tutaj"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst wiadomości"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Tytuł"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Adres internetowy, do którego odsyła wiadomość"
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": false,
+          "default": "Otwórz",
+          "description": "Tekst linku"
+        },
+        {
+          "name": "service",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "teams, slack, mattermost, rocketchat, googlechat lub discord; puste: rozpoznaj po adresie"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Nazwa serwera",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "kind",
+          "title": "Usługa",
+          "calculate": "Let ( [ ~h = \".\" & Lower ( {steps.host} ) ; ~d = Lower ( Trim ( {params.service} ) ) ; ~e = Case ( Right ( ~h ; 16 ) = \".hooks.slack.com\" ; \"slack\" ; Right ( ~h ; 12 ) = \".discord.com\" ; \"discord\" ; Right ( ~h ; 20 ) = \".chat.googleapis.com\" ; \"googlechat\" ; PatternCount ( ~h ; \".webhook.office.com\" ) or PatternCount ( ~h ; \".logic.azure.com\" ) or PatternCount ( ~h ; \".powerplatform.com\" ) ; \"teams\" ; \"mattermost\" ) ] ; If ( IsEmpty ( ~d ) ; ~e ; ~d ) )",
+          "type": "text"
+        },
+        {
+          "id": "ok",
+          "title": "Usługa znana?",
+          "calculate": "{steps.kind} = \"teams\" or {steps.kind} = \"slack\" or {steps.kind} = \"mattermost\" or {steps.kind} = \"rocketchat\" or {steps.kind} = \"googlechat\" or {steps.kind} = \"discord\"",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Przerwij przy nieznanej usłudze",
+          "fail": {
+            "code": "SERVICE",
+            "message": {
+              "template": "Workflow nie zna tej usługi: {params.service}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.ok"
+              }
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Wiadomość w formacie usługi",
+          "calculate": "Let ( [ ~d = {steps.kind} ; ~x = ~d = \"slack\" ; ~m = Substitute ( {params.text} ; Char ( 13 ) ; Char ( 10 ) ) ; ~t = {params.title} ; ~u = {params.link} ; ~l = If ( IsEmpty ( {params.label} ) ; ~u ; {params.label} ) ; ~m = If ( ~x ; Substitute ( ~m ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~m ) ; ~t = If ( ~x ; Substitute ( ~t ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~t ) ; ~fett = If ( ~x or ~d = \"googlechat\" or ~d = \"rocketchat\" ; \"*\" ; \"**\" ) ; ~k = If ( IsEmpty ( ~t ) ; \"\" ; ~fett & ~t & ~fett & Char ( 10 ) ) ; ~v = Case ( IsEmpty ( ~u ) ; \"\" ; ~x or ~d = \"googlechat\" ; Char ( 10 ) & \"<\" & ~u & \"|\" & ~l & \">\" ; Char ( 10 ) & \"[\" & ~l & \"](\" & ~u & \")\" ) ; ~voll = ~k & If ( ~d = \"discord\" and Length ( ~k & ~m & ~v ) > 1950 ; Left ( ~m ; 1900 - Length ( ~k & ~v ) ) & \" …\" ; ~m ) & ~v ; ~a = JSONSetElement ( \"{}\" ; [ \"$schema\" ; \"http://adaptivecards.io/schemas/adaptive-card.json\" ; JSONString ] ; [ \"type\" ; \"AdaptiveCard\" ; JSONString ] ; [ \"version\" ; \"1.4\" ; JSONString ] ; [ \"body\" ; \"[]\" ; JSONArray ] ) ; ~b = If ( IsEmpty ( ~t ) ; \"[]\" ; JSONSetElement ( \"[]\" ; \"[0]\" ; \"{\\\"type\\\":\\\"TextBlock\\\",\\\"weight\\\":\\\"Bolder\\\",\\\"size\\\":\\\"Medium\\\",\\\"wrap\\\":true}\" ; JSONObject ) ) ; ~b = If ( IsEmpty ( ~t ) ; ~b ; JSONSetElement ( ~b ; \"[0].text\" ; ~t ; JSONString ) ) ; ~i = If ( IsEmpty ( ~t ) ; 0 ; 1 ) ; ~b = JSONSetElement ( ~b ; [ \"[\" & ~i & \"].type\" ; \"TextBlock\" ; JSONString ] ; [ \"[\" & ~i & \"].text\" ; ~m ; JSONString ] ; [ \"[\" & ~i & \"].wrap\" ; 1 ; JSONBoolean ] ) ; ~a = JSONSetElement ( ~a ; \"body\" ; ~b ; JSONArray ) ; ~a = If ( IsEmpty ( ~u ) ; ~a ; JSONSetElement ( ~a ; [ \"actions[0].type\" ; \"Action.OpenUrl\" ; JSONString ] ; [ \"actions[0].title\" ; ~l ; JSONString ] ; [ \"actions[0].url\" ; ~u ; JSONString ] ) ) ] ; Case ( ~d = \"teams\" ; JSONSetElement ( \"{}\" ; [ \"type\" ; \"message\" ; JSONString ] ; [ \"attachments[0].contentType\" ; \"application/vnd.microsoft.card.adaptive\" ; JSONString ] ; [ \"attachments[0].content\" ; ~a ; JSONObject ] ) ; ~d = \"discord\" ; JSONSetElement ( \"{}\" ; [ \"content\" ; ~voll ; JSONString ] ; [ \"allowed_mentions.parse\" ; \"[]\" ; JSONArray ] ) ; JSONSetElement ( \"{}\" ; \"text\" ; ~voll ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"sent\" ; 1 ; JSONBoolean ] ; [ \"service\" ; {steps.kind} ; JSONString ] ; [ \"answer\" ; {steps.answer} ; JSONObject ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.NotifyChat\" ; $webhook ; \"Auftrag 4711 ist versandbereit.\" ; \"Lager\" ; \"https://www.example.com/auftrag/4711\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "5233fc8dabb0b5b8c1485eec0b8f7acbbcada0953783478ed061fa25e4e53d9e"
+      }
+    }
+  ]
+}

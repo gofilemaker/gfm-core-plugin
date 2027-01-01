@@ -1,0 +1,39 @@
+[
+  {
+    "account": "3400",
+    "name": "Wareneingang 19 %",
+    "key": "9",
+    "rate": 19
+  },
+  {
+    "account": "3300",
+    "name": "Wareneingang 7 %",
+    "key": "8",
+    "rate": 7
+  },
+  {
+    "account": "4930",
+    "name": "Bürobedarf",
+    "key": "9",
+    "rate": 19
+  },
+  {
+    "account": "4805",
+    "name": "Reparatur und Instandhaltung von Betriebsausstattung",
+    "key": "9",
+    "rate": 19,
+    "hint": "auch Montage und Wartung"
+  },
+  {
+    "account": "4730",
+    "name": "Ausgangsfrachten und Anfahrt",
+    "key": "9",
+    "rate": 19
+  },
+  {
+    "account": "4360",
+    "name": "Versicherungen",
+    "key": "",
+    "rate": 0
+  }
+]

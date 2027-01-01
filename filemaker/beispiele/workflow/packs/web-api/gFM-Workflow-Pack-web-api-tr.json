@@ -1,0 +1,5648 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Web ve API",
+  "x-pack": {
+    "id": "web-api",
+    "version": "1.0.0",
+    "title": "Web ve API",
+    "description": "Web hizmetleri ve sunucular için on iş akışı: JSON alma ve gönderme, sayfaları toplama, oturum açma, imzalama, SFTP ile dosya aktarma, bağlantıları denetleme, RSS akışlarını okuma, Teams, Slack ve diğer hizmetlere ileti gönderme. Ücretsiz BaseElements eklentisi, bir iş akışı için MBS gerekir.",
+    "language": "tr"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-getjson",
+      "name": "Custom.Web.GetJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "REST API’den veri al",
+      "description": "JSON alır, sertifikayı ve durumu denetler, geçici bir sorunda kısa bir aradan sonra yeniden dener. Hatalar açık metinle, sunucunun iletisiyle birlikte bildirilir.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "JSON olarak üst bilgiler, ör. kimlik doğrulama için",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "attempts",
+          "type": "number",
+          "required": false,
+          "default": 3,
+          "description": "en çok bu kadar deneme, 1 ile 5 arası"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Sunucunun adı",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "İletiler için sunucu adı",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres https:// ile başlamıyor. Şifreleme olmadan ağdaki başka kişiler verileri okuyabilir: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "headers",
+          "title": "Üst bilgileri tamamla",
+          "calculate": "Let ( ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; If ( not IsEmpty ( FilterValues ( JSONListKeys ( ~h ; \"\" ) ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Üst bilgilerin adları",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "target",
+          "title": "Adresteki boşlukları değiştir",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "tries",
+          "title": "Al, sorun olursa yeniden dene",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 5,
+          "steps": [
+            {
+              "id": "wait",
+              "title": "Bekleme süresi, milisaniye olarak",
+              "calculate": "Let ( ~s = Filter ( {steps.after_en} & {steps.after_de} ; \"0123456789\" ) ; 1000 * Min ( 10 ; Max ( 2 ^ ( {loop.index} - 2 ) ; If ( Length ( ~s ) < 4 ; GetAsNumber ( ~s ) ; 0 ) ) ) )",
+              "type": "number",
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              }
+            },
+            {
+              "id": "pause",
+              "title": "Kısa süre bekle",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_Pause",
+                "arguments": [
+                  {
+                    "ref": "steps.wait"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "language",
+              "title": "BaseElements işlev adları: İngilizce veya Almanca",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "setoptions_en",
+                  "title": "Aktarımı ayarla",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_en",
+                      "title": "Ayarın değeri",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_en",
+                      "title": "Ayarı uygula",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlSetOption",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_en",
+                  "title": "Üst bilgileri ayarla",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_en",
+                      "title": "Üst bilginin değeri",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_en",
+                      "title": "Üst bilgiyi ayarla",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_SetCustomHeader",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_en",
+                  "title": "Verileri al",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_en",
+                  "title": "Hata numarası",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_GetLastError",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_en"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_en",
+                  "title": "Sunucunun durumu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_en",
+                  "title": "Sunucunun belirttiği bekleme süresi",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_en",
+                  "title": "Taşındıysa yeni adres",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "id": "reset_de",
+                  "title": "Aktarım seçeneklerini sıfırla",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                },
+                {
+                  "id": "setoptions_de",
+                  "title": "Aktarımı ayarla",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_de",
+                      "title": "Ayarın değeri",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_de",
+                      "title": "Ayarı uygula",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_OptionSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_de",
+                  "title": "Üst bilgileri ayarla",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_de",
+                      "title": "Üst bilginin değeri",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_de",
+                      "title": "Üst bilgiyi ayarla",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_de",
+                  "title": "Verileri al",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_de",
+                  "title": "Hata numarası",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HoleLetzeFehlerNr",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_de"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_de",
+                  "title": "Sunucunun durumu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_de",
+                  "title": "Sunucunun belirttiği bekleme süresi",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_de",
+                  "title": "Taşındıysa yeni adres",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ]
+            },
+            {
+              "id": "curl",
+              "title": "Aktarımın hata numarası",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "status",
+              "title": "Sayı olarak durum",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "finished",
+              "title": "Bitti mi ya da deneme hakkı doldu mu?",
+              "calculate": "{loop.index} ≥ Min ( 5 ; {params.attempts} ) or not ( {steps.curl} = 6 or {steps.curl} = 7 or {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 56 or {steps.status} = 429 or {steps.status} = 500 or {steps.status} = 502 or {steps.status} = 503 or {steps.status} = 504 )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "body",
+          "title": "Sunucunun yanıtı",
+          "calculate": "Substitute ( {steps.get_en} & {steps.get_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Başarısız mı?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Sunucu bulunamadı.\" ; {steps.curl} = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; {steps.curl} = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Sunucunun sertifikası geçersiz.\" ; {steps.curl} ≠ 0 ; \"Aktarımın hata numarası:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres taşınmış. Lütfen yenisini girin:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Sunucu gönderilen bilgileri kabul etmiyor.\" ; {steps.status} = 401 ; \"Kimlik bilgileri eksik veya yanlış.\" ; {steps.status} = 403 ; \"Erişime izin verilmiyor.\" ; {steps.status} = 404 ; \"Bu adres sunucuda yok.\" ; {steps.status} = 429 ; \"Kısa sürede çok fazla istek gönderildi.\" ; {steps.status} ≥ 500 ; \"Sunucuda bir sorun var.\" ; \"Beklenmeyen yanıt.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Hata varsa durdur",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "isjson",
+          "title": "Yanıt JSON mu?",
+          "calculate": "{steps.status} = 204 or ( not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "nojson",
+          "title": "JSON değilse durdur",
+          "fail": {
+            "code": "NO_JSON",
+            "message": {
+              "template": "Yanıt JSON değil: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.isjson"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu aktar",
+          "calculate": "If ( IsEmpty ( {steps.body} ) ; \"{}\" ; {steps.body} )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.GetJSON\" ; \"https://api.example.com/v1/artikel?seite=1\" ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "a19b75ed0ca7ccccd444034b27d5ca330d7342ab5678074c38bd0de6910ad17e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-postjson",
+      "name": "Custom.Web.PostJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "REST API’ye veri gönder",
+      "description": "JSON’u veya form alanlarını POST, PUT veya PATCH ile gönderir ve yanıtı JSON olarak döndürür. Hatalar açık metinle, sunucunun iletisiyle birlikte bildirilir. Hiçbir şey iki kez ulaşmasın diye tek deneme yapılır.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "Gönderilecek JSON; Content-Type application/x-www-form-urlencoded ise form alanlarına dönüştürülür"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "JSON olarak üst bilgiler, ör. kimlik doğrulama için",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT veya PATCH"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Sunucunun adı",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "İletiler için sunucu adı",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres https:// ile başlamıyor. Şifreleme olmadan ağdaki başka kişiler verileri okuyabilir: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "verb",
+          "title": "Yöntemi denetle",
+          "calculate": "Let ( ~m = Upper ( Trim ( {params.method} ) ) ; If ( ~m = \"POST\" or ~m = \"PUT\" or ~m = \"PATCH\" ; ~m ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badmethod",
+          "title": "Yöntem bilinmiyorsa durdur",
+          "fail": {
+            "code": "METHOD",
+            "message": {
+              "template": "Yalnızca POST, PUT ve PATCH’e izin verilir; verilen yöntem: {params.method}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.verb"
+            }
+          }
+        },
+        {
+          "id": "valid",
+          "title": "JSON mu?",
+          "calculate": "not IsEmpty ( {params.body} ) and Left ( JSONFormatElements ( {params.body} ) ; 1 ) ≠ \"?\"",
+          "type": "boolean"
+        },
+        {
+          "id": "badjson",
+          "title": "JSON değilse durdur",
+          "fail": {
+            "code": "BODY_INVALID",
+            "message": {
+              "template": "Gönderilecek içerik geçerli JSON değil."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.valid"
+              }
+            }
+          }
+        },
+        {
+          "id": "headers",
+          "title": "Üst bilgileri tamamla",
+          "calculate": "Let ( [ ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; ~n = JSONListKeys ( ~h ; \"\" ) ; ~h = If ( not IsEmpty ( FilterValues ( ~n ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) ] ; If ( not IsEmpty ( FilterValues ( ~n ; \"Content-Type\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Content-Type\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Üst bilgilerin adları",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "form",
+          "title": "Form olarak gönderilsin mi?",
+          "calculate": "PatternCount ( JSONGetElement ( {steps.headers} ; GetValue ( FilterValues ( {steps.headernames} ; \"Content-Type\" ) ; 1 ) ) ; \"x-www-form-urlencoded\" ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "content",
+          "title": "Gönderilecek içerik",
+          "calculate": "If ( {steps.form} ; Let ( [ ~j = {params.body} ; ~k = JSONListKeys ( ~j ; \"\" ) ; ~n = Min ( 500 ; ValueCount ( ~k ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~s = GetValue ( ~k ; ~i ) ; ~r = ~r & If ( ~i > 1 ; \"&\" ; \"\" ) & GetAsURLEncoded ( ~s ) & \"=\" & GetAsURLEncoded ( Substitute ( JSONGetElement ( ~j ; \"['\" & ~s & \"']\" ) ; Char ( 13 ) ; Char ( 10 ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) ; Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "target",
+          "title": "Adresteki boşlukları değiştir",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_en",
+              "title": "Üst bilgileri ayarla",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_en",
+                  "title": "Üst bilginin değeri",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_en",
+                  "title": "Üst bilgiyi ayarla",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_SetCustomHeader",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_en",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_en",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTData",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_en",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_en",
+              "title": "Yanıtı aktar",
+              "calculate": "{steps.post_en} & {steps.put_en} & {steps.patch_en}",
+              "type": "text"
+            },
+            {
+              "id": "curl_en",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Sunucunun durumu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "Taşındıysa yeni adres",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Aktarım seçeneklerini sıfırla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_de",
+              "title": "Üst bilgileri ayarla",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_de",
+                  "title": "Üst bilginin değeri",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_de",
+                  "title": "Üst bilgiyi ayarla",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_de",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_de",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTDaten",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_de",
+              "title": "Verileri gönder",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_de",
+              "title": "Yanıtı aktar",
+              "calculate": "{steps.post_de} & {steps.put_de} & {steps.patch_de}",
+              "type": "text"
+            },
+            {
+              "id": "curl_de",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Sunucunun durumu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "Taşındıysa yeni adres",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Aktarımın hata numarası",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Sayı olarak durum",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Sunucunun yanıtı",
+          "calculate": "Substitute ( {steps.answer_en} & {steps.answer_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Başarısız mı?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Sunucu bulunamadı.\" ; {steps.curl} = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; {steps.curl} = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Sunucunun sertifikası geçersiz.\" ; {steps.curl} ≠ 0 ; \"Aktarımın hata numarası:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres taşınmış. Lütfen yenisini girin:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Sunucu gönderilen bilgileri kabul etmiyor.\" ; {steps.status} = 401 ; \"Kimlik bilgileri eksik veya yanlış.\" ; {steps.status} = 403 ; \"Erişime izin verilmiyor.\" ; {steps.status} = 404 ; \"Bu adres sunucuda yok.\" ; {steps.status} = 429 ; \"Kısa sürede çok fazla istek gönderildi.\" ; {steps.status} ≥ 500 ; \"Sunucuda bir sorun var.\" ; \"Beklenmeyen yanıt.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & If ( {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 55 or {steps.curl} = 56 or {steps.status} = 502 or {steps.status} = 504 ; \" \" & \"Verilerin ulaşıp ulaşmadığı belirsiz.\" ; \"\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Hata varsa durdur",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu aktar",
+          "calculate": "Case ( IsEmpty ( {steps.body} ) ; \"{}\" ; PatternCount ( \"{[\" ; Left ( Trim ( {steps.body} ) ; 1 ) ) and not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" ; {steps.body} ; JSONSetElement ( \"{}\" ; \"text\" ; {steps.body} ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.PostJSON\" ; \"https://api.example.com/v1/kunden\" ; $json ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "52f49e7641e5cc9c246bce464995ef697c8a7c468cb81cf1eec6a3481d309f69"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-allpages",
+      "name": "Custom.Web.AllPages",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Sonuçları sayfa sayfa topla",
+      "description": "Bir API’yi sayfa sayfa sorgular ve tüm sonuçları tek bir listede birleştirir. Sayfa numaralarını, sonraki sayfanın bağlantısını veya devam belirteçlerini izler.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "items",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Yanıttaki listenin yolu, ör. data.items; boş: otomatik bul"
+        },
+        {
+          "name": "next",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonraki sayfanın bağlantısının veya belirtecinin yolu, ör. links.next; boş: sayfa numaralarını kullan"
+        },
+        {
+          "name": "page",
+          "type": "text",
+          "required": false,
+          "default": "page",
+          "description": "Sayfa veya belirteç parametresinin adı"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "İlk sayfanın numarası"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "JSON olarak üst bilgiler, ör. kimlik doğrulama için",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "maxPages",
+          "type": "number",
+          "required": false,
+          "default": 50,
+          "description": "en çok bu kadar sayfa, 200’e kadar"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Sunucunun adı",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "İletiler için sunucu adı",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres https:// ile başlamıyor. Şifreleme olmadan ağdaki başka kişiler verileri okuyabilir: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "origin",
+          "title": "Yol olmadan adres",
+          "calculate": "Left ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 2 ) & {steps.host}",
+          "type": "text"
+        },
+        {
+          "id": "limit",
+          "title": "En yüksek sayfa sayısı",
+          "calculate": "Max ( 1 ; Min ( 200 ; {params.maxPages} ) )",
+          "type": "number"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayfa al",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 201,
+          "steps": [
+            {
+              "id": "toomany",
+              "title": "Sona ulaşılmıyorsa durdur",
+              "fail": {
+                "code": "TOO_MANY_PAGES",
+                "message": {
+                  "template": "{params.maxPages} sayfadan sonra hâlâ sona ulaşılmadı. Lütfen maxPages değerini artırın veya sorguyu daraltın."
+                }
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": {
+                  "ref": "steps.limit"
+                }
+              }
+            },
+            {
+              "id": "address",
+              "title": "Sayfanın adresi",
+              "calculate": "Let ( [ ~u = {params.url} ; ~t = If ( PatternCount ( ~u ; \"?\" ) ; \"&\" ; \"?\" ) & {params.page} & \"=\" ] ; Case ( not IsEmpty ( {params.next} ) ; Case ( {loop.index} = 1 ; ~u ; Left ( {steps.more} ; 8 ) = \"https://\" or Left ( {steps.more} ; 7 ) = \"http://\" ; {steps.more} ; Left ( {steps.more} ; 1 ) = \"/\" ; {steps.origin} & {steps.more} ; ~u & ~t & GetAsURLEncoded ( {steps.more} ) ) ; ~u & ~t & ( {params.start} + {loop.index} - 1 ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "foreign",
+              "title": "Başka sunucu mu?",
+              "calculate": "Let ( [ ~r = Substitute ( Middle ( {steps.address} ; Position ( {steps.address} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ≠ {steps.host} or Left ( {steps.address} ; 5 ) ≠ Left ( {params.url} ; 5 )",
+              "type": "boolean"
+            },
+            {
+              "id": "leave",
+              "title": "Üst bilgiler başka bir sunucuya gitmeden durdur",
+              "fail": {
+                "code": "OTHER_SERVER",
+                "message": {
+                  "template": "Sonraki sayfa başka bir sunucuda. Kimlik bilgileriniz oraya gitmesin diye durduruldu."
+                }
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.foreign"
+                }
+              }
+            },
+            {
+              "id": "answer",
+              "title": "Sayfayı al",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Web.GetJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.address"
+                  },
+                  {
+                    "ref": "params.headers"
+                  },
+                  3,
+                  {
+                    "ref": "params.timeout"
+                  },
+                  {
+                    "ref": "params.unencrypted"
+                  }
+                ]
+              },
+              "type": "json",
+              "test": {
+                "result": "[]"
+              }
+            },
+            {
+              "id": "found",
+              "title": "Sayfadaki liste",
+              "calculate": "Let ( [ ~a = {steps.answer} ; ~p = If ( IsEmpty ( {params.items} ) ; While ( [ ~k = List ( \"items\" ; \"data\" ; \"results\" ; \"value\" ; \"records\" ; \"entries\" ; \"content\" ) ; ~i = 1 ; ~r = \"\" ] ; ~i ≤ 7 and IsEmpty ( ~r ) ; [ ~r = If ( Left ( JSONGetElement ( ~a ; GetValue ( ~k ; ~i ) ) ; 1 ) = \"[\" ; GetValue ( ~k ; ~i ) ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) ; {params.items} ) ; ~l = If ( Left ( Trim ( ~a ) ; 1 ) = \"[\" ; JSONFormatElements ( ~a ) ; JSONFormatElements ( JSONGetElement ( ~a ; ~p ) ) ) ] ; If ( Left ( ~l ; 1 ) = \"[\" ; ~l ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "nolist",
+              "title": "Liste yoksa durdur",
+              "fail": {
+                "code": "NO_LIST",
+                "message": {
+                  "template": "Yanıtta liste yok. Lütfen yolu items parametresinde belirtin."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.found"
+                }
+              }
+            },
+            {
+              "id": "same",
+              "title": "Yeni bir şey yok mu?",
+              "calculate": "{steps.found} = \"[]\" or ( {loop.index} > 1 and Exact ( {steps.found} ; {steps.previous} ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "all",
+              "title": "Önceki sonuçlara ekle",
+              "calculate": "Case ( {steps.same} ; {steps.all} ; IsEmpty ( {steps.all} ) ; {steps.found} ; Left ( {steps.all} ; Length ( {steps.all} ) - 1 ) & \",\" & Middle ( {steps.found} ; 2 ; Length ( {steps.found} ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "previous",
+              "title": "Sayfayı sakla",
+              "calculate": "{steps.found}",
+              "type": "text"
+            },
+            {
+              "id": "before",
+              "title": "Son bağlantıyı sakla",
+              "calculate": "{steps.more}",
+              "type": "text"
+            },
+            {
+              "id": "more",
+              "title": "Sonraki sayfanın bağlantısı",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; \"\" ; Let ( ~m = JSONGetElement ( {steps.answer} ; {params.next} ) ; If ( Left ( ~m ; 1 ) = \"?\" ; \"\" ; ~m ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "finished",
+              "title": "Son sayfa mı?",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; {steps.same} ; IsEmpty ( {steps.more} ) or Exact ( {steps.more} ; {steps.before} ) )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Sonucu aktar",
+          "calculate": "If ( IsEmpty ( {steps.all} ) ; \"[]\" ; {steps.all} )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.AllPages\" ; \"https://api.example.com/v1/artikel\" ; \"data\" ; \"links.next\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "39848e6ff5d6e49157aff30a758e0d923b26b0a45017748bc3bfc58b9f9e9b59"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-oauthtoken",
+      "name": "Custom.Web.OAuthToken",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Erişim belirteci al",
+      "description": "OAuth 2.0’a göre istemci kimliği ve gizli anahtarla oturum açar, belirteci ve geçerlilik bitişini döndürür. Belirtilen zaman, zamanında yenileyebilmeniz için gerçek bitişten bir dakika öncedir.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "oauth",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "clientId",
+          "type": "text",
+          "description": "İstemci kimliği"
+        },
+        {
+          "name": "clientSecret",
+          "type": "text",
+          "description": "İstemci gizli anahtarı; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "istenen izinler, boşlukla ayrılmış"
+        },
+        {
+          "name": "basic",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Kimlik bilgilerini form yerine üst bilgide Basic kimlik doğrulaması olarak gönder"
+        },
+        {
+          "name": "extra",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "ek alanlar, ör. audience veya refresh_token",
+          "example": "{ \"audience\" : \"https://api.example.com\" }"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "fields",
+          "title": "Form alanları",
+          "calculate": "Let ( [ ~f = JSONSetElement ( \"{}\" ; \"grant_type\" ; \"client_credentials\" ; JSONString ) ; ~f = If ( {params.basic} ; ~f ; JSONSetElement ( ~f ; [ \"client_id\" ; {params.clientId} ; JSONString ] ; [ \"client_secret\" ; {params.clientSecret} ; JSONString ] ) ) ; ~f = If ( IsEmpty ( {params.scope} ) ; ~f ; JSONSetElement ( ~f ; \"scope\" ; {params.scope} ; JSONString ) ) ; ~e = If ( IsEmpty ( {params.extra} ) ; \"{}\" ; {params.extra} ) ; ~k = JSONListKeys ( ~e ; \"\" ) ; ~n = ValueCount ( ~k ) ] ; While ( [ ~i = 1 ; ~r = ~f ] ; ~i ≤ ~n ; [ ~r = JSONSetElement ( ~r ; GetValue ( ~k ; ~i ) ; JSONGetElement ( ~e ; GetValue ( ~k ; ~i ) ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "head",
+          "title": "Üst bilgiler",
+          "calculate": "Let ( ~h = JSONSetElement ( \"{}\" ; \"Content-Type\" ; \"application/x-www-form-urlencoded\" ; JSONString ) ; If ( {params.basic} ; JSONSetElement ( ~h ; \"Authorization\" ; \"Basic \" & Base64EncodeRFC ( 4648 ; GetAsURLEncoded ( {params.clientId} ) & \":\" & GetAsURLEncoded ( {params.clientSecret} ) ) ; JSONString ) ; ~h ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "Oturum aç",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.fields"
+              },
+              {
+                "ref": "steps.head"
+              },
+              "POST",
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"access_token\":\"-\",\"expires_in\":3600}"
+          }
+        },
+        {
+          "id": "token",
+          "title": "Yanıttaki belirteç",
+          "calculate": "JSONGetElement ( {steps.answer} ; \"access_token\" )",
+          "type": "text"
+        },
+        {
+          "id": "notoken",
+          "title": "Belirteç yoksa durdur",
+          "fail": {
+            "code": "NO_TOKEN",
+            "message": {
+              "template": "Yanıtta belirteç (access_token) yok."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.token"
+            }
+          }
+        },
+        {
+          "id": "seconds",
+          "title": "Geçerlilik süresi, saniye olarak",
+          "calculate": "GetAsNumber ( JSONGetElement ( {steps.answer} ; \"expires_in\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "until",
+          "title": "Yenileme zamanı",
+          "calculate": "If ( {steps.seconds} > 0 ; GetAsNumber ( Get ( CurrentTimestamp ) ) + Max ( 0 ; {steps.seconds} - 60 ) ; \"\" )",
+          "type": "number"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~z = GetAsTimestamp ( {steps.until} ) ; ~d = GetAsDate ( ~z ) ; ~x = {steps.seconds} > 0 ; ~t = JSONGetElement ( {steps.answer} ; \"token_type\" ) ; ~r = JSONGetElement ( {steps.answer} ; \"refresh_token\" ) ; ~j = JSONSetElement ( \"{}\" ; [ \"token\" ; {steps.token} ; JSONString ] ; [ \"type\" ; If ( IsEmpty ( ~t ) ; \"Bearer\" ; ~t ) ; JSONString ] ; [ \"scope\" ; JSONGetElement ( {steps.answer} ; \"scope\" ) ; JSONString ] ; [ \"header\" ; \"Bearer \" & {steps.token} ; JSONString ] ; [ \"expiresIn\" ; If ( ~x ; {steps.seconds} ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ; [ \"validUntil\" ; If ( ~x ; Year ( ~d ) & \"-\" & Right ( \"0\" & Month ( ~d ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~d ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Minute ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Int ( Seconds ( ~z ) ) ; 2 ) ; \"\" ) ; JSONString ] ; [ \"serial\" ; If ( ~x ; Int ( {steps.until} ) ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ) ] ; If ( IsEmpty ( ~r ) ; ~j ; JSONSetElement ( ~j ; \"refreshToken\" ; ~r ; JSONString ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.OAuthToken\" ; \"https://login.example.com/oauth/token\" ; $kennung ; $geheimnis )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "97881d433f670fe055e85aca46502f0c6084b6232e274c47acfc9bbcbb2ed666"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-signedrequest",
+      "name": "Custom.Web.SignedRequest",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "İmzalı istek",
+      "description": "JSON’u HMAC ile imzalar ve gönderir. Neyin imzalanacağını ve imzanın hangi üst bilgide yer alacağını, ödeme ve mağaza hizmetlerinin gereklerine göre yer tutucularla siz belirlersiniz.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "hmac",
+        "signature",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "Gönderilecek JSON"
+        },
+        {
+          "name": "secret",
+          "type": "text",
+          "description": "gizli anahtar; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{\"X-Signature\":\"{{signature}}\"}",
+          "description": "{{signature}}, {{timestamp}} ve {{uuid}} yer tutucularını içeren üst bilgiler",
+          "example": "{ \"X-Hub-Signature-256\" : \"sha256={{signature}}\" }"
+        },
+        {
+          "name": "sign",
+          "type": "text",
+          "required": false,
+          "default": "{{body}}",
+          "description": "neyin imzalanacağı; {{body}}, {{timestamp}}, {{uuid}}, {{method}} ve {{path}} ile"
+        },
+        {
+          "name": "algorithm",
+          "type": "text",
+          "required": false,
+          "default": "SHA256",
+          "description": "SHA256, SHA384, SHA512 veya SHA1"
+        },
+        {
+          "name": "encoding",
+          "type": "text",
+          "required": false,
+          "default": "hex",
+          "description": "hex veya base64"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT veya PATCH"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "content",
+          "title": "Gönderildiği biçimiyle JSON",
+          "calculate": "Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "known",
+          "title": "Algoritma biliniyor mu?",
+          "calculate": "not IsEmpty ( FilterValues ( {params.algorithm} ; List ( \"SHA256\" ; \"SHA384\" ; \"SHA512\" ; \"SHA1\" ) ) ) and ( {params.encoding} = \"hex\" or {params.encoding} = \"base64\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Algoritma bilinmiyorsa durdur",
+          "fail": {
+            "code": "ALGORITHM",
+            "message": {
+              "template": "İmzanın algoritması veya kodlaması bilinmiyor: {params.algorithm}, {params.encoding}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "values",
+          "title": "Yer tutucuların değerleri",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ; ~w = Middle ( ~u ; Position ( ~u ; \"://\" ; 1 ; 1 ) + 3 + Length ( ~h ) ; 9999 ) ] ; JSONSetElement ( \"{}\" ; [ \"body\" ; {steps.content} ; JSONString ] ; [ \"timestamp\" ; GetAsText ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) - 62135596800 ) ; JSONString ] ; [ \"uuid\" ; Lower ( Get ( UUID ) ) ; JSONString ] ; [ \"method\" ; Upper ( {params.method} ) ; JSONString ] ; [ \"path\" ; If ( IsEmpty ( ~w ) ; \"/\" ; ~w ) ; JSONString ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "İmzalanacak metin",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.sign"
+              },
+              {
+                "ref": "steps.values"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "signature",
+          "title": "İmzayı oluştur",
+          "calculate": "Let ( ~s = CryptAuthCode ( Substitute ( {steps.message} ; Char ( 13 ) ; Char ( 10 ) ) ; {params.algorithm} ; {params.secret} ) ; If ( {params.encoding} = \"hex\" ; Lower ( HexEncode ( ~s ) ) ; Base64EncodeRFC ( 4648 ; ~s ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "values2",
+          "title": "İmzayı ekle",
+          "calculate": "JSONSetElement ( {steps.values} ; \"signature\" ; {steps.signature} ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "filled",
+          "title": "Üst bilgileri doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.headers"
+              },
+              {
+                "ref": "steps.values2"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "İsteği gönder",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.content"
+              },
+              {
+                "ref": "steps.filled"
+              },
+              {
+                "ref": "params.method"
+              },
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.SignedRequest\" ; \"https://api.example.com/zahlung\" ; $json ; $schluessel )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "91c5de9e9e34706c5a6b90da1b33edeca3c78d57dc09912eab25f419d9372b1e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-uploadsftp",
+      "name": "Custom.Web.UploadSFTP",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Dosyayı SFTP ile gönder",
+      "description": "Bir dosyayı SFTP veya FTPS sunucusuna yükler, denetim için geri indirir ve sağlama toplamını karşılaştırır. Değiştirilmelerine izin vermediğiniz sürece var olan dosyalar kalır.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "upload",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak dosya"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Sunucudaki klasör, ör. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Kullanıcı adı"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Parola; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sunucudaki dosya adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "SFTP sunucusunun MD5 parmak izi, iki nokta olmadan 32 karakter; boş: denetleme"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "var olan dosyayı değiştir"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "şifrelenmemiş FTP’ye de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres sftp:// veya ftps:// ile başlamıyor. Şifreleme olmadan parola ağda açık gider."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Sunucudaki klasör",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.file} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "If ( {steps.ispath} ; Let ( [ ~p = Substitute ( {params.file} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; GetContainerAttribute ( {params.file} ; \"filename\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "name",
+          "title": "Sunucudaki dosya adı",
+          "calculate": "Substitute ( Case ( not IsEmpty ( {params.name} ) ; {params.name} ; IsEmpty ( {steps.source} ) or {steps.source} = \"?\" ; \"Dosya\" ; {steps.source} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Dosyayı oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.file"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Dosyayı hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.file} )",
+          "type": "container"
+        },
+        {
+          "id": "sha",
+          "title": "Sağlama toplamı",
+          "calculate": "Lower ( HexEncode ( CryptDigest ( {steps.content} ; \"SHA256\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "temp",
+          "title": "Geçici dosya",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Dosyayı geçici olarak kaydet",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ]
+          }
+        },
+        {
+          "id": "target",
+          "title": "Hedef adres",
+          "calculate": "{steps.base} & GetAsURLEncoded ( {steps.name} )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_en",
+              "title": "Yalnızca adları listele",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_en",
+              "title": "Sunucudaki klasörü oku",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_en",
+              "title": "Yeniden tam dosyalara dön",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Aktarım seçeneklerini sıfırla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_de",
+              "title": "Yalnızca adları listele",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_de",
+              "title": "Sunucudaki klasörü oku",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_de",
+              "title": "Yeniden tam dosyalara dön",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "title": "Aktarımın hata numarası",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Klasör okunamıyorsa durdur",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "exists",
+          "title": "Zaten var mı?",
+          "calculate": "not IsEmpty ( FilterValues ( {steps.name} ; Substitute ( {steps.names_en} & {steps.names_de} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "keep",
+          "title": "Dosya zaten varsa durdur",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Sunucuda bu adda bir dosya zaten var: {steps.name}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.exists"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "transfer",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "upload_en",
+              "title": "Dosyayı yükle",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_UploadFile",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_en",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_en",
+              "title": "Dosyayı denetim için geri indir",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ],
+          "else": [
+            {
+              "id": "upload_de",
+              "title": "Dosyayı yükle",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_HochladenDatei",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_de",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_de",
+              "title": "Dosyayı denetim için geri indir",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ]
+        },
+        {
+          "id": "code2",
+          "title": "Aktarımın hata numarası",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.uploadcurl_en} & {steps.uploadcurl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why2",
+          "title": "Nedenin açıklaması",
+          "calculate": "If ( {steps.upload_en} & {steps.upload_de} = \"?\" and {steps.code2} = 0 ; \"Aktarım başarısız oldu.\" ; Let ( ~c = {steps.code2} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "notsent",
+          "title": "Aktarım başarısızsa durdur",
+          "fail": {
+            "code": "UPLOAD_FAILED",
+            "message": {
+              "template": "{steps.why2}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why2"
+            }
+          }
+        },
+        {
+          "id": "equal",
+          "title": "Sunucudaki kopya değişmemiş mi?",
+          "calculate": "Case ( {steps.upload_en} & {steps.upload_de} = \"TEST\" ; True ; {steps.reset} = \"DE\" ; Lower ( HexEncode ( CryptDigest ( {steps.back_de} ; \"SHA256\" ) ) ) = {steps.sha} ; Lower ( HexEncode ( CryptDigest ( {steps.back_en} ; \"SHA256\" ) ) ) = {steps.sha} )",
+          "type": "boolean"
+        },
+        {
+          "id": "different",
+          "title": "Kopya farklıysa durdur",
+          "fail": {
+            "code": "VERIFY_FAILED",
+            "message": {
+              "template": "Sunucudaki dosya özgün dosyayla aynı değil. Lütfen yeniden gönderin: {steps.name}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.equal"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"url\" ; {steps.target} ; JSONString ] ; [ \"name\" ; {steps.name} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"sha256\" ; {steps.sha} ; JSONString ] ; [ \"replaced\" ; {steps.exists} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Geçici dosyayı sil",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.temp"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.UploadSFTP\" ; Auftraege::Datei ; \"sftp://server.example.com/eingang/\" ; \"muster\" ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "597dab1eeb55f7401882a6657cfedd727cfd48e98cf71f59c2ff9c64bcc878e6"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-downloadsftpfolder",
+      "name": "Custom.Web.DownloadSFTPFolder",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "SFTP klasörünü indir",
+      "description": "SFTP veya FTPS sunucusundaki bir klasörden yeni dosyaları indirir. Bilinen ve zaten var olan dosyaları atlar, sunucuda hiçbir şeyi değiştirmez. MBS FileMaker Plugin gerekir.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "download",
+        "mbs"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Sunucudaki klasör, ör. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Kullanıcı adı"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Parola; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Dosyalar için klasör; gerekirse oluşturulur"
+        },
+        {
+          "name": "known",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "zaten bilinen dosya adları, her satırda bir tane"
+        },
+        {
+          "name": "ending",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "yalnızca bu uzantılı dosyalar, ör. .xml"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "SFTP sunucusunun MD5 parmak izi, iki nokta olmadan 32 karakter; boş: denetleme"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 100,
+          "description": "en çok bu kadar dosya"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "şifrelenmemiş FTP’ye de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres sftp:// veya ftps:// ile başlamıyor. Şifreleme olmadan parola ağda açık gider."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Sunucudaki klasör",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "curl",
+          "title": "Aktarımı hazırla",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "CURL.Release",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer",
+          "title": "Sunucu sertifikasını denetle",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyPeer",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer2",
+          "title": "Sertifikadaki adı denetle",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyHost",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              2
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "mac",
+          "title": "macOS’te mi çalışıyor?",
+          "calculate": "Get ( SystemPlatform ) = 1",
+          "type": "boolean"
+        },
+        {
+          "id": "ca",
+          "title": "macOS sertifikalarını kullan",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionCAInfo",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "/etc/ssl/cert.pem"
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.mac"
+            }
+          }
+        },
+        {
+          "id": "ca2",
+          "title": "Sistem sertifikalarını kullan",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLOptions",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              16
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.mac"
+              }
+            }
+          }
+        },
+        {
+          "id": "fingerprint",
+          "title": "İki nokta olmadan parmak izi",
+          "calculate": "Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "hostkey",
+          "title": "Sunucunun parmak izini iste",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSHHostPublicKeyMD5",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.fingerprint"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.fingerprint"
+            }
+          }
+        },
+        {
+          "id": "wait1",
+          "title": "Bağlantı kurma süresi",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionConnectionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              10
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "wait2",
+          "title": "Aktarım süresi",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.timeout"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "name",
+          "title": "Kullanıcı adı",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionUserName",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.user"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "word",
+          "title": "Parola",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionPassword",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.password"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirurl",
+          "title": "Klasörü seç",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionURL",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.base"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dironly",
+          "title": "Yalnızca adları listele",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list1",
+          "title": "Adları oku",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "code",
+          "title": "Aktarımın hata numarası",
+          "calculate": "If ( {steps.list1} = \"OK\" ; 0 ; GetAsNumber ( Left ( {steps.list1} ; Position ( {steps.list1} & \":\" ; \":\" ; 1 ; 1 ) - 1 ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Klasör okunamıyorsa durdur",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "names",
+          "title": "Adları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirall",
+          "title": "Ayrıntılı listele",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list2",
+          "title": "Klasör listesini oku",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "lines",
+          "title": "Klasör listesini aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "localbase",
+          "title": "Bu bilgisayardaki klasör",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Klasör oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          }
+        },
+        {
+          "id": "have",
+          "title": "Var olan dosyalar",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "present",
+          "title": "Var olan dosyaların adları",
+          "calculate": "Let ( ~n = Min ( 20000 ; Let ( ~z = {steps.have} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( {steps.have} ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "fresh",
+          "title": "Yeni dosyalar",
+          "calculate": "Let ( [ ~l = Substitute ( {steps.names} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~z = ¶ & Substitute ( {steps.lines} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & ¶ ; ~b = {params.known} & ¶ & {steps.present} ; ~n = ValueCount ( ~l ) ; ~x = {params.ending} ] ; While ( [ ~i = 1 ; ~k = 0 ; ~r = \"\" ] ; ~i ≤ ~n and ~k < {params.limit} ; [ ~s = GetValue ( ~l ; ~i ) ; ~s = Let ( [ ~p = Substitute ( ~s ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~p = Position ( ~z ; \" \" & ~s & ¶ ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; \"\" ; Middle ( ~z ; Position ( ~z ; ¶ ; ~p ; -1 ) + 1 ; 200 ) ) ; ~ok = not IsEmpty ( ~s ) and ~s ≠ \".\" and ~s ≠ \"..\" and not Exact ( Left ( ~v ; 1 ) ; \"d\" ) and PatternCount ( Left ( ~v ; 40 ) ; \"<DIR>\" ) = 0 and IsEmpty ( FilterValues ( ~s ; ~b ) ) and ( IsEmpty ( ~x ) or Right ( ~s ; Length ( ~x ) ) = ~x ) ; ~r = If ( ~ok ; List ( ~r ; ~s ) ; ~r ) ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "files",
+          "title": "Her yeni dosyayı indir",
+          "forEach": {
+            "ref": "steps.fresh"
+          },
+          "steps": [
+            {
+              "id": "fileurl",
+              "title": "Dosyanın adresi",
+              "calculate": "{steps.base} & GetAsURLEncoded ( {loop.item} )",
+              "type": "text"
+            },
+            {
+              "id": "seturl",
+              "title": "Dosyayı seç",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.SetOptionURL",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "steps.fileurl"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "load",
+              "title": "Dosyayı indir",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.Perform",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "test": {
+                "result": "OK"
+              }
+            },
+            {
+              "id": "good",
+              "title": "İndirildi mi?",
+              "calculate": "{steps.load} = \"OK\"",
+              "type": "boolean"
+            },
+            {
+              "id": "data",
+              "title": "İçeriği aktar",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.GetResultAsContainer",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "path",
+              "title": "Hedef yol",
+              "calculate": "{steps.localbase} & Substitute ( {loop.item} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Dosyayı kaydet",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "If ( {steps.good} ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"size\" ; GetAsNumber ( GetContainerAttribute ( {steps.data} ; \"fileSize\" ) ) ; JSONNumber ] ) ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"error\" ; {steps.load} ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.files"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.DownloadSFTPFolder\" ; \"sftp://server.example.com/ausgang/\" ; \"muster\" ; $kennwort ; \"/Users/erika/Documents/Eingang\" ; $bekannt )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "dbe5ee84b7ff36270092d49b118b3a35c66d5205c549e4d6cec6e7158afd2931"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-checklinks",
+      "name": "Custom.Web.CheckLinks",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Web adreslerini denetle",
+      "description": "Listedeki her adresi açar ve hangisinin erişilebilir, yönlendirilmiş, engellenmiş veya geçersiz olduğunu bildirir. Mümkünse yalnızca üst bilgileri yükler.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "links",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "links",
+          "type": "list",
+          "description": "Web adresleri, her satırda bir tane"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Adres başına saniye"
+        }
+      ],
+      "steps": [
+        {
+          "id": "unique",
+          "title": "Her adres yalnızca bir kez, en çok 300",
+          "calculate": "LeftValues ( UniqueValues ( {params.links} ) ; 300 )",
+          "type": "list"
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_NOBODY\" ; \"1\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Aktarım seçeneklerini sıfırla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "list",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.unique"
+          },
+          "steps": [
+            {
+              "id": "target",
+              "title": "Adresteki boşlukları değiştir",
+              "calculate": "Substitute ( Trim ( {loop.item} ) ; \" \" ; \"%20\" )",
+              "type": "text"
+            },
+            {
+              "id": "web",
+              "title": "Web adresi mi?",
+              "calculate": "Left ( {steps.target} ; 8 ) = \"https://\" or Left ( {steps.target} ; 7 ) = \"http://\"",
+              "type": "boolean"
+            },
+            {
+              "id": "ask",
+              "title": "Adresi aç",
+              "if": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.web"
+                }
+              },
+              "then": [
+                {
+                  "id": "call",
+                  "title": "BaseElements işlev adları: İngilizce veya Almanca",
+                  "if": {
+                    "op": "ne",
+                    "left": {
+                      "ref": "steps.reset"
+                    },
+                    "right": "DE"
+                  },
+                  "then": [
+                    {
+                      "id": "head_en",
+                      "title": "Yalnızca üst bilgileri al",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_en",
+                      "title": "Hata numarası",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_GetLastError",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_en"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_en",
+                      "title": "Sunucunun durumu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_ResponseCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_en",
+                      "title": "Yönlendirme hedefi",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlGetInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_en",
+                      "title": "Tümü yeniden alınsın mı?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_en} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_en} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_en",
+                      "title": "Sunucu yalnızca üst bilgileri göndermeyi reddederse tüm sayfayı al",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_en"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_en",
+                          "title": "İçeriğe izin ver",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_en",
+                          "title": "Normal istek",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_en",
+                          "title": "Sayfayı al",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_en",
+                          "title": "Hata numarası",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_GetLastError",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_en",
+                          "title": "Sunucunun durumu",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_ResponseCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_en",
+                          "title": "Yönlendirme hedefi",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlGetInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_en",
+                          "title": "Yeniden yalnızca üst bilgilere dön",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "id": "head_de",
+                      "title": "Yalnızca üst bilgileri al",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_de",
+                      "title": "Hata numarası",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HoleLetzeFehlerNr",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_de"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_de",
+                      "title": "Sunucunun durumu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_AntwortCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_de",
+                      "title": "Yönlendirme hedefi",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_HoleInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_de",
+                      "title": "Tümü yeniden alınsın mı?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_de} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_de} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_de",
+                      "title": "Sunucu yalnızca üst bilgileri göndermeyi reddederse tüm sayfayı al",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_de"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_de",
+                          "title": "İçeriğe izin ver",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_de",
+                          "title": "Normal istek",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_de",
+                          "title": "Sayfayı al",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_de",
+                          "title": "Hata numarası",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HoleLetzeFehlerNr",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_de",
+                          "title": "Sunucunun durumu",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_AntwortCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_de",
+                          "title": "Yönlendirme hedefi",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_HoleInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_de",
+                          "title": "Yeniden yalnızca üst bilgilere dön",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "Let ( [ ~z = {steps.again_en} or {steps.again_de} ; ~s = If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.status2_en} & {steps.status2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) ) ) ; ~c = If ( ~s > 0 ; 0 ; If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.curl2_en} & {steps.curl2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) ) ) ) ; ~w = If ( ~z ; {steps.where2_en} & {steps.where2_de} ; {steps.where_en} & {steps.where_de} ) ; ~a = Case ( not {steps.web} ; \"unsupported\" ; ~s ≥ 200 and ~s < 300 ; \"ok\" ; ~s ≥ 300 and ~s < 400 ; \"moved\" ; ~s = 401 or ~s = 403 ; \"restricted\" ; \"broken\" ) ] ; JSONSetElement ( \"{}\" ; [ \"url\" ; {loop.item} ; JSONString ] ; [ \"state\" ; ~a ; JSONString ] ; [ \"status\" ; ~s ; JSONNumber ] ; [ \"location\" ; If ( ~a = \"moved\" ; ~w ; \"\" ) ; JSONString ] ; [ \"text\" ; Case ( ~a = \"unsupported\" ; \"Web adresi değil\" ; ~a = \"ok\" ; \"erişilebilir\" ; ~a = \"moved\" ; \"yönlendirildiği adres\" & \" \" & ~w ; ~a = \"restricted\" ; \"yalnızca oturum açılarak erişilebilir veya engellenmiş\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası geçersiz.\" ; ~s = 404 or ~s = 410 ; \"Bu adres sunucuda yok.\" ; ~s = 429 ; \"Kısa sürede çok fazla istek gönderildi.\" ; ~s ≥ 500 ; \"Sunucuda bir sorun var.\" ; \"Beklenmeyen yanıt.\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( ~l = {steps.list} ; JSONSetElement ( \"{}\" ; [ \"ok\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"ok\\\"\" ) ; JSONNumber ] ; [ \"moved\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"moved\\\"\" ) ; JSONNumber ] ; [ \"restricted\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"restricted\\\"\" ) ; JSONNumber ] ; [ \"broken\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"broken\\\"\" ) ; JSONNumber ] ; [ \"unsupported\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"unsupported\\\"\" ) ; JSONNumber ] ; [ \"links\" ; ~l ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.CheckLinks\" ; $adressen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "2e5fba9598f85f247d7b4d65d23252f6f6dff1166f123504d9f8faf7282500d8"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-readfeed",
+      "name": "Custom.Web.ReadFeed",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "RSS akışını oku",
+      "description": "RSS veya Atom biçimindeki bir akışı alır ve her öğenin başlığını, tarihini, bağlantısını ve özetini akıştaki sırayla döndürür.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rss",
+        "atom",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Adres, https:// ile başlar"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "en çok bu kadar öğe"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "http:// adreslerine de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Sunucunun adı",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "İletiler için sunucu adı",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres https:// ile başlamıyor. Şifreleme olmadan ağdaki başka kişiler verileri okuyabilir: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "target",
+          "title": "Adresteki boşlukları değiştir",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_FOLLOWLOCATION\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_MAXREDIRS\" ; \"5\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_en",
+              "title": "Akışı al",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Sunucunun durumu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "Taşındıysa yeni adres",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Aktarım seçeneklerini sıfırla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_de",
+              "title": "Akışı al",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Sunucunun durumu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "Taşındıysa yeni adres",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Aktarımın hata numarası",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Sayı olarak durum",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Sunucunun iletisi",
+          "calculate": "\"<\"",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Başarısız mı?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"Sunucu bulunamadı.\" ; {steps.curl} = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; {steps.curl} = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"Sunucunun sertifikası geçersiz.\" ; {steps.curl} ≠ 0 ; \"Aktarımın hata numarası:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"Adres taşınmış. Lütfen yenisini girin:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"Sunucu gönderilen bilgileri kabul etmiyor.\" ; {steps.status} = 401 ; \"Kimlik bilgileri eksik veya yanlış.\" ; {steps.status} = 403 ; \"Erişime izin verilmiyor.\" ; {steps.status} = 404 ; \"Bu adres sunucuda yok.\" ; {steps.status} = 429 ; \"Kısa sürede çok fazla istek gönderildi.\" ; {steps.status} ≥ 500 ; \"Sunucuda bir sorun var.\" ; \"Beklenmeyen yanıt.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Hata varsa durdur",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Dosya olarak akış",
+          "calculate": "If ( {steps.reset} = \"DE\" ; {steps.get_de} ; {steps.get_en} )",
+          "type": "container"
+        },
+        {
+          "id": "xml",
+          "title": "Karakter kümesini dikkate al",
+          "calculate": "If ( IsEmpty ( {steps.file} ) ; \"<rss/>\" ; Let ( [ ~u = TextDecode ( {steps.file} ; \"utf-8\" ) ; ~l = TextDecode ( {steps.file} ; \"iso-8859-1\" ) ; ~k = Left ( ~l ; 200 ) ; ~c = Lower ( Middle ( ~k ; Position ( ~k ; \"encoding=\" ; 1 ; 1 ) + 10 ; 12 ) ) ; ~c = Left ( ~c ; Position ( Substitute ( ~c & \"\\\"\" ; \"'\" ; \"\\\"\" ) ; \"\\\"\" ; 1 ; 1 ) - 1 ) ; ~t = Case ( PatternCount ( ~k ; \"encoding=\" ) = 0 or ~c = \"utf-8\" ; ~u ; TextDecode ( {steps.file} ; ~c ) ) ; ~t = Substitute ( ~t ; Char ( 65279 ) ; \"\" ) ; ~e = If ( Left ( Trim ( ~t ) ; 5 ) = \"<?xml\" ; Position ( ~t ; \"?>\" ; 1 ; 1 ) + 2 ; 1 ) ] ; Middle ( ~t ; ~e ; Length ( ~t ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "counted",
+          "title": "Öğeleri say",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "count(//*[local-name()='item' or local-name()='entry'])"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "nofeed",
+          "title": "RSS akışı değilse durdur",
+          "fail": {
+            "code": "NO_FEED",
+            "message": {
+              "template": "Bu adreste RSS akışı yok: {steps.server}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "title",
+          "title": "Akışın başlığı",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "string(/*/*[local-name()='channel']/*[local-name()='title'] | /*[local-name()='feed']/*[local-name()='title'])"
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "numbers",
+          "title": "Öğelerin numaraları",
+          "calculate": "Let ( ~n = Min ( 200 ; {params.limit} ; GetAsNumber ( {steps.counted} ) ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "items",
+          "title": "Her öğeyi oku",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "head",
+              "title": "Başlık",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='title'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "link",
+              "title": "Bağlantı",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and not(@href)][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "href",
+              "title": "Bağlantı (Atom)",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and (@rel='alternate' or not(@rel))][1]/@href)"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "published",
+              "title": "Tarih",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='pubDate' or local-name()='published' or local-name()='date'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "updated",
+              "title": "Değişiklik tarihi",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='updated'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "summary",
+              "title": "Özet",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='description' or local-name()='summary' or local-name()='content'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Let ( [ ~t = Left ( Substitute ( {steps.head} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; JSONString ] ; [ \"date\" ; Let ( [ ~d = Trim ( List ( {steps.published} ; {steps.updated} ) ) ; ~d = GetValue ( ~d ; 1 ) ; ~k = Position ( ~d ; \",\" ; 1 ; 1 ) ; ~w = Substitute ( Trim ( Middle ( ~d ; ~k + 1 ; 60 ) ) ; [ \"  \" ; \" \" ] ; [ \" \" ; ¶ ] ) ; ~m = ( Position ( \"JanFebMarAprMayJunJulAugSepOctNovDec\" ; GetValue ( ~w ; 2 ) ; 1 ; 1 ) + 2 ) / 3 ; ~z = GetValue ( ~w ; 5 ) ; ~t = GetValue ( ~w ; 4 ) ] ; Case ( IsEmpty ( ~d ) ; \"\" ; Middle ( ~d ; 5 ; 1 ) = \"-\" ; ~d ; ~m ≥ 1 and ~m = Int ( ~m ) ; GetValue ( ~w ; 3 ) & \"-\" & Right ( \"0\" & ~m ; 2 ) & \"-\" & Right ( \"0\" & GetValue ( ~w ; 1 ) ; 2 ) & \"T\" & ~t & If ( Length ( ~t ) = 5 ; \":00\" ; \"\" ) & Case ( Left ( ~z ; 1 ) = \"+\" or Left ( ~z ; 1 ) = \"-\" ; Left ( ~z ; 3 ) & \":\" & Right ( ~z ; 2 ) ; ~z = \"EST\" or ~z = \"CDT\" ; \"-05:00\" ; ~z = \"EDT\" ; \"-04:00\" ; ~z = \"CST\" or ~z = \"MDT\" ; \"-06:00\" ; ~z = \"MST\" or ~z = \"PDT\" ; \"-07:00\" ; ~z = \"PST\" ; \"-08:00\" ; \"Z\" ) ; ~d ) ) ; JSONString ] ; [ \"link\" ; Trim ( If ( IsEmpty ( {steps.link} ) ; {steps.href} ; {steps.link} ) ) ; JSONString ] ; [ \"summary\" ; Left ( Let ( [ ~t = Left ( Substitute ( {steps.summary} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; 500 ) ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Trim ( {steps.title} ) ; JSONString ] ; [ \"items\" ; {steps.items} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.ReadFeed\" ; \"https://www.example.com/feed/\" ; 10 )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "f0c8bab74d8a2c2b08199db7784354d069887afac0b85746e18ee88d5bfe5abe"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-notifychat",
+      "name": "Custom.Web.NotifyChat",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Teams, Slack veya Mattermost’a ileti",
+      "description": "Başlık, metin ve bağlantı içeren bir iletiyi Teams, Slack, Mattermost, Rocket.Chat, Google Chat veya Discord’un gelen webhook’una gönderir. İş akışı, hizmeti adresinden tanır.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "teams",
+        "slack",
+        "webhook",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Webhook adresi; gizlidir ve yalnızca burada bulunur"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "İletinin metni"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Başlık"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "İletinin bağlantı verdiği web adresi"
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": false,
+          "default": "Aç",
+          "description": "Bağlantının metni"
+        },
+        {
+          "name": "service",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "teams, slack, mattermost, rocketchat, googlechat veya discord; boş: adresten tanı"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Sunucunun adı",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "kind",
+          "title": "Hizmet",
+          "calculate": "Let ( [ ~h = \".\" & Lower ( {steps.host} ) ; ~d = Lower ( Trim ( {params.service} ) ) ; ~e = Case ( Right ( ~h ; 16 ) = \".hooks.slack.com\" ; \"slack\" ; Right ( ~h ; 12 ) = \".discord.com\" ; \"discord\" ; Right ( ~h ; 20 ) = \".chat.googleapis.com\" ; \"googlechat\" ; PatternCount ( ~h ; \".webhook.office.com\" ) or PatternCount ( ~h ; \".logic.azure.com\" ) or PatternCount ( ~h ; \".powerplatform.com\" ) ; \"teams\" ; \"mattermost\" ) ] ; If ( IsEmpty ( ~d ) ; ~e ; ~d ) )",
+          "type": "text"
+        },
+        {
+          "id": "ok",
+          "title": "Hizmet biliniyor mu?",
+          "calculate": "{steps.kind} = \"teams\" or {steps.kind} = \"slack\" or {steps.kind} = \"mattermost\" or {steps.kind} = \"rocketchat\" or {steps.kind} = \"googlechat\" or {steps.kind} = \"discord\"",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Hizmet bilinmiyorsa durdur",
+          "fail": {
+            "code": "SERVICE",
+            "message": {
+              "template": "İş akışı bu hizmeti tanımıyor: {params.service}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.ok"
+              }
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Hizmetin biçiminde ileti",
+          "calculate": "Let ( [ ~d = {steps.kind} ; ~x = ~d = \"slack\" ; ~m = Substitute ( {params.text} ; Char ( 13 ) ; Char ( 10 ) ) ; ~t = {params.title} ; ~u = {params.link} ; ~l = If ( IsEmpty ( {params.label} ) ; ~u ; {params.label} ) ; ~m = If ( ~x ; Substitute ( ~m ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~m ) ; ~t = If ( ~x ; Substitute ( ~t ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~t ) ; ~fett = If ( ~x or ~d = \"googlechat\" or ~d = \"rocketchat\" ; \"*\" ; \"**\" ) ; ~k = If ( IsEmpty ( ~t ) ; \"\" ; ~fett & ~t & ~fett & Char ( 10 ) ) ; ~v = Case ( IsEmpty ( ~u ) ; \"\" ; ~x or ~d = \"googlechat\" ; Char ( 10 ) & \"<\" & ~u & \"|\" & ~l & \">\" ; Char ( 10 ) & \"[\" & ~l & \"](\" & ~u & \")\" ) ; ~voll = ~k & If ( ~d = \"discord\" and Length ( ~k & ~m & ~v ) > 1950 ; Left ( ~m ; 1900 - Length ( ~k & ~v ) ) & \" …\" ; ~m ) & ~v ; ~a = JSONSetElement ( \"{}\" ; [ \"$schema\" ; \"http://adaptivecards.io/schemas/adaptive-card.json\" ; JSONString ] ; [ \"type\" ; \"AdaptiveCard\" ; JSONString ] ; [ \"version\" ; \"1.4\" ; JSONString ] ; [ \"body\" ; \"[]\" ; JSONArray ] ) ; ~b = If ( IsEmpty ( ~t ) ; \"[]\" ; JSONSetElement ( \"[]\" ; \"[0]\" ; \"{\\\"type\\\":\\\"TextBlock\\\",\\\"weight\\\":\\\"Bolder\\\",\\\"size\\\":\\\"Medium\\\",\\\"wrap\\\":true}\" ; JSONObject ) ) ; ~b = If ( IsEmpty ( ~t ) ; ~b ; JSONSetElement ( ~b ; \"[0].text\" ; ~t ; JSONString ) ) ; ~i = If ( IsEmpty ( ~t ) ; 0 ; 1 ) ; ~b = JSONSetElement ( ~b ; [ \"[\" & ~i & \"].type\" ; \"TextBlock\" ; JSONString ] ; [ \"[\" & ~i & \"].text\" ; ~m ; JSONString ] ; [ \"[\" & ~i & \"].wrap\" ; 1 ; JSONBoolean ] ) ; ~a = JSONSetElement ( ~a ; \"body\" ; ~b ; JSONArray ) ; ~a = If ( IsEmpty ( ~u ) ; ~a ; JSONSetElement ( ~a ; [ \"actions[0].type\" ; \"Action.OpenUrl\" ; JSONString ] ; [ \"actions[0].title\" ; ~l ; JSONString ] ; [ \"actions[0].url\" ; ~u ; JSONString ] ) ) ] ; Case ( ~d = \"teams\" ; JSONSetElement ( \"{}\" ; [ \"type\" ; \"message\" ; JSONString ] ; [ \"attachments[0].contentType\" ; \"application/vnd.microsoft.card.adaptive\" ; JSONString ] ; [ \"attachments[0].content\" ; ~a ; JSONObject ] ) ; ~d = \"discord\" ; JSONSetElement ( \"{}\" ; [ \"content\" ; ~voll ; JSONString ] ; [ \"allowed_mentions.parse\" ; \"[]\" ; JSONArray ] ) ; JSONSetElement ( \"{}\" ; \"text\" ; ~voll ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"sent\" ; 1 ; JSONBoolean ] ; [ \"service\" ; {steps.kind} ; JSONString ] ; [ \"answer\" ; {steps.answer} ; JSONObject ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.NotifyChat\" ; $webhook ; \"Auftrag 4711 ist versandbereit.\" ; \"Lager\" ; \"https://www.example.com/auftrag/4711\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "ccf1d423f0f21cc30a0ec070dbe142143c784c2f0a93b71d0da76b84bec092b7"
+      }
+    }
+  ]
+}

@@ -1,0 +1,5648 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Web and APIs",
+  "x-pack": {
+    "id": "web-api",
+    "version": "1.0.0",
+    "title": "Web and APIs",
+    "description": "Ten workflows for web services and servers: fetch and send JSON, collect pages, sign in, sign requests, transfer files by SFTP, check links, read feeds and send messages to Teams, Slack and others. Requires the free BaseElements plug-in; one workflow requires MBS.",
+    "language": "en"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-getjson",
+      "name": "Custom.Web.GetJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fetch data from a REST API",
+      "description": "Fetches JSON, checks certificate and status and, if there is a temporary problem, tries again after a short pause. Errors are reported in plain language, with the server’s message.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Headers as JSON, e.g. for authentication",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "attempts",
+          "type": "number",
+          "required": false,
+          "default": 3,
+          "description": "Maximum number of attempts, 1 to 5"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Name of the server",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Server name for messages",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with https://. Without encryption, others on the network can read the data: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Transfer settings",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Names of the settings",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "headers",
+          "title": "Complete headers",
+          "calculate": "Let ( ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; If ( not IsEmpty ( FilterValues ( JSONListKeys ( ~h ; \"\" ) ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Names of the headers",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "target",
+          "title": "Replace spaces in the address",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "tries",
+          "title": "Fetch, retry if there is a problem",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 5,
+          "steps": [
+            {
+              "id": "wait",
+              "title": "Pause in milliseconds",
+              "calculate": "Let ( ~s = Filter ( {steps.after_en} & {steps.after_de} ; \"0123456789\" ) ; 1000 * Min ( 10 ; Max ( 2 ^ ( {loop.index} - 2 ) ; If ( Length ( ~s ) < 4 ; GetAsNumber ( ~s ) ; 0 ) ) ) )",
+              "type": "number",
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              }
+            },
+            {
+              "id": "pause",
+              "title": "Wait briefly",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_Pause",
+                "arguments": [
+                  {
+                    "ref": "steps.wait"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": 1
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "language",
+              "title": "BaseElements function names: English or German",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "setoptions_en",
+                  "title": "Configure transfer",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_en",
+                      "title": "Value of the setting",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_en",
+                      "title": "Apply setting",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlSetOption",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_en",
+                  "title": "Set headers",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_en",
+                      "title": "Value of the header",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_en",
+                      "title": "Set header",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_SetCustomHeader",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_en",
+                  "title": "Fetch data",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_en",
+                  "title": "Error number",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_GetLastError",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_en"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_en",
+                  "title": "Server status",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_en",
+                  "title": "Waiting time stated by the server",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_en",
+                  "title": "New address, if moved",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_ResponseHeaders",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "id": "reset_de",
+                  "title": "Reset transfer options",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                },
+                {
+                  "id": "setoptions_de",
+                  "title": "Configure transfer",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_de",
+                      "title": "Value of the setting",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_de",
+                      "title": "Apply setting",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_OptionSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "setheaders_de",
+                  "title": "Set headers",
+                  "forEach": {
+                    "ref": "steps.headernames"
+                  },
+                  "steps": [
+                    {
+                      "id": "headervalue_de",
+                      "title": "Value of the header",
+                      "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setheader_de",
+                      "title": "Set header",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.headervalue_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "get_de",
+                  "title": "Fetch data",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": "?"
+                  },
+                  "test": {
+                    "result": "{}"
+                  }
+                },
+                {
+                  "id": "curl_de",
+                  "title": "Error number",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HoleLetzeFehlerNr",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "when": {
+                    "op": "eq",
+                    "left": {
+                      "ref": "steps.get_de"
+                    },
+                    "right": "?"
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                },
+                {
+                  "id": "status_de",
+                  "title": "Server status",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortCode",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": "0"
+                  },
+                  "test": {
+                    "result": "200"
+                  }
+                },
+                {
+                  "id": "after_de",
+                  "title": "Waiting time stated by the server",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Retry-After"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                },
+                {
+                  "id": "where_de",
+                  "title": "New address, if moved",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_AntwortKopfzeile",
+                    "arguments": [
+                      "Location"
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "onError": {
+                    "value": ""
+                  },
+                  "test": {
+                    "result": ""
+                  }
+                }
+              ]
+            },
+            {
+              "id": "curl",
+              "title": "Error number of the transfer",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "status",
+              "title": "Status as number",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "finished",
+              "title": "Done, or no further attempt?",
+              "calculate": "{loop.index} ≥ Min ( 5 ; {params.attempts} ) or not ( {steps.curl} = 6 or {steps.curl} = 7 or {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 56 or {steps.status} = 429 or {steps.status} = 500 or {steps.status} = 502 or {steps.status} = 503 or {steps.status} = 504 )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "body",
+          "title": "Response from the server",
+          "calculate": "Substitute ( {steps.get_en} & {steps.get_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Failed?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Reason in words",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"The server was not found.\" ; {steps.curl} = 7 ; \"The server does not accept the connection.\" ; {steps.curl} = 28 ; \"The server did not respond in time.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"The server’s certificate is invalid.\" ; {steps.curl} ≠ 0 ; \"Error number of the transfer:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"The address has changed. Please enter the new one:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"The server rejects the data.\" ; {steps.status} = 401 ; \"The sign-in details are missing or wrong.\" ; {steps.status} = 403 ; \"Access is not allowed.\" ; {steps.status} = 404 ; \"This address does not exist on the server.\" ; {steps.status} = 429 ; \"Too many requests in a short time.\" ; {steps.status} ≥ 500 ; \"There is a problem on the server.\" ; \"Unexpected response.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Stop on error",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "isjson",
+          "title": "Is the response JSON?",
+          "calculate": "{steps.status} = 204 or ( not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "nojson",
+          "title": "Stop if it is not JSON",
+          "fail": {
+            "code": "NO_JSON",
+            "message": {
+              "template": "The response is not JSON: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.isjson"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Take over result",
+          "calculate": "If ( IsEmpty ( {steps.body} ) ; \"{}\" ; {steps.body} )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.GetJSON\" ; \"https://api.example.com/v1/artikel?seite=1\" ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "96421f8ea3f35379689f8868e630bfee94daa672b9c5a61a010d9e6e84822495"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-postjson",
+      "name": "Custom.Web.PostJSON",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Send data to a REST API",
+      "description": "Sends JSON or form fields with POST, PUT or PATCH and returns the response as JSON. Errors are reported in plain language, with the server’s message. Only one attempt, so that nothing arrives twice.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "JSON to be sent; with Content-Type application/x-www-form-urlencoded it is converted to form fields"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Headers as JSON, e.g. for authentication",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT or PATCH"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Name of the server",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Server name for messages",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with https://. Without encryption, others on the network can read the data: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "options",
+          "title": "Transfer settings",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Names of the settings",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "verb",
+          "title": "Check method",
+          "calculate": "Let ( ~m = Upper ( Trim ( {params.method} ) ) ; If ( ~m = \"POST\" or ~m = \"PUT\" or ~m = \"PATCH\" ; ~m ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badmethod",
+          "title": "Stop if the method is unknown",
+          "fail": {
+            "code": "METHOD",
+            "message": {
+              "template": "Only POST, PUT and PATCH are allowed, not: {params.method}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.verb"
+            }
+          }
+        },
+        {
+          "id": "valid",
+          "title": "Is it JSON?",
+          "calculate": "not IsEmpty ( {params.body} ) and Left ( JSONFormatElements ( {params.body} ) ; 1 ) ≠ \"?\"",
+          "type": "boolean"
+        },
+        {
+          "id": "badjson",
+          "title": "Stop if it is not JSON",
+          "fail": {
+            "code": "BODY_INVALID",
+            "message": {
+              "template": "The content to send is not valid JSON."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.valid"
+              }
+            }
+          }
+        },
+        {
+          "id": "headers",
+          "title": "Complete headers",
+          "calculate": "Let ( [ ~h = If ( IsEmpty ( {params.headers} ) ; \"{}\" ; {params.headers} ) ; ~n = JSONListKeys ( ~h ; \"\" ) ; ~h = If ( not IsEmpty ( FilterValues ( ~n ; \"Accept\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Accept\" ; \"application/json\" ; JSONString ) ) ] ; If ( not IsEmpty ( FilterValues ( ~n ; \"Content-Type\" ) ) ; ~h ; JSONSetElement ( ~h ; \"Content-Type\" ; \"application/json\" ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "headernames",
+          "title": "Names of the headers",
+          "calculate": "JSONListKeys ( {steps.headers} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "form",
+          "title": "Send as a form?",
+          "calculate": "PatternCount ( JSONGetElement ( {steps.headers} ; GetValue ( FilterValues ( {steps.headernames} ; \"Content-Type\" ) ; 1 ) ) ; \"x-www-form-urlencoded\" ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "content",
+          "title": "Content to send",
+          "calculate": "If ( {steps.form} ; Let ( [ ~j = {params.body} ; ~k = JSONListKeys ( ~j ; \"\" ) ; ~n = Min ( 500 ; ValueCount ( ~k ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~s = GetValue ( ~k ; ~i ) ; ~r = ~r & If ( ~i > 1 ; \"&\" ; \"\" ) & GetAsURLEncoded ( ~s ) & \"=\" & GetAsURLEncoded ( Substitute ( JSONGetElement ( ~j ; \"['\" & ~s & \"']\" ) ; Char ( 13 ) ; Char ( 10 ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) ; Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "target",
+          "title": "Replace spaces in the address",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "reset",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements function names: English or German",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_en",
+              "title": "Set headers",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_en",
+                  "title": "Value of the header",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_en",
+                  "title": "Set header",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_SetCustomHeader",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_en",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_en",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTData",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_en",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_en",
+              "title": "Take over response",
+              "calculate": "{steps.post_en} & {steps.put_en} & {steps.patch_en}",
+              "type": "text"
+            },
+            {
+              "id": "curl_en",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Server status",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "New address, if moved",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Reset transfer options",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "setheaders_de",
+              "title": "Set headers",
+              "forEach": {
+                "ref": "steps.headernames"
+              },
+              "steps": [
+                {
+                  "id": "headervalue_de",
+                  "title": "Value of the header",
+                  "calculate": "Substitute ( JSONGetElement ( {steps.headers} ; \"['\" & {loop.item} & \"']\" ) ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "setheader_de",
+                  "title": "Set header",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_EigeneKopfzeileSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.headervalue_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "post_de",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_POST",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "POST"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "put_de",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PUTDaten",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PUT"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "patch_de",
+              "title": "Send data",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_PATCH",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "write"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.verb"
+                },
+                "right": "PATCH"
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "{}"
+              }
+            },
+            {
+              "id": "answer_de",
+              "title": "Take over response",
+              "calculate": "{steps.post_de} & {steps.put_de} & {steps.patch_de}",
+              "type": "text"
+            },
+            {
+              "id": "curl_de",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.answer_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Server status",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "New address, if moved",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Error number of the transfer",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Status as number",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Response from the server",
+          "calculate": "Substitute ( {steps.answer_en} & {steps.answer_de} ; Char ( 65279 ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Failed?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Reason in words",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"The server was not found.\" ; {steps.curl} = 7 ; \"The server does not accept the connection.\" ; {steps.curl} = 28 ; \"The server did not respond in time.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"The server’s certificate is invalid.\" ; {steps.curl} ≠ 0 ; \"Error number of the transfer:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"The address has changed. Please enter the new one:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"The server rejects the data.\" ; {steps.status} = 401 ; \"The sign-in details are missing or wrong.\" ; {steps.status} = 403 ; \"Access is not allowed.\" ; {steps.status} = 404 ; \"This address does not exist on the server.\" ; {steps.status} = 429 ; \"Too many requests in a short time.\" ; {steps.status} ≥ 500 ; \"There is a problem on the server.\" ; \"Unexpected response.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & If ( {steps.curl} = 28 or {steps.curl} = 52 or {steps.curl} = 55 or {steps.curl} = 56 or {steps.status} = 502 or {steps.status} = 504 ; \" \" & \"It is unclear whether the data has arrived.\" ; \"\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Stop on error",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Take over result",
+          "calculate": "Case ( IsEmpty ( {steps.body} ) ; \"{}\" ; PatternCount ( \"{[\" ; Left ( Trim ( {steps.body} ) ; 1 ) ) and not IsEmpty ( {steps.body} ) and Left ( JSONFormatElements ( {steps.body} ) ; 1 ) ≠ \"?\" ; {steps.body} ; JSONSetElement ( \"{}\" ; \"text\" ; {steps.body} ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.PostJSON\" ; \"https://api.example.com/v1/kunden\" ; $json ; $kopfzeilen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "853b97e97154fd6ebe6e94c4b96219b3e6dbe8a3c385c59be602aeb2b8cac1e3"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-allpages",
+      "name": "Custom.Web.AllPages",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Collect results page by page",
+      "description": "Queries an API page by page and merges all results into one list. Follows page numbers, links to the next page or continuation tokens.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rest",
+        "json",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "items",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Path to the list in the response, e.g. data.items; empty: find automatically"
+        },
+        {
+          "name": "next",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Path to the link or token of the next page, e.g. links.next; empty: use page numbers"
+        },
+        {
+          "name": "page",
+          "type": "text",
+          "required": false,
+          "default": "page",
+          "description": "Name of the parameter for page or token"
+        },
+        {
+          "name": "start",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Number of the first page"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Headers as JSON, e.g. for authentication",
+          "example": "{ \"Authorization\" : \"Bearer …\" }"
+        },
+        {
+          "name": "maxPages",
+          "type": "number",
+          "required": false,
+          "default": 50,
+          "description": "Maximum number of pages, up to 200"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Name of the server",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Server name for messages",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with https://. Without encryption, others on the network can read the data: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "origin",
+          "title": "Address without path",
+          "calculate": "Left ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 2 ) & {steps.host}",
+          "type": "text"
+        },
+        {
+          "id": "limit",
+          "title": "Maximum number of pages",
+          "calculate": "Max ( 1 ; Min ( 200 ; {params.maxPages} ) )",
+          "type": "number"
+        },
+        {
+          "id": "pages",
+          "title": "Fetch page by page",
+          "while": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.finished"
+              }
+            }
+          },
+          "maxIterations": 201,
+          "steps": [
+            {
+              "id": "toomany",
+              "title": "Stop if the end is not reached",
+              "fail": {
+                "code": "TOO_MANY_PAGES",
+                "message": {
+                  "template": "The end has not been reached after {params.maxPages} pages. Please increase maxPages or narrow down the query."
+                }
+              },
+              "when": {
+                "op": "gt",
+                "left": {
+                  "ref": "loop.index"
+                },
+                "right": {
+                  "ref": "steps.limit"
+                }
+              }
+            },
+            {
+              "id": "address",
+              "title": "Address of the page",
+              "calculate": "Let ( [ ~u = {params.url} ; ~t = If ( PatternCount ( ~u ; \"?\" ) ; \"&\" ; \"?\" ) & {params.page} & \"=\" ] ; Case ( not IsEmpty ( {params.next} ) ; Case ( {loop.index} = 1 ; ~u ; Left ( {steps.more} ; 8 ) = \"https://\" or Left ( {steps.more} ; 7 ) = \"http://\" ; {steps.more} ; Left ( {steps.more} ; 1 ) = \"/\" ; {steps.origin} & {steps.more} ; ~u & ~t & GetAsURLEncoded ( {steps.more} ) ) ; ~u & ~t & ( {params.start} + {loop.index} - 1 ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "foreign",
+              "title": "Different server?",
+              "calculate": "Let ( [ ~r = Substitute ( Middle ( {steps.address} ; Position ( {steps.address} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ≠ {steps.host} or Left ( {steps.address} ; 5 ) ≠ Left ( {params.url} ; 5 )",
+              "type": "boolean"
+            },
+            {
+              "id": "leave",
+              "title": "Stop before headers go to another server",
+              "fail": {
+                "code": "OTHER_SERVER",
+                "message": {
+                  "template": "The next page is on a different server. Stopped so that your sign-in details are not sent there."
+                }
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.foreign"
+                }
+              }
+            },
+            {
+              "id": "answer",
+              "title": "Fetch page",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Web.GetJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.address"
+                  },
+                  {
+                    "ref": "params.headers"
+                  },
+                  3,
+                  {
+                    "ref": "params.timeout"
+                  },
+                  {
+                    "ref": "params.unencrypted"
+                  }
+                ]
+              },
+              "type": "json",
+              "test": {
+                "result": "[]"
+              }
+            },
+            {
+              "id": "found",
+              "title": "List on the page",
+              "calculate": "Let ( [ ~a = {steps.answer} ; ~p = If ( IsEmpty ( {params.items} ) ; While ( [ ~k = List ( \"items\" ; \"data\" ; \"results\" ; \"value\" ; \"records\" ; \"entries\" ; \"content\" ) ; ~i = 1 ; ~r = \"\" ] ; ~i ≤ 7 and IsEmpty ( ~r ) ; [ ~r = If ( Left ( JSONGetElement ( ~a ; GetValue ( ~k ; ~i ) ) ; 1 ) = \"[\" ; GetValue ( ~k ; ~i ) ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) ; {params.items} ) ; ~l = If ( Left ( Trim ( ~a ) ; 1 ) = \"[\" ; JSONFormatElements ( ~a ) ; JSONFormatElements ( JSONGetElement ( ~a ; ~p ) ) ) ] ; If ( Left ( ~l ; 1 ) = \"[\" ; ~l ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "nolist",
+              "title": "Stop without list",
+              "fail": {
+                "code": "NO_LIST",
+                "message": {
+                  "template": "The response contains no list. Please enter the path in the items parameter."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.found"
+                }
+              }
+            },
+            {
+              "id": "same",
+              "title": "Nothing new?",
+              "calculate": "{steps.found} = \"[]\" or ( {loop.index} > 1 and Exact ( {steps.found} ; {steps.previous} ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "all",
+              "title": "Append to the results so far",
+              "calculate": "Case ( {steps.same} ; {steps.all} ; IsEmpty ( {steps.all} ) ; {steps.found} ; Left ( {steps.all} ; Length ( {steps.all} ) - 1 ) & \",\" & Middle ( {steps.found} ; 2 ; Length ( {steps.found} ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "previous",
+              "title": "Remember page",
+              "calculate": "{steps.found}",
+              "type": "text"
+            },
+            {
+              "id": "before",
+              "title": "Remember last link",
+              "calculate": "{steps.more}",
+              "type": "text"
+            },
+            {
+              "id": "more",
+              "title": "Link to the next page",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; \"\" ; Let ( ~m = JSONGetElement ( {steps.answer} ; {params.next} ) ; If ( Left ( ~m ; 1 ) = \"?\" ; \"\" ; ~m ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "finished",
+              "title": "Last page?",
+              "calculate": "If ( IsEmpty ( {params.next} ) ; {steps.same} ; IsEmpty ( {steps.more} ) or Exact ( {steps.more} ; {steps.before} ) )",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Take over result",
+          "calculate": "If ( IsEmpty ( {steps.all} ) ; \"[]\" ; {steps.all} )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.AllPages\" ; \"https://api.example.com/v1/artikel\" ; \"data\" ; \"links.next\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "060dfb6e4bcbee87310a15ed064743c3beeaf4168ac14978072ee34ca4f8d717"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-oauthtoken",
+      "name": "Custom.Web.OAuthToken",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Get access token",
+      "description": "Signs in via OAuth 2.0 with client ID and secret and returns token and expiry time. The time given is one minute before the actual expiry, so that you renew the token in good time.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "oauth",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "clientId",
+          "type": "text",
+          "description": "Client ID"
+        },
+        {
+          "name": "clientSecret",
+          "type": "text",
+          "description": "Client secret; it is only here, never in the workflow"
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Requested permissions, separated by spaces"
+        },
+        {
+          "name": "basic",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Send the credentials as Basic authentication in the header instead of in the form"
+        },
+        {
+          "name": "extra",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Additional fields, e.g. audience or refresh_token",
+          "example": "{ \"audience\" : \"https://api.example.com\" }"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "fields",
+          "title": "Form fields",
+          "calculate": "Let ( [ ~f = JSONSetElement ( \"{}\" ; \"grant_type\" ; \"client_credentials\" ; JSONString ) ; ~f = If ( {params.basic} ; ~f ; JSONSetElement ( ~f ; [ \"client_id\" ; {params.clientId} ; JSONString ] ; [ \"client_secret\" ; {params.clientSecret} ; JSONString ] ) ) ; ~f = If ( IsEmpty ( {params.scope} ) ; ~f ; JSONSetElement ( ~f ; \"scope\" ; {params.scope} ; JSONString ) ) ; ~e = If ( IsEmpty ( {params.extra} ) ; \"{}\" ; {params.extra} ) ; ~k = JSONListKeys ( ~e ; \"\" ) ; ~n = ValueCount ( ~k ) ] ; While ( [ ~i = 1 ; ~r = ~f ] ; ~i ≤ ~n ; [ ~r = JSONSetElement ( ~r ; GetValue ( ~k ; ~i ) ; JSONGetElement ( ~e ; GetValue ( ~k ; ~i ) ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "head",
+          "title": "Headers",
+          "calculate": "Let ( ~h = JSONSetElement ( \"{}\" ; \"Content-Type\" ; \"application/x-www-form-urlencoded\" ; JSONString ) ; If ( {params.basic} ; JSONSetElement ( ~h ; \"Authorization\" ; \"Basic \" & Base64EncodeRFC ( 4648 ; GetAsURLEncoded ( {params.clientId} ) & \":\" & GetAsURLEncoded ( {params.clientSecret} ) ) ; JSONString ) ; ~h ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "Sign in",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.fields"
+              },
+              {
+                "ref": "steps.head"
+              },
+              "POST",
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"access_token\":\"-\",\"expires_in\":3600}"
+          }
+        },
+        {
+          "id": "token",
+          "title": "Token from the response",
+          "calculate": "JSONGetElement ( {steps.answer} ; \"access_token\" )",
+          "type": "text"
+        },
+        {
+          "id": "notoken",
+          "title": "Stop without token",
+          "fail": {
+            "code": "NO_TOKEN",
+            "message": {
+              "template": "The response contains no token (access_token)."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.token"
+            }
+          }
+        },
+        {
+          "id": "seconds",
+          "title": "Validity in seconds",
+          "calculate": "GetAsNumber ( JSONGetElement ( {steps.answer} ; \"expires_in\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "until",
+          "title": "Renew from",
+          "calculate": "If ( {steps.seconds} > 0 ; GetAsNumber ( Get ( CurrentTimestamp ) ) + Max ( 0 ; {steps.seconds} - 60 ) ; \"\" )",
+          "type": "number"
+        },
+        {
+          "id": "result",
+          "title": "Compile result",
+          "calculate": "Let ( [ ~z = GetAsTimestamp ( {steps.until} ) ; ~d = GetAsDate ( ~z ) ; ~x = {steps.seconds} > 0 ; ~t = JSONGetElement ( {steps.answer} ; \"token_type\" ) ; ~r = JSONGetElement ( {steps.answer} ; \"refresh_token\" ) ; ~j = JSONSetElement ( \"{}\" ; [ \"token\" ; {steps.token} ; JSONString ] ; [ \"type\" ; If ( IsEmpty ( ~t ) ; \"Bearer\" ; ~t ) ; JSONString ] ; [ \"scope\" ; JSONGetElement ( {steps.answer} ; \"scope\" ) ; JSONString ] ; [ \"header\" ; \"Bearer \" & {steps.token} ; JSONString ] ; [ \"expiresIn\" ; If ( ~x ; {steps.seconds} ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ; [ \"validUntil\" ; If ( ~x ; Year ( ~d ) & \"-\" & Right ( \"0\" & Month ( ~d ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~d ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Minute ( ~z ) ; 2 ) & \":\" & Right ( \"0\" & Int ( Seconds ( ~z ) ) ; 2 ) ; \"\" ) ; JSONString ] ; [ \"serial\" ; If ( ~x ; Int ( {steps.until} ) ; \"null\" ) ; If ( ~x ; JSONNumber ; JSONRaw ) ] ) ] ; If ( IsEmpty ( ~r ) ; ~j ; JSONSetElement ( ~j ; \"refreshToken\" ; ~r ; JSONString ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.OAuthToken\" ; \"https://login.example.com/oauth/token\" ; $kennung ; $geheimnis )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "779e30220622a230d86b890b0024df6638faeb1f740e76e820dffcd7f6c26229"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-signedrequest",
+      "name": "Custom.Web.SignedRequest",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Signed request",
+      "description": "Signs JSON with HMAC and sends it. You use placeholders to define what is signed and which header carries the signature, to match the requirements of payment and shop services.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "hmac",
+        "signature",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "description": "JSON to be sent"
+        },
+        {
+          "name": "secret",
+          "type": "text",
+          "description": "Secret key; it is only here, never in the workflow"
+        },
+        {
+          "name": "headers",
+          "type": "json",
+          "required": false,
+          "default": "{\"X-Signature\":\"{{signature}}\"}",
+          "description": "Headers with placeholders {{signature}}, {{timestamp}} and {{uuid}}",
+          "example": "{ \"X-Hub-Signature-256\" : \"sha256={{signature}}\" }"
+        },
+        {
+          "name": "sign",
+          "type": "text",
+          "required": false,
+          "default": "{{body}}",
+          "description": "What is signed, with {{body}}, {{timestamp}}, {{uuid}}, {{method}} and {{path}}"
+        },
+        {
+          "name": "algorithm",
+          "type": "text",
+          "required": false,
+          "default": "SHA256",
+          "description": "SHA256, SHA384, SHA512 or SHA1"
+        },
+        {
+          "name": "encoding",
+          "type": "text",
+          "required": false,
+          "default": "hex",
+          "description": "hex or base64"
+        },
+        {
+          "name": "method",
+          "type": "text",
+          "required": false,
+          "default": "POST",
+          "description": "POST, PUT or PATCH"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "content",
+          "title": "JSON exactly as it is sent",
+          "calculate": "Substitute ( {params.body} ; [ \"@\" ; \"\\\\u0040\" ] ; [ Char ( 13 ) ; \"\" ] ; [ Char ( 10 ) ; \"\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "known",
+          "title": "Algorithm known?",
+          "calculate": "not IsEmpty ( FilterValues ( {params.algorithm} ; List ( \"SHA256\" ; \"SHA384\" ; \"SHA512\" ; \"SHA1\" ) ) ) and ( {params.encoding} = \"hex\" or {params.encoding} = \"base64\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Stop if the algorithm is unknown",
+          "fail": {
+            "code": "ALGORITHM",
+            "message": {
+              "template": "The algorithm or encoding of the signature is unknown: {params.algorithm}, {params.encoding}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "values",
+          "title": "Values for the placeholders",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) ) ; ~w = Middle ( ~u ; Position ( ~u ; \"://\" ; 1 ; 1 ) + 3 + Length ( ~h ) ; 9999 ) ] ; JSONSetElement ( \"{}\" ; [ \"body\" ; {steps.content} ; JSONString ] ; [ \"timestamp\" ; GetAsText ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) - 62135596800 ) ; JSONString ] ; [ \"uuid\" ; Lower ( Get ( UUID ) ) ; JSONString ] ; [ \"method\" ; Upper ( {params.method} ) ; JSONString ] ; [ \"path\" ; If ( IsEmpty ( ~w ) ; \"/\" ; ~w ) ; JSONString ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Text to be signed",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.sign"
+              },
+              {
+                "ref": "steps.values"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "signature",
+          "title": "Create signature",
+          "calculate": "Let ( ~s = CryptAuthCode ( Substitute ( {steps.message} ; Char ( 13 ) ; Char ( 10 ) ) ; {params.algorithm} ; {params.secret} ) ; If ( {params.encoding} = \"hex\" ; Lower ( HexEncode ( ~s ) ) ; Base64EncodeRFC ( 4648 ; ~s ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "values2",
+          "title": "Add signature",
+          "calculate": "JSONSetElement ( {steps.values} ; \"signature\" ; {steps.signature} ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "filled",
+          "title": "Fill in headers",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.headers"
+              },
+              {
+                "ref": "steps.values2"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Send request",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.content"
+              },
+              {
+                "ref": "steps.filled"
+              },
+              {
+                "ref": "params.method"
+              },
+              30,
+              {
+                "ref": "params.unencrypted"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.SignedRequest\" ; \"https://api.example.com/zahlung\" ; $json ; $schluessel )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "bb47c7cca8f742b923ef59e26ccf5f24f4a616ef3ebba837aa2f4a25c17ec45d"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-uploadsftp",
+      "name": "Custom.Web.UploadSFTP",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Send file by SFTP",
+      "description": "Uploads a file to an SFTP or FTPS server, fetches it back for checking and compares the checksum. Existing files are kept unless you allow them to be replaced.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "upload",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "type": "any",
+          "description": "File as container or path"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder on the server, e.g. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "User name"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Password; it is only here, never in the workflow"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "File name on the server; empty: as the source file"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "MD5 fingerprint of the SFTP server, 32 characters without colons; empty: do not check"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Replace existing file"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow unencrypted FTP, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with sftp:// or ftps://. Without encryption the password travels openly through the network."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder on the server",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ispath",
+          "title": "Path or container?",
+          "calculate": "GetContainerAttribute ( {params.file} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "source",
+          "title": "Name of the source file",
+          "calculate": "If ( {steps.ispath} ; Let ( [ ~p = Substitute ( {params.file} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; GetContainerAttribute ( {params.file} ; \"filename\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "name",
+          "title": "File name on the server",
+          "calculate": "Substitute ( Case ( not IsEmpty ( {params.name} ) ; {params.name} ; IsEmpty ( {steps.source} ) or {steps.source} = \"?\" ; \"File\" ; {steps.source} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Read file",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.file"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Prepare file",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.file} )",
+          "type": "container"
+        },
+        {
+          "id": "sha",
+          "title": "Checksum",
+          "calculate": "Lower ( HexEncode ( CryptDigest ( {steps.content} ; \"SHA256\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "temp",
+          "title": "Temporary file",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Store file temporarily",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ]
+          }
+        },
+        {
+          "id": "target",
+          "title": "Target address",
+          "calculate": "{steps.base} & GetAsURLEncoded ( {steps.name} )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Transfer settings",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Names of the settings",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements function names: English or German",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_en",
+              "title": "List names only",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_en",
+              "title": "Read folder on the server",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_en",
+              "title": "Back to whole files",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Reset transfer options",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_de",
+              "title": "List names only",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_de",
+              "title": "Read folder on the server",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_de",
+              "title": "Back to whole files",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "title": "Error number of the transfer",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Reason in words",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"The server was not found.\" ; ~c = 7 ; \"The server does not accept the connection.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"The folder or file does not exist on the server.\" ; ~c = 28 ; \"The server did not respond in time.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"The server’s certificate or fingerprint does not match.\" ; ~c = 67 ; \"The user name or password is wrong.\" ; \"The transfer failed.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Stop if the folder cannot be read",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "exists",
+          "title": "Already there?",
+          "calculate": "not IsEmpty ( FilterValues ( {steps.name} ; Substitute ( {steps.names_en} & {steps.names_de} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "keep",
+          "title": "Stop if the file is already there",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "There is already a file with this name on the server: {steps.name}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.exists"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "transfer",
+          "title": "BaseElements function names: English or German",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "upload_en",
+              "title": "Upload file",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_UploadFile",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_en",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_en",
+              "title": "Fetch file back for checking",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_en"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ],
+          "else": [
+            {
+              "id": "upload_de",
+              "title": "Upload file",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_HochladenDatei",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.temp"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": "TEST"
+              }
+            },
+            {
+              "id": "uploadcurl_de",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "back_de",
+              "title": "Fetch file back for checking",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "kontrolle.bin",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.upload_de"
+                },
+                "right": "?"
+              },
+              "onError": "continue"
+            }
+          ]
+        },
+        {
+          "id": "code2",
+          "title": "Error number of the transfer",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.uploadcurl_en} & {steps.uploadcurl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why2",
+          "title": "Reason in words",
+          "calculate": "If ( {steps.upload_en} & {steps.upload_de} = \"?\" and {steps.code2} = 0 ; \"The transfer failed.\" ; Let ( ~c = {steps.code2} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"The server was not found.\" ; ~c = 7 ; \"The server does not accept the connection.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"The folder or file does not exist on the server.\" ; ~c = 28 ; \"The server did not respond in time.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"The server’s certificate or fingerprint does not match.\" ; ~c = 67 ; \"The user name or password is wrong.\" ; \"The transfer failed.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "notsent",
+          "title": "Stop if the transfer failed",
+          "fail": {
+            "code": "UPLOAD_FAILED",
+            "message": {
+              "template": "{steps.why2}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why2"
+            }
+          }
+        },
+        {
+          "id": "equal",
+          "title": "Copy on the server unchanged?",
+          "calculate": "Case ( {steps.upload_en} & {steps.upload_de} = \"TEST\" ; True ; {steps.reset} = \"DE\" ; Lower ( HexEncode ( CryptDigest ( {steps.back_de} ; \"SHA256\" ) ) ) = {steps.sha} ; Lower ( HexEncode ( CryptDigest ( {steps.back_en} ; \"SHA256\" ) ) ) = {steps.sha} )",
+          "type": "boolean"
+        },
+        {
+          "id": "different",
+          "title": "Stop if the copy differs",
+          "fail": {
+            "code": "VERIFY_FAILED",
+            "message": {
+              "template": "The file on the server does not match the original. Please send it again: {steps.name}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.equal"
+              }
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compile result",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"url\" ; {steps.target} ; JSONString ] ; [ \"name\" ; {steps.name} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"sha256\" ; {steps.sha} ; JSONString ] ; [ \"replaced\" ; {steps.exists} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Delete temporary file",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.temp"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.UploadSFTP\" ; Auftraege::Datei ; \"sftp://server.example.com/eingang/\" ; \"muster\" ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "2c5f0eeb3074861fe73be38c39dfce1619ac6405ebd5ac2dad4588352a03203c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-downloadsftpfolder",
+      "name": "Custom.Web.DownloadSFTPFolder",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Download SFTP folder",
+      "description": "Downloads new files from a folder on an SFTP or FTPS server. Skips known and already existing files and changes nothing on the server. Requires the MBS FileMaker Plugin.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "sftp",
+        "download",
+        "mbs"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder on the server, e.g. sftp://server.example.com/eingang/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "User name"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Password; it is only here, never in the workflow"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Folder for the files; created if needed"
+        },
+        {
+          "name": "known",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "File names already known, one per line"
+        },
+        {
+          "name": "ending",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Only files with this extension, e.g. .xml"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "MD5 fingerprint of the SFTP server, 32 characters without colons; empty: do not check"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 100,
+          "description": "Maximum number of files"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow unencrypted FTP, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with sftp:// or ftps://. Without encryption the password travels openly through the network."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder on the server",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "curl",
+          "title": "Prepare transfer",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "CURL.Release",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer",
+          "title": "Verify the server’s certificate",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyPeer",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "peer2",
+          "title": "Check name in the certificate",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLVerifyHost",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              2
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "mac",
+          "title": "Running on macOS?",
+          "calculate": "Get ( SystemPlatform ) = 1",
+          "type": "boolean"
+        },
+        {
+          "id": "ca",
+          "title": "Use the macOS certificates",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionCAInfo",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "/etc/ssl/cert.pem"
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.mac"
+            }
+          }
+        },
+        {
+          "id": "ca2",
+          "title": "Use the system certificates",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSLOptions",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              16
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.mac"
+              }
+            }
+          }
+        },
+        {
+          "id": "fingerprint",
+          "title": "Fingerprint without colons",
+          "calculate": "Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "hostkey",
+          "title": "Require the server’s fingerprint",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionSSHHostPublicKeyMD5",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.fingerprint"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.fingerprint"
+            }
+          }
+        },
+        {
+          "id": "wait1",
+          "title": "Time allowed for connecting",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionConnectionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              10
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "wait2",
+          "title": "Time allowed for the transfer",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionTimeOut",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.timeout"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "name",
+          "title": "User name",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionUserName",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.user"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "word",
+          "title": "Password",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionPassword",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "params.password"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirurl",
+          "title": "Choose folder",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionURL",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              {
+                "ref": "steps.base"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dironly",
+          "title": "List names only",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list1",
+          "title": "Read names",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "code",
+          "title": "Error number of the transfer",
+          "calculate": "If ( {steps.list1} = \"OK\" ; 0 ; GetAsNumber ( Left ( {steps.list1} ; Position ( {steps.list1} & \":\" ; \":\" ; 1 ; 1 ) - 1 ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Reason in words",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"The server was not found.\" ; ~c = 7 ; \"The server does not accept the connection.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"The folder or file does not exist on the server.\" ; ~c = 28 ; \"The server did not respond in time.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"The server’s certificate or fingerprint does not match.\" ; ~c = 67 ; \"The user name or password is wrong.\" ; \"The transfer failed.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Stop if the folder cannot be read",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "names",
+          "title": "Take over names",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "dirall",
+          "title": "List in detail",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.SetOptionDirListOnly",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "list2",
+          "title": "Read folder listing",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.Perform",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              }
+            ],
+            "effects": [
+              "network",
+              "read"
+            ]
+          },
+          "test": {
+            "result": "OK"
+          }
+        },
+        {
+          "id": "lines",
+          "title": "Take over folder listing",
+          "call": {
+            "provider": "mbs",
+            "function": "CURL.GetResultAsText",
+            "arguments": [
+              {
+                "ref": "steps.curl"
+              },
+              "UTF8"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "localbase",
+          "title": "Folder on this computer",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Create folder",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          }
+        },
+        {
+          "id": "have",
+          "title": "Existing files",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "present",
+          "title": "Names of the existing files",
+          "calculate": "Let ( ~n = Min ( 20000 ; Let ( ~z = {steps.have} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( {steps.have} ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "fresh",
+          "title": "New files",
+          "calculate": "Let ( [ ~l = Substitute ( {steps.names} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~z = ¶ & Substitute ( {steps.lines} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & ¶ ; ~b = {params.known} & ¶ & {steps.present} ; ~n = ValueCount ( ~l ) ; ~x = {params.ending} ] ; While ( [ ~i = 1 ; ~k = 0 ; ~r = \"\" ] ; ~i ≤ ~n and ~k < {params.limit} ; [ ~s = GetValue ( ~l ; ~i ) ; ~s = Let ( [ ~p = Substitute ( ~s ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~p = Position ( ~z ; \" \" & ~s & ¶ ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; \"\" ; Middle ( ~z ; Position ( ~z ; ¶ ; ~p ; -1 ) + 1 ; 200 ) ) ; ~ok = not IsEmpty ( ~s ) and ~s ≠ \".\" and ~s ≠ \"..\" and not Exact ( Left ( ~v ; 1 ) ; \"d\" ) and PatternCount ( Left ( ~v ; 40 ) ; \"<DIR>\" ) = 0 and IsEmpty ( FilterValues ( ~s ; ~b ) ) and ( IsEmpty ( ~x ) or Right ( ~s ; Length ( ~x ) ) = ~x ) ; ~r = If ( ~ok ; List ( ~r ; ~s ) ; ~r ) ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "files",
+          "title": "Download each new file",
+          "forEach": {
+            "ref": "steps.fresh"
+          },
+          "steps": [
+            {
+              "id": "fileurl",
+              "title": "Address of the file",
+              "calculate": "{steps.base} & GetAsURLEncoded ( {loop.item} )",
+              "type": "text"
+            },
+            {
+              "id": "seturl",
+              "title": "Choose file",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.SetOptionURL",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "steps.fileurl"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "load",
+              "title": "Download file",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.Perform",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "test": {
+                "result": "OK"
+              }
+            },
+            {
+              "id": "good",
+              "title": "Downloaded?",
+              "calculate": "{steps.load} = \"OK\"",
+              "type": "boolean"
+            },
+            {
+              "id": "data",
+              "title": "Take over content",
+              "call": {
+                "provider": "mbs",
+                "function": "CURL.GetResultAsContainer",
+                "arguments": [
+                  {
+                    "ref": "steps.curl"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "container",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "path",
+              "title": "Target path",
+              "calculate": "{steps.localbase} & Substitute ( {loop.item} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Save file",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Compile entry",
+              "calculate": "If ( {steps.good} ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"size\" ; GetAsNumber ( GetContainerAttribute ( {steps.data} ; \"fileSize\" ) ) ; JSONNumber ] ) ; JSONSetElement ( \"{}\" ; [ \"name\" ; {loop.item} ; JSONString ] ; [ \"error\" ; {steps.load} ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.files"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.DownloadSFTPFolder\" ; \"sftp://server.example.com/ausgang/\" ; \"muster\" ; $kennwort ; \"/Users/erika/Documents/Eingang\" ; $bekannt )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "b7af3313c17cdcf9048e93f20950c312683022049b189ea2168a5be7bb90981a"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-checklinks",
+      "name": "Custom.Web.CheckLinks",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Check web addresses",
+      "description": "Opens every address in a list and reports which are reachable, redirected, blocked or dead. Where possible, it loads only the headers.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "links",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "links",
+          "type": "list",
+          "description": "Web addresses, one per line"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Seconds per address"
+        }
+      ],
+      "steps": [
+        {
+          "id": "unique",
+          "title": "Each address only once, at most 300",
+          "calculate": "LeftValues ( UniqueValues ( {params.links} ) ; 300 )",
+          "type": "list"
+        },
+        {
+          "id": "options",
+          "title": "Transfer settings",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_NOBODY\" ; \"1\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Names of the settings",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements function names: English or German",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Reset transfer options",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "list",
+          "title": "Check each address",
+          "forEach": {
+            "ref": "steps.unique"
+          },
+          "steps": [
+            {
+              "id": "target",
+              "title": "Replace spaces in the address",
+              "calculate": "Substitute ( Trim ( {loop.item} ) ; \" \" ; \"%20\" )",
+              "type": "text"
+            },
+            {
+              "id": "web",
+              "title": "Web address?",
+              "calculate": "Left ( {steps.target} ; 8 ) = \"https://\" or Left ( {steps.target} ; 7 ) = \"http://\"",
+              "type": "boolean"
+            },
+            {
+              "id": "ask",
+              "title": "Open address",
+              "if": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.web"
+                }
+              },
+              "then": [
+                {
+                  "id": "call",
+                  "title": "BaseElements function names: English or German",
+                  "if": {
+                    "op": "ne",
+                    "left": {
+                      "ref": "steps.reset"
+                    },
+                    "right": "DE"
+                  },
+                  "then": [
+                    {
+                      "id": "head_en",
+                      "title": "Fetch headers only",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_en",
+                      "title": "Error number",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_GetLastError",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_en"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_en",
+                      "title": "Server status",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_ResponseCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_en",
+                      "title": "Redirect target",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlGetInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_en",
+                      "title": "Fetch again in full?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_en} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_en} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_en",
+                      "title": "Fetch the whole page if the server refuses to send headers only",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_en"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_en",
+                          "title": "Allow content",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_en",
+                          "title": "Normal request",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_en",
+                          "title": "Fetch page",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_en",
+                          "title": "Error number",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_GetLastError",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_en",
+                          "title": "Server status",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_ResponseCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_en",
+                          "title": "Redirect target",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlGetInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_en",
+                          "title": "Back to headers only",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CurlSetOption",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "id": "head_de",
+                      "title": "Fetch headers only",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_GET",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "curl_de",
+                      "title": "Error number",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HoleLetzeFehlerNr",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.head_de"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    },
+                    {
+                      "id": "status_de",
+                      "title": "Server status",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HTTP_AntwortCode",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "onError": {
+                        "value": "0"
+                      },
+                      "test": {
+                        "result": "200"
+                      }
+                    },
+                    {
+                      "id": "where_de",
+                      "title": "Redirect target",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_HoleInfo",
+                        "arguments": [
+                          "CURLINFO_REDIRECT_URL"
+                        ],
+                        "effects": [
+                          "network",
+                          "read"
+                        ]
+                      },
+                      "onError": {
+                        "value": ""
+                      },
+                      "test": {
+                        "result": ""
+                      }
+                    },
+                    {
+                      "id": "again_de",
+                      "title": "Fetch again in full?",
+                      "calculate": "Let ( ~s = GetAsNumber ( Filter ( {steps.status_de} ; \"0123456789\" ) ) ; ~s ≥ 400 and ~s ≠ 401 and ~s ≠ 404 and ~s ≠ 410 or ( ~s = 0 and PatternCount ( \"|52|56|\" ; \"|\" & Filter ( {steps.curl_de} ; \"0123456789\" ) & \"|\" ) ) )",
+                      "type": "boolean"
+                    },
+                    {
+                      "id": "full_de",
+                      "title": "Fetch the whole page if the server refuses to send headers only",
+                      "if": {
+                        "op": "isTrue",
+                        "left": {
+                          "ref": "steps.again_de"
+                        }
+                      },
+                      "then": [
+                        {
+                          "id": "nobody_de",
+                          "title": "Allow content",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "0"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "getmode_de",
+                          "title": "Normal request",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_HTTPGET",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        },
+                        {
+                          "id": "page_de",
+                          "title": "Fetch page",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_GET",
+                            "arguments": [
+                              {
+                                "ref": "steps.target"
+                              },
+                              "seite"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": "?"
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "curl2_de",
+                          "title": "Error number",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HoleLetzeFehlerNr",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": {
+                              "ref": "error.message"
+                            }
+                          },
+                          "test": {
+                            "result": "0"
+                          }
+                        },
+                        {
+                          "id": "status2_de",
+                          "title": "Server status",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_HTTP_AntwortCode",
+                            "arguments": [],
+                            "effects": [
+                              "network"
+                            ]
+                          },
+                          "onError": {
+                            "value": "0"
+                          },
+                          "test": {
+                            "result": "200"
+                          }
+                        },
+                        {
+                          "id": "where2_de",
+                          "title": "Redirect target",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_HoleInfo",
+                            "arguments": [
+                              "CURLINFO_REDIRECT_URL"
+                            ],
+                            "effects": [
+                              "network",
+                              "read"
+                            ]
+                          },
+                          "onError": {
+                            "value": ""
+                          },
+                          "test": {
+                            "result": ""
+                          }
+                        },
+                        {
+                          "id": "nobody2_de",
+                          "title": "Back to headers only",
+                          "call": {
+                            "provider": "baseelements",
+                            "function": "BE_CURL_OptionSetzen",
+                            "arguments": [
+                              "CURLOPT_NOBODY",
+                              "1"
+                            ],
+                            "effects": [
+                              "none"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "title": "Compile entry",
+              "calculate": "Let ( [ ~z = {steps.again_en} or {steps.again_de} ; ~s = If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.status2_en} & {steps.status2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) ) ) ; ~c = If ( ~s > 0 ; 0 ; If ( ~z ; 0 + GetAsNumber ( Filter ( {steps.curl2_en} & {steps.curl2_de} ; \"0123456789\" ) ) ; 0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) ) ) ) ; ~w = If ( ~z ; {steps.where2_en} & {steps.where2_de} ; {steps.where_en} & {steps.where_de} ) ; ~a = Case ( not {steps.web} ; \"unsupported\" ; ~s ≥ 200 and ~s < 300 ; \"ok\" ; ~s ≥ 300 and ~s < 400 ; \"moved\" ; ~s = 401 or ~s = 403 ; \"restricted\" ; \"broken\" ) ] ; JSONSetElement ( \"{}\" ; [ \"url\" ; {loop.item} ; JSONString ] ; [ \"state\" ; ~a ; JSONString ] ; [ \"status\" ; ~s ; JSONNumber ] ; [ \"location\" ; If ( ~a = \"moved\" ; ~w ; \"\" ) ; JSONString ] ; [ \"text\" ; Case ( ~a = \"unsupported\" ; \"Not a web address\" ; ~a = \"ok\" ; \"reachable\" ; ~a = \"moved\" ; \"redirected to\" & \" \" & ~w ; ~a = \"restricted\" ; \"sign-in required or blocked\" ; ~c = 6 ; \"The server was not found.\" ; ~c = 7 ; \"The server does not accept the connection.\" ; ~c = 28 ; \"The server did not respond in time.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"The server’s certificate is invalid.\" ; ~s = 404 or ~s = 410 ; \"This address does not exist on the server.\" ; ~s = 429 ; \"Too many requests in a short time.\" ; ~s ≥ 500 ; \"There is a problem on the server.\" ; \"Unexpected response.\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compile result",
+          "calculate": "Let ( ~l = {steps.list} ; JSONSetElement ( \"{}\" ; [ \"ok\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"ok\\\"\" ) ; JSONNumber ] ; [ \"moved\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"moved\\\"\" ) ; JSONNumber ] ; [ \"restricted\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"restricted\\\"\" ) ; JSONNumber ] ; [ \"broken\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"broken\\\"\" ) ; JSONNumber ] ; [ \"unsupported\" ; PatternCount ( ~l ; \"\\\"state\\\":\\\"unsupported\\\"\" ) ; JSONNumber ] ; [ \"links\" ; ~l ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.CheckLinks\" ; $adressen )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "dd0ca4c6afed0a520e36d8500156663acc5a64397501fd9913baa8a9e57b8a73"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-readfeed",
+      "name": "Custom.Web.ReadFeed",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Read RSS feed",
+      "description": "Fetches a feed in RSS or Atom format and returns title, date, link and summary for each item, in the same order as in the feed.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "rss",
+        "atom",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address, begins with https://"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "Maximum number of items"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Seconds after which the transfer is stopped"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Also allow http://, for test servers only"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Name of the server",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "server",
+          "title": "Server name for messages",
+          "calculate": "Middle ( {steps.host} ; Position ( {steps.host} ; \"@\" ; Length ( {steps.host} ) ; -1 ) + 1 ; 200 )",
+          "type": "text"
+        },
+        {
+          "id": "secure",
+          "title": "Connection encrypted?",
+          "calculate": "Let ( [ ~u = {params.url} ; ~h = {steps.host} & \":\" ; ~eigen = Left ( ~h ; 10 ) = \"127.0.0.1:\" or Left ( ~h ; 10 ) = \"localhost:\" or Left ( ~h ; 6 ) = \"[::1]:\" ] ; Left ( ~u ; 8 ) = \"https://\" or ( Left ( ~u ; 7 ) = \"http://\" and ( {params.unencrypted} or ( ~eigen and Position ( ~h ; \"@\" ; 1 ; 1 ) = 0 ) ) ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Stop without encryption",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "The address does not begin with https://. Without encryption, others on the network can read the data: {steps.server}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "target",
+          "title": "Replace spaces in the address",
+          "calculate": "Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Transfer settings",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ; [ \"CURLOPT_FOLLOWLOCATION\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_MAXREDIRS\" ; \"5\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Names of the settings",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements function names: English or German",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_en",
+              "title": "Fetch feed",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_en",
+              "title": "Server status",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_en",
+              "title": "New address, if moved",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_ResponseHeaders",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Reset transfer options",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Configure transfer",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Value of the setting",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Apply setting",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "get_de",
+              "title": "Fetch feed",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  "feed.xml"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Error number",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.get_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "status_de",
+              "title": "Server status",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortCode",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "onError": {
+                "value": "0"
+              },
+              "test": {
+                "result": "200"
+              }
+            },
+            {
+              "id": "where_de",
+              "title": "New address, if moved",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_AntwortKopfzeile",
+                "arguments": [
+                  "Location"
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": ""
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "curl",
+          "title": "Error number of the transfer",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "status",
+          "title": "Status as number",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.status_en} & {steps.status_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "body",
+          "title": "Message from the server",
+          "calculate": "\"<\"",
+          "type": "text"
+        },
+        {
+          "id": "failed",
+          "title": "Failed?",
+          "calculate": "{steps.curl} ≠ 0 or {steps.status} < 200 or {steps.status} ≥ 300",
+          "type": "boolean"
+        },
+        {
+          "id": "why",
+          "title": "Reason in words",
+          "calculate": "If ( {steps.failed} ; Case ( {steps.curl} = 6 ; \"The server was not found.\" ; {steps.curl} = 7 ; \"The server does not accept the connection.\" ; {steps.curl} = 28 ; \"The server did not respond in time.\" ; {steps.curl} = 35 or {steps.curl} = 51 or {steps.curl} = 60 ; \"The server’s certificate is invalid.\" ; {steps.curl} ≠ 0 ; \"Error number of the transfer:\" & \" \" & {steps.curl} ; {steps.status} ≥ 300 and {steps.status} < 400 ; \"The address has changed. Please enter the new one:\" & \" \" & Let ( ~w = {steps.where_en} & {steps.where_de} ; Left ( ~w ; Position ( ~w & \"?\" ; \"?\" ; 1 ; 1 ) - 1 ) ) ; {steps.status} = 400 or {steps.status} = 422 ; \"The server rejects the data.\" ; {steps.status} = 401 ; \"The sign-in details are missing or wrong.\" ; {steps.status} = 403 ; \"Access is not allowed.\" ; {steps.status} = 404 ; \"This address does not exist on the server.\" ; {steps.status} = 429 ; \"Too many requests in a short time.\" ; {steps.status} ≥ 500 ; \"There is a problem on the server.\" ; \"Unexpected response.\" ) & If ( {steps.curl} = 0 ; \" (HTTP \" & {steps.status} & \")\" & Let ( [ ~b = Left ( {steps.body} ; 20000 ) ; ~o = Left ( JSONFormatElements ( ~b ) ; 1 ) = \"{\" ; ~g = If ( ~o ; List ( JSONGetElement ( ~b ; \"error_description\" ) ; JSONGetElement ( ~b ; \"error.message\" ) ; JSONGetElement ( ~b ; \"message\" ) ; JSONGetElement ( ~b ; \"detail\" ) ; JSONGetElement ( ~b ; \"title\" ) ; JSONGetElement ( ~b ; \"errors[0].message\" ) ; JSONGetElement ( ~b ; \"errors[0].detail\" ) ; JSONGetElement ( ~b ; \"error\" ) ; JSONGetElement ( ~b ; \"errors[0]\" ) ) ; If ( Left ( Trim ( ~b ) ; 1 ) = \"<\" ; \"\" ; Trim ( ~b ) ) ) ; ~t = GetValue ( ~g ; 1 ) ] ; If ( IsEmpty ( ~t ) or ~b = \"?\" ; \"\" ; \" – \" & Left ( ~t ; 300 ) ) ) ; \"\" ) & \"\" ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "stop",
+          "title": "Stop on error",
+          "fail": {
+            "code": "HTTP_ERROR",
+            "message": {
+              "template": "{steps.server}: {steps.why}"
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Feed as file",
+          "calculate": "If ( {steps.reset} = \"DE\" ; {steps.get_de} ; {steps.get_en} )",
+          "type": "container"
+        },
+        {
+          "id": "xml",
+          "title": "Take the character set into account",
+          "calculate": "If ( IsEmpty ( {steps.file} ) ; \"<rss/>\" ; Let ( [ ~u = TextDecode ( {steps.file} ; \"utf-8\" ) ; ~l = TextDecode ( {steps.file} ; \"iso-8859-1\" ) ; ~k = Left ( ~l ; 200 ) ; ~c = Lower ( Middle ( ~k ; Position ( ~k ; \"encoding=\" ; 1 ; 1 ) + 10 ; 12 ) ) ; ~c = Left ( ~c ; Position ( Substitute ( ~c & \"\\\"\" ; \"'\" ; \"\\\"\" ) ; \"\\\"\" ; 1 ; 1 ) - 1 ) ; ~t = Case ( PatternCount ( ~k ; \"encoding=\" ) = 0 or ~c = \"utf-8\" ; ~u ; TextDecode ( {steps.file} ; ~c ) ) ; ~t = Substitute ( ~t ; Char ( 65279 ) ; \"\" ) ; ~e = If ( Left ( Trim ( ~t ) ; 5 ) = \"<?xml\" ; Position ( ~t ; \"?>\" ; 1 ; 1 ) + 2 ; 1 ) ] ; Middle ( ~t ; ~e ; Length ( ~t ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "counted",
+          "title": "Count items",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "count(//*[local-name()='item' or local-name()='entry'])"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "nofeed",
+          "title": "Stop if it is not a feed",
+          "fail": {
+            "code": "NO_FEED",
+            "message": {
+              "template": "There is no feed at this address: {steps.server}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "title",
+          "title": "Title of the feed",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.XPath",
+            "arguments": [
+              {
+                "ref": "steps.xml"
+              },
+              "string(/*/*[local-name()='channel']/*[local-name()='title'] | /*[local-name()='feed']/*[local-name()='title'])"
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "numbers",
+          "title": "Numbers of the items",
+          "calculate": "Let ( ~n = Min ( 200 ; {params.limit} ; GetAsNumber ( {steps.counted} ) ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "items",
+          "title": "Read each item",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "head",
+              "title": "Title",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='title'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "link",
+              "title": "Link",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and not(@href)][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "href",
+              "title": "Link (Atom)",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='link' and (@rel='alternate' or not(@rel))][1]/@href)"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "published",
+              "title": "Date",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='pubDate' or local-name()='published' or local-name()='date'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "updated",
+              "title": "Date of the change",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='updated'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "summary",
+              "title": "Summary",
+              "call": {
+                "provider": "gfm",
+                "function": "XML.XPath",
+                "arguments": [
+                  {
+                    "ref": "steps.xml"
+                  },
+                  {
+                    "template": "string((//*[local-name()='item' or local-name()='entry'])[{loop.item}]/*[local-name()='description' or local-name()='summary' or local-name()='content'][1])"
+                  }
+                ]
+              },
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Compile entry",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Let ( [ ~t = Left ( Substitute ( {steps.head} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; JSONString ] ; [ \"date\" ; Let ( [ ~d = Trim ( List ( {steps.published} ; {steps.updated} ) ) ; ~d = GetValue ( ~d ; 1 ) ; ~k = Position ( ~d ; \",\" ; 1 ; 1 ) ; ~w = Substitute ( Trim ( Middle ( ~d ; ~k + 1 ; 60 ) ) ; [ \"  \" ; \" \" ] ; [ \" \" ; ¶ ] ) ; ~m = ( Position ( \"JanFebMarAprMayJunJulAugSepOctNovDec\" ; GetValue ( ~w ; 2 ) ; 1 ; 1 ) + 2 ) / 3 ; ~z = GetValue ( ~w ; 5 ) ; ~t = GetValue ( ~w ; 4 ) ] ; Case ( IsEmpty ( ~d ) ; \"\" ; Middle ( ~d ; 5 ; 1 ) = \"-\" ; ~d ; ~m ≥ 1 and ~m = Int ( ~m ) ; GetValue ( ~w ; 3 ) & \"-\" & Right ( \"0\" & ~m ; 2 ) & \"-\" & Right ( \"0\" & GetValue ( ~w ; 1 ) ; 2 ) & \"T\" & ~t & If ( Length ( ~t ) = 5 ; \":00\" ; \"\" ) & Case ( Left ( ~z ; 1 ) = \"+\" or Left ( ~z ; 1 ) = \"-\" ; Left ( ~z ; 3 ) & \":\" & Right ( ~z ; 2 ) ; ~z = \"EST\" or ~z = \"CDT\" ; \"-05:00\" ; ~z = \"EDT\" ; \"-04:00\" ; ~z = \"CST\" or ~z = \"MDT\" ; \"-06:00\" ; ~z = \"MST\" or ~z = \"PDT\" ; \"-07:00\" ; ~z = \"PST\" ; \"-08:00\" ; \"Z\" ) ; ~d ) ) ; JSONString ] ; [ \"link\" ; Trim ( If ( IsEmpty ( {steps.link} ) ; {steps.href} ; {steps.link} ) ) ; JSONString ] ; [ \"summary\" ; Left ( Let ( [ ~t = Left ( Substitute ( {steps.summary} ; [ \"<br\" ; \" <br\" ] ; [ \"</p>\" ; \" \" ] ; [ \"<p\" ; \" <p\" ] ) ; 5000 ) ; ~n = PatternCount ( ~t ; \"<\" ) ; ~t = While ( [ ~i = 0 ; ~r = ~t ] ; ~i < ~n and Position ( ~r ; \"<\" ; 1 ; 1 ) > 0 ; [ ~a = Position ( ~r ; \"<\" ; 1 ; 1 ) ; ~e = Position ( ~r ; \">\" ; ~a ; 1 ) ; ~r = If ( ~e = 0 ; Left ( ~r ; ~a - 1 ) ; Left ( ~r ; ~a - 1 ) & Middle ( ~r ; ~e + 1 ; 9999 ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; Trim ( TrimAll ( Substitute ( ~t ; [ \"&nbsp;\" ; \" \" ] ; [ \"&lt;\" ; \"<\" ] ; [ \"&gt;\" ; \">\" ] ; [ \"&quot;\" ; \"\\\"\" ] ; [ \"&#39;\" ; \"'\" ] ; [ \"&amp;\" ; \"&\" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ; [ Char ( 9 ) ; \" \" ] ) ; 1 ; 1 ) ) ) ; 500 ) ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compile result",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; Trim ( {steps.title} ) ; JSONString ] ; [ \"items\" ; {steps.items} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Reset transfer options",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.ReadFeed\" ; \"https://www.example.com/feed/\" ; 10 )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "cd5c629823a5b4b0323ce91d35287419917b2fda98a957d3cc2f06126844b72b"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "web-api-notifychat",
+      "name": "Custom.Web.NotifyChat",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Message to Teams, Slack or Mattermost",
+      "description": "Sends a message with title, text and link to an incoming webhook of Teams, Slack, Mattermost, Rocket.Chat, Google Chat or Discord. The workflow recognises the service by the address.",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "teams",
+        "slack",
+        "webhook",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Address of the webhook; it is secret and is only here"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Text of the message"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Title"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Web address the message links to"
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": false,
+          "default": "Open",
+          "description": "Text of the link"
+        },
+        {
+          "name": "service",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "teams, slack, mattermost, rocketchat, googlechat or discord; empty: recognise by the address"
+        }
+      ],
+      "steps": [
+        {
+          "id": "host",
+          "title": "Name of the server",
+          "calculate": "Let ( [ ~r = Substitute ( Middle ( {params.url} ; Position ( {params.url} ; \"://\" ; 1 ; 1 ) + 3 ; 9999 ) ; [ \"?\" ; \"/\" ] ; [ \"#\" ; \"/\" ] ) & \"/\" ] ; Left ( ~r ; Position ( ~r ; \"/\" ; 1 ; 1 ) - 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "kind",
+          "title": "Service",
+          "calculate": "Let ( [ ~h = \".\" & Lower ( {steps.host} ) ; ~d = Lower ( Trim ( {params.service} ) ) ; ~e = Case ( Right ( ~h ; 16 ) = \".hooks.slack.com\" ; \"slack\" ; Right ( ~h ; 12 ) = \".discord.com\" ; \"discord\" ; Right ( ~h ; 20 ) = \".chat.googleapis.com\" ; \"googlechat\" ; PatternCount ( ~h ; \".webhook.office.com\" ) or PatternCount ( ~h ; \".logic.azure.com\" ) or PatternCount ( ~h ; \".powerplatform.com\" ) ; \"teams\" ; \"mattermost\" ) ] ; If ( IsEmpty ( ~d ) ; ~e ; ~d ) )",
+          "type": "text"
+        },
+        {
+          "id": "ok",
+          "title": "Service known?",
+          "calculate": "{steps.kind} = \"teams\" or {steps.kind} = \"slack\" or {steps.kind} = \"mattermost\" or {steps.kind} = \"rocketchat\" or {steps.kind} = \"googlechat\" or {steps.kind} = \"discord\"",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Stop if the service is unknown",
+          "fail": {
+            "code": "SERVICE",
+            "message": {
+              "template": "The workflow does not know this service: {params.service}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.ok"
+              }
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Message in the format of the service",
+          "calculate": "Let ( [ ~d = {steps.kind} ; ~x = ~d = \"slack\" ; ~m = Substitute ( {params.text} ; Char ( 13 ) ; Char ( 10 ) ) ; ~t = {params.title} ; ~u = {params.link} ; ~l = If ( IsEmpty ( {params.label} ) ; ~u ; {params.label} ) ; ~m = If ( ~x ; Substitute ( ~m ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~m ) ; ~t = If ( ~x ; Substitute ( ~t ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ) ; ~t ) ; ~fett = If ( ~x or ~d = \"googlechat\" or ~d = \"rocketchat\" ; \"*\" ; \"**\" ) ; ~k = If ( IsEmpty ( ~t ) ; \"\" ; ~fett & ~t & ~fett & Char ( 10 ) ) ; ~v = Case ( IsEmpty ( ~u ) ; \"\" ; ~x or ~d = \"googlechat\" ; Char ( 10 ) & \"<\" & ~u & \"|\" & ~l & \">\" ; Char ( 10 ) & \"[\" & ~l & \"](\" & ~u & \")\" ) ; ~voll = ~k & If ( ~d = \"discord\" and Length ( ~k & ~m & ~v ) > 1950 ; Left ( ~m ; 1900 - Length ( ~k & ~v ) ) & \" …\" ; ~m ) & ~v ; ~a = JSONSetElement ( \"{}\" ; [ \"$schema\" ; \"http://adaptivecards.io/schemas/adaptive-card.json\" ; JSONString ] ; [ \"type\" ; \"AdaptiveCard\" ; JSONString ] ; [ \"version\" ; \"1.4\" ; JSONString ] ; [ \"body\" ; \"[]\" ; JSONArray ] ) ; ~b = If ( IsEmpty ( ~t ) ; \"[]\" ; JSONSetElement ( \"[]\" ; \"[0]\" ; \"{\\\"type\\\":\\\"TextBlock\\\",\\\"weight\\\":\\\"Bolder\\\",\\\"size\\\":\\\"Medium\\\",\\\"wrap\\\":true}\" ; JSONObject ) ) ; ~b = If ( IsEmpty ( ~t ) ; ~b ; JSONSetElement ( ~b ; \"[0].text\" ; ~t ; JSONString ) ) ; ~i = If ( IsEmpty ( ~t ) ; 0 ; 1 ) ; ~b = JSONSetElement ( ~b ; [ \"[\" & ~i & \"].type\" ; \"TextBlock\" ; JSONString ] ; [ \"[\" & ~i & \"].text\" ; ~m ; JSONString ] ; [ \"[\" & ~i & \"].wrap\" ; 1 ; JSONBoolean ] ) ; ~a = JSONSetElement ( ~a ; \"body\" ; ~b ; JSONArray ) ; ~a = If ( IsEmpty ( ~u ) ; ~a ; JSONSetElement ( ~a ; [ \"actions[0].type\" ; \"Action.OpenUrl\" ; JSONString ] ; [ \"actions[0].title\" ; ~l ; JSONString ] ; [ \"actions[0].url\" ; ~u ; JSONString ] ) ) ] ; Case ( ~d = \"teams\" ; JSONSetElement ( \"{}\" ; [ \"type\" ; \"message\" ; JSONString ] ; [ \"attachments[0].contentType\" ; \"application/vnd.microsoft.card.adaptive\" ; JSONString ] ; [ \"attachments[0].content\" ; ~a ; JSONObject ] ) ; ~d = \"discord\" ; JSONSetElement ( \"{}\" ; [ \"content\" ; ~voll ; JSONString ] ; [ \"allowed_mentions.parse\" ; \"[]\" ; JSONArray ] ) ; JSONSetElement ( \"{}\" ; \"text\" ; ~voll ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "answer",
+          "title": "Send message",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.Web.PostJSON",
+            "arguments": [
+              {
+                "ref": "params.url"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compile result",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"sent\" ; 1 ; JSONBoolean ] ; [ \"service\" ; {steps.kind} ; JSONString ] ; [ \"answer\" ; {steps.answer} ; JSONObject ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Web.NotifyChat\" ; $webhook ; \"Auftrag 4711 ist versandbereit.\" ; \"Lager\" ; \"https://www.example.com/auftrag/4711\" )"
+      },
+      "x-pack": {
+        "id": "web-api",
+        "version": "1.0.0",
+        "sha256": "272cddf9abef6601dbdd4f71708d6e8fd6bee437dd968a149f402e5a1c72f2f6"
+      }
+    }
+  ]
+}

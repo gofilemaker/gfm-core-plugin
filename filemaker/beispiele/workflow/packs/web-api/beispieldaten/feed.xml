@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Muster-Nachrichten</title><link>https://www.example.com/</link><description>Erfundene Meldungen</description>
+<item><title>Neue Lagerhalle &amp; mehr</title><link>https://www.example.com/lager</link><pubDate>Mon, 04 Jan 2027 08:30:00 +0100</pubDate><description><![CDATA[<p>Ab <b>Februar</b> in Hannover.</p><p>Mehr Platz &amp; kürzere Wege.</p>]]></description></item>
+<item><title>Betriebsferien</title><link>https://www.example.com/ferien</link><pubDate>Fri, 1 Jan 2027 07:05 GMT</pubDate><description>Wir sind ab dem 11. Januar wieder da.</description></item>
+<item><title>Messe</title><link>https://www.example.com/messe</link><dc:date>2026-12-20T10:00:00Z</dc:date></item>
+</channel></rss>
