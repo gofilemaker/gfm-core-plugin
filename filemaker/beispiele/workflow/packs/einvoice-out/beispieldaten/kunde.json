@@ -1,0 +1,10 @@
+{
+  "name": "Beispiel AG",
+  "address": {
+    "street": "Ringstraße 2",
+    "postcode": "20095",
+    "city": "Hamburg",
+    "country": "DE"
+  },
+  "email": "einkauf@example.com"
+}

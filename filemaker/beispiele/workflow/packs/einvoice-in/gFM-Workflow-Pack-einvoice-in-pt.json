@@ -1,0 +1,2406 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Faturas recebidas",
+  "x-pack": {
+    "id": "einvoice-in",
+    "version": "1.0.0",
+    "title": "Faturas recebidas",
+    "description": "Dez workflows da receção à proposta de pagamento: receber e ver faturas, verificar duplicados, dados bancários e encomenda, e prepará-las para a contabilidade.",
+    "language": "pt"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-receive",
+      "name": "Custom.Invoice.Receive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Receber a fatura",
+      "description": "Reconhece fatura eletrónica, PDF ZUGFeRD ou PDF normal e devolve sempre o mesmo JSON: dados de cabeçalho, valores, resultado da verificação e dados da fatura.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "xrechnung",
+        "zugferd"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "type": "any",
+          "description": "Ficheiro como container, caminho ou texto XML"
+        }
+      ],
+      "steps": [
+        {
+          "id": "detect",
+          "title": "Reconhecer a fatura eletrónica",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Detect",
+            "arguments": [
+              {
+                "ref": "params.file"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "found",
+          "title": "É uma fatura eletrónica?",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.detect} ; \"isInvoice\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "receive",
+          "title": "Ler e verificar a fatura eletrónica",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Receive",
+            "arguments": [
+              {
+                "ref": "params.file"
+              },
+              {
+                "value": {
+                  "view": false
+                }
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.found"
+            }
+          }
+        },
+        {
+          "id": "container",
+          "title": "Tipo de ficheiro",
+          "calculate": "JSONGetElement ( {steps.detect} ; \"container\" )",
+          "type": "text"
+        },
+        {
+          "id": "lost",
+          "title": "Caminho sem ficheiro?",
+          "calculate": "{steps.container} ≠ \"xml\" and {steps.container} ≠ \"pdf\" and Length ( {params.file} ) < 2000 and ( Left ( {params.file} ; 1 ) = \"/\" or Middle ( {params.file} ; 2 ; 1 ) = \":\" )",
+          "type": "boolean"
+        },
+        {
+          "id": "exists",
+          "title": "Procurar o ficheiro",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.file"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.lost"
+            }
+          }
+        },
+        {
+          "id": "missing",
+          "title": "Parar se faltar o ficheiro",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Falta o ficheiro: {params.file}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.lost"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.exists"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "info",
+          "title": "Contar as páginas",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "params.file"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.container"
+            },
+            "right": "pdf"
+          },
+          "onError": {
+            "value": {
+              "value": {}
+            }
+          }
+        },
+        {
+          "id": "problems",
+          "title": "Redigir as observações",
+          "calculate": "Let ( [ ~f = If ( {steps.found} ; JSONGetElement ( {steps.receive} ; \"check.findings\" ) ; \"[]\" ) ; ~n = Min ( 100 ; Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~b = JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~h = JSONGetElement ( ~b ; \"hint\" ) ; ~r = If ( JSONGetElement ( ~b ; \"severity\" ) = \"error\" ; List ( ~r ; JSONGetElement ( ~b ; \"rule\" ) & \": \" & Substitute ( JSONGetElement ( ~b ; \"message\" ) ; ¶ ; \" \" ) & If ( IsEmpty ( ~h ) ; \"\" ; \" – \" & ~h ) ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( [ ~e = If ( {steps.found} ; {steps.receive} ; \"{}\" ) ; ~s = If ( {steps.found} ; JSONGetElement ( ~e ; \"summary\" ) ; \"{}\" ) ; ~v = If ( IsEmpty ( {steps.info} ) ; 0 ; JSONGetElement ( {steps.info} ; \"pages\" ) ) ] ; JSONSetElement ( \"{}\" ; [ \"kind\" ; Case ( {steps.found} ; \"einvoice\" ; {steps.container} = \"pdf\" ; \"pdf\" ; \"other\" ) ; JSONString ] ; [ \"container\" ; {steps.container} ; JSONString ] ; [ \"pages\" ; If ( IsEmpty ( ~v ) ; 0 ; ~v ) ; JSONNumber ] ; [ \"format\" ; JSONGetElement ( ~e ; \"format\" ) ; JSONString ] ; [ \"profile\" ; JSONGetElement ( ~e ; \"profile\" ) ; JSONString ] ; [ \"number\" ; JSONGetElement ( ~s ; \"number\" ) ; JSONString ] ; [ \"type\" ; JSONGetElement ( ~s ; \"typeCode\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~s ; \"issueDate\" ) ; JSONString ] ; [ \"due\" ; JSONGetElement ( ~s ; \"dueDate\" ) ; JSONString ] ; [ \"seller\" ; JSONGetElement ( ~s ; \"seller\" ) ; JSONString ] ; [ \"sellerVatId\" ; JSONGetElement ( ~s ; \"sellerVatId\" ) ; JSONString ] ; [ \"sellerTaxNumber\" ; JSONGetElement ( ~s ; \"sellerTaxNumber\" ) ; JSONString ] ; [ \"buyer\" ; JSONGetElement ( ~s ; \"buyer\" ) ; JSONString ] ; [ \"order\" ; JSONGetElement ( ~s ; \"orderReference\" ) ; JSONString ] ; [ \"currency\" ; JSONGetElement ( ~s ; \"currency\" ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~s ; \"iban\" ) ; JSONString ] ; [ \"reference\" ; JSONGetElement ( ~s ; \"remittanceInformation\" ) ; JSONString ] ; [ \"duplicateKey\" ; JSONGetElement ( ~e ; \"duplicateKey\" ) ; JSONString ] ; [ \"sha256\" ; JSONGetElement ( ~e ; \"sha256\" ) ; JSONString ] ; [ \"net\" ; Let ( ~x = JSONGetElement ( ~s ; \"net\" ) ; If ( IsEmpty ( ~x ) ; \"null\" ; ~x ) ) ; JSONRaw ] ; [ \"tax\" ; Let ( ~x = JSONGetElement ( ~s ; \"tax\" ) ; If ( IsEmpty ( ~x ) ; \"null\" ; ~x ) ) ; JSONRaw ] ; [ \"gross\" ; Let ( ~x = JSONGetElement ( ~s ; \"gross\" ) ; If ( IsEmpty ( ~x ) ; \"null\" ; ~x ) ) ; JSONRaw ] ; [ \"payable\" ; Let ( ~x = JSONGetElement ( ~s ; \"payable\" ) ; If ( IsEmpty ( ~x ) ; \"null\" ; ~x ) ) ; JSONRaw ] ; [ \"valid\" ; {steps.found} and GetAsBoolean ( JSONGetElement ( ~e ; \"check.valid\" ) ) ; JSONBoolean ] ; [ \"problems\" ; {steps.problems} ; JSONString ] ; [ \"attachments\" ; If ( {steps.found} ; Let ( ~z = JSONGetElement ( ~e ; \"attachments\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; 0 ) ; JSONNumber ] ; [ \"note\" ; Case ( {steps.found} ; \"\" ; {steps.container} = \"pdf\" ; \"PDF sem fatura eletrónica: é necessário introduzir os dados manualmente.\" ; \"Nem PDF nem fatura eletrónica\" ) ; JSONString ] ; [ \"invoice\" ; If ( {steps.found} ; JSONGetElement ( ~e ; \"invoice\" ) ; \"{}\" ) ; JSONObject ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Invoice.Receive\" ; Eingang::Datei )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "9f228f1950e998007c207825a1a89a148bcbfb0fe2bdc331842461b2a1bd8ef5"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-frommailbox",
+      "name": "Custom.Invoice.FromMailbox",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Faturas da caixa de correio",
+      "description": "Recolhe os anexos dos e-mails não lidos, guarda faturas eletrónicas e PDF numa pasta e depois move os e-mails. Os e-mails sem fatura ficam como estão.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "mail",
+        "imap"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "imap",
+          "type": "json",
+          "description": "Conta IMAP para Mail.List"
+        },
+        {
+          "name": "saveTo",
+          "type": "text",
+          "description": "Pasta para as faturas; é criada se necessário"
+        },
+        {
+          "name": "target",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Pasta IMAP para os e-mails processados, tem de existir; vazio: só marcar como lidos"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "INBOX",
+          "description": "Pasta IMAP de onde se lê"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "número máximo de e-mails"
+        },
+        {
+          "name": "pdf",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "importar também os PDF sem fatura eletrónica"
+        }
+      ],
+      "steps": [
+        {
+          "id": "folders",
+          "title": "Pastas da caixa de correio",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.target"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[]}"
+          }
+        },
+        {
+          "id": "known",
+          "title": "A pasta de destino existe?",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; IsEmpty ( {params.target} ) or ~n = 0 or While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~n and not ~r ; [ ~r = Exact ( JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; {params.target} ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "notarget",
+          "title": "Parar se faltar a pasta de destino",
+          "fail": {
+            "code": "TARGET_MISSING",
+            "message": {
+              "template": "A pasta IMAP «{params.target}» não existe."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "query",
+          "title": "Preparar a pesquisa",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"unseen\" ; 1 ; JSONNumber ] ; [ \"order\" ; \"asc\" ; JSONString ] ; [ \"limit\" ; {params.limit} ; JSONNumber ] )",
+          "type": "json"
+        },
+        {
+          "id": "list",
+          "title": "Procurar os e-mails não lidos",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.List",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "params.folder"
+              },
+              {
+                "ref": "steps.query"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messages\":[]}"
+          }
+        },
+        {
+          "id": "base",
+          "title": "Pasta para as faturas",
+          "calculate": "Let ( ~p = {params.saveTo} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Criar pasta",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "temp",
+          "title": "Pasta temporária",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "messages",
+          "title": "E-mails encontrados",
+          "calculate": "Let ( ~m = JSONGetElement ( {steps.list} ; \"messages\" ) ; If ( IsEmpty ( ~m ) ; \"[]\" ; ~m ) )",
+          "type": "json"
+        },
+        {
+          "id": "mails",
+          "title": "Processar cada e-mail",
+          "forEach": {
+            "ref": "steps.messages"
+          },
+          "steps": [
+            {
+              "id": "uid",
+              "title": "Identificador do e-mail",
+              "calculate": "GetAsText ( JSONGetElement ( {loop.item} ; \"uid\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "options",
+              "title": "Guardar os anexos na pasta temporária",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"attachments\" ; \"save\" ; JSONString ] ; [ \"saveDir\" ; {steps.temp} ; JSONString ] ; [ \"saveEml\" ; 0 ; JSONNumber ] ; [ \"headers\" ; 0 ; JSONNumber ] )",
+              "type": "json"
+            },
+            {
+              "id": "fetch",
+              "title": "Obter o e-mail",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.Fetch",
+                "arguments": [
+                  {
+                    "ref": "params.imap"
+                  },
+                  {
+                    "ref": "params.folder"
+                  },
+                  {
+                    "ref": "steps.uid"
+                  },
+                  {
+                    "ref": "steps.options"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "files",
+              "title": "Anexos PDF e XML",
+              "calculate": "Let ( [ ~a = JSONGetElement ( {steps.fetch} ; \"messages[0].attachments\" ) ; ~n = Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~a ; \"[\" & ~i & \"].path\" ) ; ~e = Right ( ~p ; 4 ) ; ~r = If ( ~e = \".pdf\" or ~e = \".xml\" ; List ( ~r ; ~p ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "list"
+            },
+            {
+              "id": "found",
+              "title": "Receber cada anexo",
+              "forEach": {
+                "ref": "steps.files"
+              },
+              "steps": [
+                {
+                  "id": "receive",
+                  "title": "Receber a fatura",
+                  "call": {
+                    "provider": "workflow",
+                    "function": "Custom.Invoice.Receive",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      }
+                    ]
+                  },
+                  "type": "json",
+                  "onError": {
+                    "value": {
+                      "template": "{{\"kind\":\"error\"}}"
+                    }
+                  }
+                },
+                {
+                  "id": "kind",
+                  "title": "Tipo de ficheiro",
+                  "calculate": "JSONGetElement ( {steps.receive} ; \"kind\" )",
+                  "type": "text"
+                },
+                {
+                  "id": "wanted",
+                  "title": "Importar?",
+                  "calculate": "{steps.kind} = \"einvoice\" or ( {steps.kind} = \"pdf\" and {params.pdf} )",
+                  "type": "boolean"
+                },
+                {
+                  "id": "path",
+                  "title": "Formar o nome do ficheiro",
+                  "calculate": "{steps.base} & {steps.uid} & \"-\" & Substitute ( Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+                  "type": "text"
+                },
+                {
+                  "id": "content",
+                  "title": "Ler o ficheiro",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "File.Read",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      "container"
+                    ]
+                  },
+                  "when": {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.wanted"
+                    }
+                  }
+                },
+                {
+                  "id": "write",
+                  "title": "Guardar a fatura",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "File.Write",
+                    "arguments": [
+                      {
+                        "ref": "steps.path"
+                      },
+                      {
+                        "ref": "steps.content"
+                      }
+                    ]
+                  },
+                  "when": {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.wanted"
+                    }
+                  }
+                },
+                {
+                  "id": "entry",
+                  "title": "Compor a entrada",
+                  "calculate": "If ( not {steps.wanted} ; \"null\" ; JSONSetElement ( {steps.receive} ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"file\" ; Let ( [ ~p = Substitute ( {steps.path} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ) )",
+                  "type": "json"
+                }
+              ],
+              "collect": {
+                "ref": "steps.entry"
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "kept",
+              "title": "Faturas importadas",
+              "calculate": "Let ( [ ~f = {steps.found} ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = {loop.item} ; ~k = JSONSetElement ( \"{}\" ; [ \"uid\" ; JSONGetElement ( ~m ; \"uid\" ) ; JSONNumber ] ; [ \"subject\" ; JSONGetElement ( ~m ; \"subject\" ) ; JSONString ] ; [ \"from\" ; JSONGetElement ( ~m ; \"from[0].address\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~m ; \"date\" ) ; JSONString ] ) ] ; While ( [ ~i = 0 ; ~j = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~ok = Left ( ~e ; 1 ) = \"{\" ; ~r = If ( ~ok ; JSONSetElement ( ~r ; \"[\" & ~j & \"]\" ; JSONSetElement ( ~e ; \"mail\" ; ~k ; JSONObject ) ; JSONObject ) ; ~r ) ; ~j = ~j + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "json"
+            },
+            {
+              "id": "any",
+              "title": "Há alguma fatura?",
+              "calculate": "{steps.kept} ≠ \"[]\"",
+              "type": "boolean"
+            },
+            {
+              "id": "move",
+              "title": "Mover o e-mail",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.Move",
+                "arguments": [
+                  {
+                    "ref": "params.imap"
+                  },
+                  {
+                    "ref": "params.folder"
+                  },
+                  {
+                    "ref": "steps.uid"
+                  },
+                  {
+                    "ref": "params.target"
+                  }
+                ]
+              },
+              "when": {
+                "and": [
+                  {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.any"
+                    }
+                  },
+                  {
+                    "op": "isNotEmpty",
+                    "left": {
+                      "ref": "params.target"
+                    }
+                  }
+                ]
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "seen",
+              "title": "Marcar o e-mail como lido",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.SetFlags",
+                "arguments": [
+                  {
+                    "ref": "params.imap"
+                  },
+                  {
+                    "ref": "params.folder"
+                  },
+                  {
+                    "ref": "steps.uid"
+                  },
+                  "seen"
+                ]
+              },
+              "when": {
+                "and": [
+                  {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.any"
+                    }
+                  },
+                  {
+                    "op": "isEmpty",
+                    "left": {
+                      "ref": "params.target"
+                    }
+                  }
+                ]
+              },
+              "onError": "continue"
+            }
+          ],
+          "collect": {
+            "ref": "steps.kept"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( [ ~l = {steps.mails} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~z = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~k = Let ( ~z = ~e ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~r = While ( [ ~j = 0 ; ~q = ~r ] ; ~j < ~k ; [ ~q = JSONSetElement ( ~q ; \"[\" & ~z + ~j & \"]\" ; JSONGetElement ( ~e ; \"[\" & ~j & \"]\" ) ; JSONObject ) ; ~j = ~j + 1 ] ; ~q ) ; ~z = ~z + ~k ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Eliminar a pasta temporária",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.temp"
+              },
+              1
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.temp"
+            }
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Invoice.FromMailbox\" ; $imap ; \"/Users/erika/Documents/Eingang\" ; \"Erledigt\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "db2e4119d6476ccc93d1e35b81c188fcc8bacb65ae0b053b45f17fcd92879b4e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-fromfolder",
+      "name": "Custom.Invoice.FromFolder",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Faturas de uma pasta",
+      "description": "Recolhe os novos ficheiros PDF e XML de uma pasta, começando pelo mais antigo, e move-os para a pasta dos ficheiros processados.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "scan"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Pasta com as faturas"
+        },
+        {
+          "name": "done",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Pasta para os ficheiros processados; vazio: subpasta «processados»"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 50,
+          "description": "número máximo de ficheiros"
+        }
+      ],
+      "steps": [
+        {
+          "id": "options",
+          "title": "Definir a pasta e os tipos de ficheiro",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"types\" ; \"pdf,xml\" ; JSONString ] ; [ \"limit\" ; {params.limit} ; JSONNumber ] ; [ \"moveTo\" ; If ( IsEmpty ( {params.done} ) ; Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) ) & \"processados\" ; {params.done} ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "import",
+          "title": "Recolher e mover os ficheiros",
+          "call": {
+            "provider": "gfm",
+            "function": "Scan.ImportFolder",
+            "arguments": [
+              {
+                "ref": "params.folder"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "[]"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Receber cada ficheiro",
+          "forEach": {
+            "ref": "steps.import"
+          },
+          "steps": [
+            {
+              "id": "path",
+              "title": "Caminho do ficheiro",
+              "calculate": "JSONGetElement ( {loop.item} ; \"path\" )",
+              "type": "text"
+            },
+            {
+              "id": "receive",
+              "title": "Receber a fatura",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Invoice.Receive",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  }
+                ]
+              },
+              "type": "json",
+              "onError": {
+                "value": {
+                  "template": "{{\"kind\":\"error\"}}"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Compor a entrada",
+              "calculate": "JSONSetElement ( {steps.receive} ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"file\" ; JSONGetElement ( {loop.item} ; \"name\" ) ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Invoice.FromFolder\" ; \"/Volumes/Scans/Rechnungen\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "fdfc8d1e45e77eb1bf294c7802fc2f995d9fd801d4d308182eb551aef7f7df76"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-duplicatecheck",
+      "name": "Custom.Invoice.DuplicateCheck",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Detetar faturas duplicadas",
+      "description": "Compara fornecedor, número, data e valor com as faturas da sua tabela. Assinala duplicados certos e faturas semelhantes com número diferente.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "duplicate"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Fatura recebida: resultado de Custom.Invoice.Receive, dados da fatura como JSON ou fatura eletrónica como XML, PDF ou caminho"
+        },
+        {
+          "name": "table",
+          "type": "text",
+          "description": "Ocorrência de tabela com as faturas existentes"
+        },
+        {
+          "name": "columns",
+          "type": "json",
+          "description": "Os seus nomes de campo: id, number, supplier (NIF-IVA, número de contribuinte ou nome), date (campo de data) e amount (valor a pagar, campo numérico)",
+          "example": "{ \"id\" : \"ID\", \"number\" : \"Nummer\", \"supplier\" : \"USt-IdNr\", \"date\" : \"Datum\", \"amount\" : \"Betrag\" }"
+        },
+        {
+          "name": "exclude",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "id do registo que não conta, p. ex. o próprio"
+        }
+      ],
+      "steps": [
+        {
+          "id": "given",
+          "title": "Procurar os dados da fatura no JSON",
+          "calculate": "If ( Left ( {params.invoice} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {params.invoice} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {params.invoice} ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Ler a fatura eletrónica se for XML ou PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "complete",
+          "title": "Acrescentar os totais",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Complete",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Preparar os dados da fatura",
+          "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+          "type": "json"
+        },
+        {
+          "id": "select",
+          "title": "Preparar a consulta",
+          "calculate": "Let ( ~c = {params.columns} ; \"SELECT \" & \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"id\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \", \" & \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"supplier\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" FROM \" & \"\\\"\" & Substitute ( {params.table} ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" WHERE \" )",
+          "type": "text"
+        },
+        {
+          "id": "query",
+          "title": "Consulta por número",
+          "calculate": "{steps.select} & \"\\\"\" & Substitute ( JSONGetElement ( {params.columns} ; \"number\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" = ?\"",
+          "type": "text"
+        },
+        {
+          "id": "number",
+          "title": "Número da fatura",
+          "calculate": "JSONGetElement ( {steps.model} ; \"number\" )",
+          "type": "text"
+        },
+        {
+          "id": "same",
+          "title": "Faturas com o mesmo número",
+          "call": {
+            "provider": "filemaker",
+            "function": "ExecuteSQL",
+            "arguments": [
+              {
+                "ref": "steps.query"
+              },
+              "\t",
+              "\r",
+              {
+                "ref": "steps.number"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "same_bad",
+          "title": "Parar se a tabela ou o campo não estiver correto",
+          "fail": {
+            "code": "SQL_ERROR",
+            "message": {
+              "template": "A consulta não é possível. Verifique a tabela, os nomes dos campos e os tipos de campo: {steps.query}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.same"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "query2",
+          "title": "Consulta por data e valor",
+          "calculate": "{steps.select} & \"\\\"\" & Substitute ( JSONGetElement ( {params.columns} ; \"date\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" = ? AND \" & \"\\\"\" & Substitute ( JSONGetElement ( {params.columns} ; \"amount\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" = ?\"",
+          "type": "text"
+        },
+        {
+          "id": "day",
+          "title": "Data da fatura",
+          "calculate": "Let ( ~d = JSONGetElement ( {steps.model} ; \"issueDate\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "amount",
+          "title": "Valor a pagar",
+          "calculate": "JSONGetElement ( {steps.model} ; \"totals.payable\" )",
+          "type": "number"
+        },
+        {
+          "id": "equal",
+          "title": "Faturas com essa data e esse valor",
+          "call": {
+            "provider": "filemaker",
+            "function": "ExecuteSQL",
+            "arguments": [
+              {
+                "ref": "steps.query2"
+              },
+              "\t",
+              "\r",
+              {
+                "ref": "steps.day"
+              },
+              {
+                "ref": "steps.amount"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "equal_bad",
+          "title": "Parar se a tabela ou o campo não estiver correto",
+          "fail": {
+            "code": "SQL_ERROR",
+            "message": {
+              "template": "A consulta não é possível. Verifique a tabela, os nomes dos campos e os tipos de campo: {steps.query2}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.equal"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "matches",
+          "title": "Comparar os resultados",
+          "calculate": "Let ( [ ~a = {steps.same} ; ~b = {steps.equal} ; ~l = UniqueValues ( List ( ~a ; ~b ) ) ; ~n = Min ( 200 ; ValueCount ( ~l ) ) ] ; While ( [ ~i = 1 ; ~j = 0 ; ~r = \"[]\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~t = Position ( ~z ; Char ( 9 ) ; 1 ; 1 ) ; ~id = Left ( ~z ; ~t - 1 ) ; ~v = Middle ( ~z ; ~t + 1 ; 999 ) ; ~nr = not IsEmpty ( FilterValues ( ~z ; ~a ) ) ; ~db = not IsEmpty ( FilterValues ( ~z ; ~b ) ) ; ~li = Let ( [ ~m = {steps.model} ; ~x = Upper ( Substitute ( ~v ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ] ; not IsEmpty ( ~x ) and ( ~x = Upper ( Substitute ( JSONGetElement ( ~m ; \"seller.vatId\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) or ~x = Upper ( Substitute ( JSONGetElement ( ~m ; \"seller.taxNumber\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) or ~x = Upper ( Substitute ( JSONGetElement ( ~m ; \"seller.name\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ) ; ~ok = ~nr + ~db + ~li > 1 and not ( not IsEmpty ( {params.exclude} ) and ~id = {params.exclude} ) ; ~r = If ( ~ok ; JSONSetElement ( ~r ; [ \"[\" & ~j & \"].id\" ; ~id ; JSONString ] ; [ \"[\" & ~j & \"].duplicate\" ; ~nr and ~li ; JSONBoolean ] ; [ \"[\" & ~j & \"].number\" ; ~nr ; JSONBoolean ] ; [ \"[\" & ~j & \"].supplier\" ; ~li ; JSONBoolean ] ; [ \"[\" & ~j & \"].dateAndAmount\" ; ~db ; JSONBoolean ] ) ; ~r ) ; ~j = ~j + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( [ ~t = {steps.matches} ; ~n = Let ( ~z = ~t ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~s = While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~n ; [ ~r = ~r or GetAsBoolean ( JSONGetElement ( ~t ; \"[\" & ~i & \"].duplicate\" ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; JSONSetElement ( \"{}\" ; [ \"result\" ; Case ( ~s ; \"duplicate\" ; ~n > 0 ; \"similar\" ; \"new\" ) ; JSONString ] ; [ \"text\" ; Case ( ~s ; \"Esta fatura já existe.\" ; ~n > 0 ; \"Existe uma fatura semelhante. Compare-as.\" ; \"Nenhuma fatura existente corresponde.\" ) ; JSONString ] ; [ \"matches\" ; ~t ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Invoice.DuplicateCheck\" ; $eingang ; \"Eingangsrechnungen\" ; $felder ) ; \"result\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "1c3dd95eaa4fd4076e400d7e1c6bc1be684bcedbaea7eb34a0ebc8a94dc7f332"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-bankdetailscheck",
+      "name": "Custom.Invoice.BankDetailsCheck",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Assinalar dados bancários alterados",
+      "description": "Compara o IBAN da fatura com os IBAN do fornecedor na sua tabela e avisa de qualquer diferença antes que o dinheiro vá para uma conta alheia.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "iban",
+        "fraud"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Fatura recebida: resultado de Custom.Invoice.Receive, dados da fatura como JSON ou fatura eletrónica como XML, PDF ou caminho"
+        },
+        {
+          "name": "table",
+          "type": "text",
+          "description": "Ocorrência de tabela com os dados bancários dos fornecedores"
+        },
+        {
+          "name": "columns",
+          "type": "json",
+          "description": "Os seus nomes de campo: supplier (campo de pesquisa) e iban",
+          "example": "{ \"supplier\" : \"USt-IdNr\", \"iban\" : \"IBAN\" }"
+        },
+        {
+          "name": "supplier",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Valor de pesquisa do fornecedor; vazio: o NIF-IVA da fatura"
+        }
+      ],
+      "steps": [
+        {
+          "id": "given",
+          "title": "Procurar os dados da fatura no JSON",
+          "calculate": "If ( Left ( {params.invoice} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {params.invoice} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {params.invoice} ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Ler a fatura eletrónica se for XML ou PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "complete",
+          "title": "Acrescentar os totais",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Complete",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Preparar os dados da fatura",
+          "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+          "type": "json"
+        },
+        {
+          "id": "key",
+          "title": "Fornecedor",
+          "calculate": "If ( IsEmpty ( {params.supplier} ) ; JSONGetElement ( {steps.model} ; \"seller.vatId\" ) ; {params.supplier} )",
+          "type": "text"
+        },
+        {
+          "id": "nokey",
+          "title": "Parar sem fornecedor",
+          "fail": {
+            "code": "SUPPLIER_MISSING",
+            "message": {
+              "template": "A fatura não indica nenhum NIF-IVA. Indique o valor de pesquisa no parâmetro supplier."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.key"
+            }
+          }
+        },
+        {
+          "id": "query",
+          "title": "Preparar a consulta",
+          "calculate": "Let ( ~c = {params.columns} ; \"SELECT \" & \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"iban\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" FROM \" & \"\\\"\" & Substitute ( {params.table} ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" WHERE \" & \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"supplier\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" = ?\" )",
+          "type": "text"
+        },
+        {
+          "id": "stored",
+          "title": "IBAN conhecidos do fornecedor",
+          "call": {
+            "provider": "filemaker",
+            "function": "ExecuteSQL",
+            "arguments": [
+              {
+                "ref": "steps.query"
+              },
+              "\t",
+              "\r",
+              {
+                "ref": "steps.key"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "stored_bad",
+          "title": "Parar se a tabela ou o campo não estiver correto",
+          "fail": {
+            "code": "SQL_ERROR",
+            "message": {
+              "template": "A consulta não é possível. Verifique a tabela, os nomes dos campos e os tipos de campo: {steps.query}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.stored"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "known",
+          "title": "Uniformizar a grafia",
+          "calculate": "Upper ( Substitute ( {steps.stored} ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "ibans",
+          "title": "IBAN da fatura",
+          "calculate": "Let ( [ ~a = JSONGetElement ( {steps.model} ; \"payment.accounts\" ) ; ~n = Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; Upper ( Substitute ( JSONGetElement ( ~a ; \"[\" & ~i & \"].iban\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "checks",
+          "title": "Verificar cada IBAN",
+          "forEach": {
+            "ref": "steps.ibans"
+          },
+          "steps": [
+            {
+              "id": "valid",
+              "title": "Verificar os dígitos de controlo",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "valid"
+                ]
+              }
+            },
+            {
+              "id": "single",
+              "title": "Comparar com os conhecidos",
+              "calculate": "Case ( {steps.valid} ≠ 1 ; \"invalid\" ; IsEmpty ( {steps.known} ) ; \"unknown\" ; IsEmpty ( FilterValues ( {loop.item} ; {steps.known} ) ) ; \"changed\" ; \"ok\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.single"
+          },
+          "type": "list"
+        },
+        {
+          "id": "state",
+          "title": "Avaliação global",
+          "calculate": "Let ( ~c = {steps.checks} ; Case ( IsEmpty ( ~c ) ; \"none\" ; not IsEmpty ( FilterValues ( \"invalid\" ; ~c ) ) ; \"invalid\" ; not IsEmpty ( FilterValues ( \"changed\" ; ~c ) ) ; \"changed\" ; not IsEmpty ( FilterValues ( \"unknown\" ; ~c ) ) ; \"unknown\" ; \"ok\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( ~s = {steps.state} ; JSONSetElement ( \"{}\" ; [ \"result\" ; ~s ; JSONString ] ; [ \"warn\" ; ~s ≠ \"ok\" and ~s ≠ \"none\" ; JSONBoolean ] ; [ \"text\" ; Case ( ~s = \"ok\" ; \"Os dados bancários são conhecidos.\" ; ~s = \"none\" ; \"A fatura não indica nenhum IBAN.\" ; ~s = \"invalid\" ; \"O IBAN da fatura é inválido.\" ; ~s = \"unknown\" ; \"Não há nenhum IBAN guardado para este fornecedor.\" ; \"O IBAN difere dos guardados. Confirme com o fornecedor através de um número já conhecido.\" ) ; JSONString ] ; [ \"invoiceIbans\" ; {steps.ibans} ; JSONString ] ; [ \"knownIbans\" ; {steps.known} ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Invoice.BankDetailsCheck\" ; $eingang ; \"Lieferanten\" ; $felder ) ; \"warn\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "4d7ab536e08ada4fa562a345fb0d9d39feef4dd2ad0e110e1c9ccdf19bde1d6e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-view",
+      "name": "Custom.Invoice.View",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Criar uma vista legível",
+      "description": "Transforma uma fatura eletrónica numa página HTML com notas de verificação para o Visualizador da Web e, se desejado, guarda-a como ficheiro.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "html"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Fatura recebida: resultado de Custom.Invoice.Receive, dados da fatura como JSON ou fatura eletrónica como XML, PDF ou caminho"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Pasta para o ficheiro HTML; vazio: não guardar nada"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Idioma da vista: de ou en; vazio: de acordo com o idioma do pacote"
+        }
+      ],
+      "steps": [
+        {
+          "id": "given",
+          "title": "Procurar os dados da fatura no JSON",
+          "calculate": "If ( Left ( {params.invoice} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {params.invoice} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {params.invoice} ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Ler a fatura eletrónica se for XML ou PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "complete",
+          "title": "Acrescentar os totais",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Complete",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Preparar os dados da fatura",
+          "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Definir o idioma e a verificação",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"check\" ; 1 ; JSONBoolean ] ; [ \"language\" ; Case ( not IsEmpty ( {params.language} ) ; {params.language} ; \"Fatura\" = \"Rechnung\" ; \"de\" ; \"en\" ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "raw",
+          "title": "Criar a vista do ficheiro",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.View",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "data",
+          "title": "Criar a vista dos dados da fatura",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.View",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "html",
+          "title": "Preparar o HTML",
+          "calculate": "{steps.raw} & {steps.data}",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Formar o nome do ficheiro",
+          "calculate": "If ( IsEmpty ( {params.folder} ) ; \"\" ; Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) ) & Substitute ( ( \"Fatura\" & \" \" & JSONGetElement ( {steps.model} ; \"number\" ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) & \".html\" )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Criar pasta",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "params.folder"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.folder"
+            }
+          }
+        },
+        {
+          "id": "write",
+          "title": "Escrever o ficheiro HTML",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "steps.html"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.folder"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.html"
+        }
+      },
+      "documentation": {
+        "usage": "\"data:text/html,\" & GFM ( \"Custom.Invoice.View\" ; $eingang )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "72b29d70c6834867adc89927e622cf9c850ca03fedbab9f6d25b99264f4d0d25"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-attachments",
+      "name": "Custom.Invoice.Attachments",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Extrair os anexos",
+      "description": "Escreve numa pasta todos os anexos de uma fatura eletrónica com nomes de ficheiro seguros. Os ficheiros existentes mantêm-se; os novos recebem um número.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "attachments"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "type": "any",
+          "description": "Fatura eletrónica como container, caminho ou texto XML"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Pasta para os anexos; é criada se necessário"
+        }
+      ],
+      "steps": [
+        {
+          "id": "list",
+          "title": "Listar os anexos",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Attachments",
+            "arguments": [
+              {
+                "ref": "params.file"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "base",
+          "title": "Pasta para os anexos",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Criar pasta",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Guardar cada anexo",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "index",
+              "title": "Número do anexo",
+              "calculate": "JSONGetElement ( {loop.item} ; \"index\" )",
+              "type": "number"
+            },
+            {
+              "id": "content",
+              "title": "Extrair o anexo",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Attachment",
+                "arguments": [
+                  {
+                    "ref": "params.file"
+                  },
+                  {
+                    "ref": "steps.index"
+                  },
+                  "container"
+                ]
+              }
+            },
+            {
+              "id": "present",
+              "title": "Ficheiros existentes",
+              "call": {
+                "provider": "gfm",
+                "function": "File.List",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "lines",
+                  1
+                ]
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "name",
+              "title": "Procurar um nome de ficheiro livre",
+              "calculate": "Let ( [ ~n = Let ( [ ~n = Substitute ( JSONGetElement ( {loop.item} ; \"filename\" ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~n = While ( [ ~x = ~n ] ; Left ( ~x ; 1 ) = \".\" ; [ ~x = Middle ( ~x ; 2 ; 999 ) ] ; ~x ) ] ; If ( IsEmpty ( ~n ) ; \"Anexo\" & \" \" & {steps.index} ; ~n ) ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+              "type": "text"
+            },
+            {
+              "id": "path",
+              "title": "Caminho do ficheiro",
+              "calculate": "{steps.base} & {steps.name}",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Escrever o anexo",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.content"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Compor a entrada",
+              "calculate": "Let ( ~a = {loop.item} ; JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.name} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"mimeType\" ; JSONGetElement ( ~a ; \"mimeType\" ) ; JSONString ] ; [ \"description\" ; JSONGetElement ( ~a ; \"description\" ) ; JSONString ] ; [ \"size\" ; JSONGetElement ( ~a ; \"size\" ) ; JSONNumber ] ; [ \"sha256\" ; JSONGetElement ( ~a ; \"sha256\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Invoice.Attachments\" ; Eingang::Datei ; \"/Users/erika/Documents/Anlagen\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "ed2453c747983642065dcf42b8f4d9981ae044ba230d097547dc1f1b1c5268ec"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-tobookkeeping",
+      "name": "Custom.Invoice.ToBookkeeping",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "CSV para a contabilidade",
+      "description": "Escreve faturas com contas e códigos de imposto como CSV segundo as colunas que definir, uma linha por fatura e taxa de imposto. Não é um formato DATEV.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "csv",
+        "accounting"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoices",
+          "type": "any",
+          "description": "Faturas: matriz JSON com resultados de Custom.Invoice.Receive ou dados de faturas, ou um caminho por linha"
+        },
+        {
+          "name": "accounts",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Conta e código de imposto por categoria de imposto e taxa, * para todos os restantes",
+          "example": "{ \"S19\" : { \"account\" : \"3400\", \"key\" : \"9\" }, \"*\" : { \"account\" : \"3200\" } }"
+        },
+        {
+          "name": "columns",
+          "type": "json",
+          "required": false,
+          "default": [
+            {
+              "title": "Número do documento",
+              "value": "number"
+            },
+            {
+              "title": "Data do documento",
+              "value": "issueDate",
+              "format": "dd/MM/yyyy"
+            },
+            {
+              "title": "Fornecedor",
+              "value": "seller.name"
+            },
+            {
+              "title": "NIF-IVA",
+              "value": "seller.vatId"
+            },
+            {
+              "title": "Conta",
+              "value": "row.account"
+            },
+            {
+              "title": "Código de imposto",
+              "value": "row.key"
+            },
+            {
+              "title": "Taxa de imposto",
+              "value": "row.rate"
+            },
+            {
+              "title": "Líquido",
+              "value": "row.net",
+              "format": "0,00"
+            },
+            {
+              "title": "Imposto",
+              "value": "row.tax",
+              "format": "0,00"
+            },
+            {
+              "title": "Bruto",
+              "value": "row.gross",
+              "format": "0,00"
+            },
+            {
+              "title": "Moeda",
+              "value": "currency"
+            }
+          ],
+          "description": "Colunas: title, value (chave dos dados da fatura ou row.net, row.tax, row.gross, row.rate, row.category, row.account, row.key) ou text, mais format como dd.MM.yyyy ou 0,00"
+        },
+        {
+          "name": "file",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Caminho do ficheiro CSV; vazio: CSV só no resultado"
+        },
+        {
+          "name": "encoding",
+          "type": "text",
+          "required": false,
+          "default": "utf-8-bom",
+          "description": "Conjunto de carateres: utf-8-bom, utf-8, windows-1252 ou iso-8859-1"
+        }
+      ],
+      "steps": [
+        {
+          "id": "invoicerows",
+          "title": "Converter cada fatura em linhas",
+          "forEach": {
+            "ref": "params.invoices"
+          },
+          "steps": [
+            {
+              "id": "given",
+              "title": "Procurar os dados da fatura no JSON",
+              "calculate": "If ( Left ( {loop.item} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {loop.item} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {loop.item} ) ) ; \"\" )",
+              "type": "text"
+            },
+            {
+              "id": "read",
+              "title": "Ler a fatura eletrónica se for XML ou PDF",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Read",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.given"
+                }
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "complete",
+              "title": "Acrescentar os totais",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Complete",
+                "arguments": [
+                  {
+                    "ref": "steps.given"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.given"
+                }
+              },
+              "onError": "continue"
+            },
+            {
+              "id": "model",
+              "title": "Preparar os dados da fatura",
+              "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+              "type": "json"
+            },
+            {
+              "id": "rows",
+              "title": "Formar as linhas por taxa de imposto",
+              "calculate": "Let ( [ ~m = {steps.model} ; ~sp = {params.columns} ; ~ns = Let ( ~z = ~sp ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~v = If ( FilterValues ( JSONGetElement ( ~m ; \"typeCode\" ) ; List ( \"381\" ; \"396\" ; \"261\" ) ) ≠ \"\" ; -1 ; 1 ) ; ~t = JSONGetElement ( ~m ; \"taxes\" ) ; ~n = Let ( ~z = ~t ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; If ( IsEmpty ( JSONGetElement ( ~m ; \"number\" ) ) ; \"[]\" ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~s = JSONGetElement ( ~t ; \"[\" & ~i & \"]\" ) ; ~ba = JSONGetElement ( ~s ; \"base\" ) * ~v ; ~st = JSONGetElement ( ~s ; \"amount\" ) * ~v ; ~ca = JSONGetElement ( ~s ; \"category\" ) ; ~sa = JSONGetElement ( ~s ; \"rate\" ) ; ~ko = JSONGetElement ( {params.accounts} ; ~ca & ~sa ) ; ~ko = If ( IsEmpty ( ~ko ) ; JSONGetElement ( {params.accounts} ; \"*\" ) ; ~ko ) ; ~ko = If ( IsEmpty ( ~ko ) ; \"{}\" ; ~ko ) ; ~w1 = JSONSetElement ( ~m ; [ \"row.net\" ; ~ba ; JSONNumber ] ; [ \"row.tax\" ; ~st ; JSONNumber ] ; [ \"row.gross\" ; ~ba + ~st ; JSONNumber ] ; [ \"row.category\" ; ~ca ; JSONString ] ; [ \"row.rate\" ; ~sa ; JSONNumber ] ; [ \"row.account\" ; JSONGetElement ( ~ko ; \"account\" ) ; JSONString ] ; [ \"row.key\" ; JSONGetElement ( ~ko ; \"key\" ) ; JSONString ] ) ; ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; While ( [ ~j = 0 ; ~q = \"[]\" ] ; ~j < ~ns ; [ ~q = JSONSetElement ( ~q ; \"[\" & ~j & \"]\" ; Let ( [ ~k = JSONGetElement ( ~sp ; \"[\" & ~j & \"]\" ) ; ~f = JSONGetElement ( ~k ; \"format\" ) ; ~w = If ( IsEmpty ( JSONGetElement ( ~k ; \"value\" ) ) ; JSONGetElement ( ~k ; \"text\" ) ; JSONGetElement ( ~w1 ; JSONGetElement ( ~k ; \"value\" ) ) ) ; ~st = Length ( ~f ) - 2 ; ~c = If ( Left ( ~f ; 1 ) = \"0\" ; Abs ( Round ( GetAsNumber ( ~w ) * 10 ^ ~st ; 0 ) ) ; 0 ) ] ; Case ( IsEmpty ( ~f ) or IsEmpty ( ~w ) ; ~w ; Left ( ~f ; 1 ) = \"0\" ; If ( GetAsNumber ( ~w ) < 0 ; \"-\" ; \"\" ) & Div ( ~c ; 10 ^ ~st ) & If ( ~st > 0 ; Middle ( ~f ; 2 ; 1 ) & Right ( \"000000\" & Mod ( ~c ; 10 ^ ~st ) ; ~st ) ; \"\" ) ; Substitute ( ~f ; [ \"yyyy\" ; Left ( ~w ; 4 ) ] ; [ \"yy\" ; Middle ( ~w ; 3 ; 2 ) ] ; [ \"MM\" ; Middle ( ~w ; 6 ; 2 ) ] ; [ \"dd\" ; Middle ( ~w ; 9 ; 2 ) ] ) ) ) ; JSONString ) ; ~j = ~j + 1 ] ; ~q ) ; JSONArray ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.rows"
+          }
+        },
+        {
+          "id": "all",
+          "title": "Juntar todas as linhas",
+          "calculate": "Let ( [ ~l = {steps.invoicerows} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~x = ~x & If ( ~e = \"[]\" ; \"\" ; If ( IsEmpty ( ~x ) ; \"\" ; \",\" ) & Middle ( ~e ; 2 ; Length ( ~e ) - 2 ) ) ; ~i = ~i + 1 ] ; ~x ) ] ; \"[\" & ~t & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "unreadable",
+          "title": "Faturas ilegíveis",
+          "calculate": "Let ( [ ~l = {steps.invoicerows} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~j = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~leer = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) = \"[]\" ; ~r = If ( ~leer ; JSONSetElement ( ~r ; \"[\" & ~j & \"]\" ; ~i + 1 ; JSONNumber ) ; ~r ) ; ~j = ~j + ~leer ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Definições do CSV",
+          "calculate": "Let ( [ ~sp = {params.columns} ; ~n = Let ( ~z = ~sp ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; JSONSetElement ( \"{}\" ; [ \"encoding\" ; {params.encoding} ; JSONString ] ; [ \"headerNames\" ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~sp ; \"[\" & ~i & \"].title\" ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "csv",
+          "title": "Criar o CSV",
+          "call": {
+            "provider": "gfm",
+            "function": "CSV.Write",
+            "arguments": [
+              {
+                "ref": "steps.all"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          }
+        },
+        {
+          "id": "write",
+          "title": "Escrever o ficheiro CSV",
+          "call": {
+            "provider": "gfm",
+            "function": "CSV.Write",
+            "arguments": [
+              {
+                "ref": "steps.all"
+              },
+              {
+                "ref": "steps.options"
+              },
+              {
+                "ref": "params.file"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.file"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"invoices\" ; Let ( ~z = {steps.invoicerows} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"rows\" ; Let ( ~z = {steps.all} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"unreadable\" ; {steps.unreadable} ; JSONArray ] ; [ \"file\" ; {params.file} ; JSONString ] ; [ \"csv\" ; {steps.csv} ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Invoice.ToBookkeeping\" ; $rechnungen ; $konten ; \"\" ; \"/Users/erika/Documents/eingang.csv\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "38263c2a29072a6ab3e173f62035d26d28d9ab4f9e6f601fc8b4b8ed02684075"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-compareorder",
+      "name": "Custom.Invoice.CompareOrder",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Conferir a fatura com a encomenda",
+      "description": "Compara quantidades e preços de cada artigo com a encomenda e descreve cada diferença por palavras: a mais, a menos, mais caro, mais barato, não encomendado.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "order"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Fatura recebida: resultado de Custom.Invoice.Receive, dados da fatura como JSON ou fatura eletrónica como XML, PDF ou caminho"
+        },
+        {
+          "name": "order",
+          "type": "json",
+          "description": "Linhas da encomenda com item (número do artigo; se faltar, conta name), name, quantity e price (líquido por unidade)",
+          "example": "[ { \"item\" : \"A-100\", \"name\" : \"Handbuch\", \"quantity\" : 2, \"price\" : 24.9 } ]"
+        },
+        {
+          "name": "tolerance",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "diferença de preço permitida em percentagem"
+        },
+        {
+          "name": "partial",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Entrega parcial: é aceite menos do que o encomendado"
+        }
+      ],
+      "steps": [
+        {
+          "id": "given",
+          "title": "Procurar os dados da fatura no JSON",
+          "calculate": "If ( Left ( {params.invoice} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {params.invoice} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {params.invoice} ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Ler a fatura eletrónica se for XML ou PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "complete",
+          "title": "Acrescentar os totais",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Complete",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Preparar os dados da fatura",
+          "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+          "type": "json"
+        },
+        {
+          "id": "lines",
+          "title": "Linhas da fatura",
+          "calculate": "JSONGetElement ( {steps.model} ; \"lines\" )",
+          "type": "json"
+        },
+        {
+          "id": "ordered",
+          "title": "Procurar cada linha da encomenda",
+          "forEach": {
+            "ref": "params.order"
+          },
+          "steps": [
+            {
+              "id": "compare",
+              "title": "Comparar quantidade e preço",
+              "calculate": "Let ( [ ~b = {loop.item} ; ~nr = GetAsText ( JSONGetElement ( ~b ; \"item\" ) ) ; ~na = JSONGetElement ( ~b ; \"name\" ) ; ~bm = JSONGetElement ( ~b ; \"quantity\" ) ; ~l = {steps.lines} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = While ( [ ~i = 0 ; ~m = 0 ; ~e = 0 ; ~ids = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~t = ( ( not IsEmpty ( ~nr ) and ( JSONGetElement ( ~p ; \"sellerItemId\" ) = ~nr or JSONGetElement ( ~p ; \"buyerItemId\" ) = ~nr or JSONGetElement ( ~p ; \"standardId.id\" ) = ~nr ) ) or ( IsEmpty ( ~nr ) and JSONGetElement ( ~p ; \"name\" ) = ~na ) ) ; ~m = ~m + If ( ~t ; JSONGetElement ( ~p ; \"quantity\" ) ; 0 ) ; ~e = ~e + If ( ~t ; JSONGetElement ( ~p ; \"net\" ) ; 0 ) ; ~ids = If ( ~t ; List ( ~ids ; ~i ) ; ~ids ) ; ~i = ~i + 1 ] ; List ( ~m ; ~e ; ~ids ) ) ; ~m = GetAsNumber ( GetValue ( ~x ; 1 ) ) ; ~e = GetAsNumber ( GetValue ( ~x ; 2 ) ) ; ~da = ValueCount ( ~x ) > 2 ; ~soll = Round ( ~m * JSONGetElement ( ~b ; \"price\" ) ; 2 ) ; ~diff = Round ( ~e - ~soll ; 2 ) ; ~grenze = Max ( Round ( Abs ( ~soll ) * {params.tolerance} / 100 ; 2 ) ; 1 / 100 * ( ValueCount ( ~x ) - 2 > 1 ) ) ; ~art = Case ( not ~da ; If ( {params.partial} ; \"\" ; \"missing\" ) ; ~m > ~bm ; \"more\" ; ~m < ~bm and not {params.partial} ; \"less\" ; \"\" ) ; ~pr = Case ( ~da and ~diff > ~grenze ; \"dearer\" ; ~da and ~diff < - ~grenze ; \"cheaper\" ; \"\" ) ] ; JSONSetElement ( \"{}\" ; [ \"item\" ; ~nr ; JSONString ] ; [ \"name\" ; ~na ; JSONString ] ; [ \"quantity\" ; ~art ; JSONString ] ; [ \"price\" ; ~pr ; JSONString ] ; [ \"ordered\" ; ~bm ; JSONNumber ] ; [ \"invoiced\" ; ~m ; JSONNumber ] ; [ \"expected\" ; ~soll ; JSONNumber ] ; [ \"net\" ; ~e ; JSONNumber ] ; [ \"difference\" ; ~diff ; JSONNumber ] ; [ \"lines\" ; MiddleValues ( ~x ; 3 ; 999 ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.compare"
+          }
+        },
+        {
+          "id": "deviations",
+          "title": "Recolher as diferenças",
+          "calculate": "Let ( [ ~v = {steps.ordered} ; ~n = Let ( ~z = ~v ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~l = {steps.lines} ; ~nl = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = While ( [ ~i = 0 ; ~j = 0 ; ~r = \"[]\" ; ~u = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~v ; \"[\" & ~i & \"]\" ) ; ~u = List ( ~u ; JSONGetElement ( ~e ; \"lines\" ) ) ; ~e = JSONDeleteElement ( ~e ; \"lines\" ) ; ~q = JSONGetElement ( ~e ; \"quantity\" ) ; ~pr = JSONGetElement ( ~e ; \"price\" ) ; ~b = JSONGetElement ( ~e ; \"item\" ) & If ( IsEmpty ( JSONGetElement ( ~e ; \"item\" ) ) ; \"\" ; \" \" ) & JSONGetElement ( ~e ; \"name\" ) ; ~t = List ( Case ( ~q = \"missing\" ; \"não faturado\" ; ~q = \"more\" ; \"faturado mais do que o encomendado\" ; ~q = \"less\" ; \"faturado menos do que o encomendado\" ; \"\" ) ; Case ( ~pr = \"dearer\" ; \"mais caro do que na encomenda\" ; ~pr = \"cheaper\" ; \"mais barato do que na encomenda\" ; \"\" ) ) ; ~ok = not IsEmpty ( ~t ) ; ~r = If ( ~ok ; JSONSetElement ( ~r ; \"[\" & ~j & \"]\" ; JSONSetElement ( ~e ; \"text\" ; ~b & \": \" & Substitute ( ~t ; ¶ ; \", \" ) ; JSONString ) ; JSONObject ) ; ~r ) ; ~j = ~j + ~ok ; ~i = ~i + 1 ] ; List ( ~r ; ~u ) ) ; ~r = GetValue ( ~x ; 1 ) ; ~u = MiddleValues ( ~x ; 2 ; 9999 ) ; ~j = Let ( ~z = ~r ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~a = ~r ; ~k = ~j ] ; ~i < ~nl ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~neu = IsEmpty ( FilterValues ( ~i ; ~u ) ) ; ~nr = JSONGetElement ( ~p ; \"sellerItemId\" ) ; ~a = If ( ~neu ; JSONSetElement ( ~a ; \"[\" & ~k & \"]\" ; JSONSetElement ( \"{}\" ; [ \"item\" ; ~nr ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~p ; \"name\" ) ; JSONString ] ; [ \"quantity\" ; \"unordered\" ; JSONString ] ; [ \"price\" ; \"\" ; JSONString ] ; [ \"ordered\" ; 0 ; JSONNumber ] ; [ \"invoiced\" ; JSONGetElement ( ~p ; \"quantity\" ) ; JSONNumber ] ; [ \"expected\" ; 0 ; JSONNumber ] ; [ \"net\" ; JSONGetElement ( ~p ; \"net\" ) ; JSONNumber ] ; [ \"difference\" ; JSONGetElement ( ~p ; \"net\" ) ; JSONNumber ] ; [ \"text\" ; ~nr & If ( IsEmpty ( ~nr ) ; \"\" ; \" \" ) & JSONGetElement ( ~p ; \"name\" ) & \": \" & \"não encomendado\" ; JSONString ] ) ; JSONObject ) ; ~a ) ; ~k = ~k + ~neu ; ~i = ~i + 1 ] ; ~a ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( [ ~d = {steps.deviations} ; ~n = Let ( ~z = ~d ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = \"\" ] ; ~i < ~n ; [ ~x = List ( ~x ; JSONGetElement ( ~d ; \"[\" & ~i & \"].text\" ) ) ; ~i = ~i + 1 ] ; ~x ) ] ; JSONSetElement ( \"{}\" ; [ \"ok\" ; ~n = 0 ; JSONBoolean ] ; [ \"text\" ; If ( ~n = 0 ; \"A fatura corresponde à encomenda.\" ; ~t ) ; JSONString ] ; [ \"deviations\" ; ~d ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Invoice.CompareOrder\" ; $eingang ; $bestellung ; 2 ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "a60517b68b390e823720a6c2505aa60c1165151fec38d8b0e686cee33228d58b"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-in-paymentproposal",
+      "name": "Custom.Invoice.PaymentProposal",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Proposta de pagamento com desconto de pronto pagamento",
+      "description": "Lê o prazo de pagamento e o desconto de pronto pagamento, marca a data de pagamento para um dia útil antes do prazo e calcula valor e poupança. O workflow reconhece notas de crédito e débitos diretos.",
+      "categories": [
+        "Faturas recebidas"
+      ],
+      "tags": [
+        "incoming",
+        "payment",
+        "discount"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Fatura recebida: resultado de Custom.Invoice.Receive, dados da fatura como JSON ou fatura eletrónica como XML, PDF ou caminho"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Região dos feriados, p. ex. DE-BY"
+        },
+        {
+          "name": "lead",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Dias úteis de antecedência para o banco"
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Prazo de pagamento em dias, se a fatura não indicar nenhum"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Data de referência; vazio: hoje"
+        }
+      ],
+      "steps": [
+        {
+          "id": "given",
+          "title": "Procurar os dados da fatura no JSON",
+          "calculate": "If ( Left ( {params.invoice} ; 1 ) = \"{\" ; Let ( ~i = JSONGetElement ( {params.invoice} ; \"invoice\" ) ; If ( Left ( ~i ; 1 ) = \"{\" ; ~i ; {params.invoice} ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Ler a fatura eletrónica se for XML ou PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "complete",
+          "title": "Acrescentar os totais",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Complete",
+            "arguments": [
+              {
+                "ref": "steps.given"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.given"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Preparar os dados da fatura",
+          "calculate": "Case ( not IsEmpty ( {steps.read} ) ; {steps.read} ; not IsEmpty ( {steps.complete} ) ; {steps.complete} ; \"{}\" )",
+          "type": "json"
+        },
+        {
+          "id": "now",
+          "title": "Data de referência",
+          "calculate": "If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} )",
+          "type": "date"
+        },
+        {
+          "id": "earliest",
+          "title": "Primeiro dia de pagamento possível",
+          "call": {
+            "provider": "gfm",
+            "function": "Date.AddWorkdays",
+            "arguments": [
+              {
+                "ref": "steps.now"
+              },
+              0,
+              {
+                "ref": "params.region"
+              }
+            ]
+          },
+          "type": "date"
+        },
+        {
+          "id": "issued",
+          "title": "Data da fatura",
+          "calculate": "Let ( ~d = JSONGetElement ( {steps.model} ; \"issueDate\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "due",
+          "title": "Vencimento",
+          "calculate": "Let ( ~f = Let ( ~d = JSONGetElement ( {steps.model} ; \"dueDate\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ; If ( IsEmpty ( ~f ) ; {steps.issued} + {params.days} ; ~f ) )",
+          "type": "date"
+        },
+        {
+          "id": "payable",
+          "title": "Valor a pagar",
+          "calculate": "JSONGetElement ( {steps.model} ; \"totals.payable\" )",
+          "type": "number"
+        },
+        {
+          "id": "back",
+          "title": "Dias úteis para trás",
+          "calculate": "- 1 - Max ( 0 ; {params.lead} )",
+          "type": "number"
+        },
+        {
+          "id": "terms",
+          "title": "Prazos com valor",
+          "calculate": "Let ( [ ~t = JSONGetElement ( {steps.model} ; \"payment.discountTerms\" ) ; ~n = Let ( ~z = ~t ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~g = {steps.payable} ] ; While ( [ ~i = 0 ; ~j = 1 ; ~r = JSONSetElement ( \"[]\" ; [ \"[0].day\" ; GetAsNumber ( {steps.due} ) ; JSONNumber ] ; [ \"[0].percent\" ; 0 ; JSONNumber ] ; [ \"[0].discount\" ; 0 ; JSONNumber ] ) ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~t ; \"[\" & ~i & \"]\" ) ; ~pz = JSONGetElement ( ~e ; \"percent\" ) ; ~ba = JSONGetElement ( ~e ; \"baseAmount\" ) ; ~be = JSONGetElement ( ~e ; \"amount\" ) ; ~sk = If ( IsEmpty ( ~be ) ; Round ( If ( IsEmpty ( ~ba ) ; ~g ; ~ba ) * ~pz / 100 ; 2 ) ; ~be ) ; ~da = Let ( ~d = JSONGetElement ( ~e ; \"date\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ; ~da = If ( IsEmpty ( ~da ) ; {steps.issued} + JSONGetElement ( ~e ; \"days\" ) ; ~da ) ; ~ok = ~sk > 0 ; ~r = If ( ~ok ; JSONSetElement ( ~r ; [ \"[\" & ~j & \"].day\" ; GetAsNumber ( ~da ) ; JSONNumber ] ; [ \"[\" & ~j & \"].percent\" ; If ( IsEmpty ( ~pz ) ; 0 ; ~pz ) ; JSONNumber ] ; [ \"[\" & ~j & \"].discount\" ; ~sk ; JSONNumber ] ) ; ~r ) ; ~j = ~j + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Determinar o dia de pagamento de cada prazo",
+          "forEach": {
+            "ref": "steps.terms"
+          },
+          "steps": [
+            {
+              "id": "after",
+              "title": "Dia seguinte ao prazo",
+              "calculate": "GetAsDate ( JSONGetElement ( {loop.item} ; \"day\" ) + 1 )",
+              "type": "date"
+            },
+            {
+              "id": "day",
+              "title": "Último dia útil com antecedência",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.AddWorkdays",
+                "arguments": [
+                  {
+                    "ref": "steps.after"
+                  },
+                  {
+                    "ref": "steps.back"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "date"
+            },
+            {
+              "id": "option",
+              "title": "Prazo cumprido?",
+              "calculate": "JSONSetElement ( {loop.item} ; [ \"pay\" ; GetAsNumber ( {steps.day} ) ; JSONNumber ] ; [ \"ok\" ; {steps.day} ≥ {steps.earliest} ; JSONBoolean ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.option"
+          }
+        },
+        {
+          "id": "best",
+          "title": "Escolher o prazo mais vantajoso",
+          "calculate": "Let ( [ ~o = {steps.options} ; ~n = Let ( ~z = ~o ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 1 ; ~r = JSONGetElement ( ~o ; \"[0]\" ) ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~o ; \"[\" & ~i & \"]\" ) ; ~r = If ( GetAsBoolean ( JSONGetElement ( ~e ; \"ok\" ) ) and JSONGetElement ( ~e ; \"discount\" ) > JSONGetElement ( ~r ; \"discount\" ) ; ~e ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "when",
+          "title": "Data de pagamento",
+          "calculate": "GetAsDate ( Max ( JSONGetElement ( {steps.best} ; \"pay\" ) ; GetAsNumber ( {steps.earliest} ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "discount",
+          "title": "Desconto de pronto pagamento",
+          "calculate": "JSONGetElement ( {steps.best} ; \"discount\" )",
+          "type": "number"
+        },
+        {
+          "id": "amount",
+          "title": "Valor após o desconto de pronto pagamento",
+          "calculate": "Round ( {steps.payable} - {steps.discount} ; 2 )",
+          "type": "number"
+        },
+        {
+          "id": "kind",
+          "title": "É preciso pagar?",
+          "calculate": "Let ( ~m = {steps.model} ; Case ( FilterValues ( JSONGetElement ( ~m ; \"typeCode\" ) ; List ( \"381\" ; \"396\" ; \"261\" ) ) ≠ \"\" ; \"credit\" ; {steps.payable} ≤ 0 ; \"nothing\" ; FilterValues ( JSONGetElement ( ~m ; \"payment.meansCode\" ) ; List ( \"49\" ; \"59\" ) ) ≠ \"\" ; \"directDebit\" ; \"pay\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "iso",
+          "title": "Data de pagamento para o JSON",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.when"
+              },
+              "yyyy-MM-dd"
+            ]
+          }
+        },
+        {
+          "id": "dueiso",
+          "title": "Vencimento para o JSON",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.due"
+              },
+              "yyyy-MM-dd"
+            ]
+          }
+        },
+        {
+          "id": "daytext",
+          "title": "Data para o texto",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.when"
+              },
+              "dd/MM/yyyy",
+              "de"
+            ]
+          }
+        },
+        {
+          "id": "amounttext",
+          "title": "Valor para o texto",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.amount"
+              },
+              "#,##0.00",
+              "de"
+            ]
+          }
+        },
+        {
+          "id": "discounttext",
+          "title": "Desconto de pronto pagamento para o texto",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.discount"
+              },
+              "#,##0.00",
+              "de"
+            ]
+          }
+        },
+        {
+          "id": "text",
+          "title": "Redigir a proposta",
+          "calculate": "Let ( ~w = \" \" & JSONGetElement ( {steps.model} ; \"currency\" ) ; Case ( {steps.kind} = \"credit\" ; \"Nota de crédito: nada a pagar\" ; {steps.kind} = \"nothing\" ; \"O valor a pagar é zero: nada a pagar\" ; {steps.kind} = \"directDebit\" ; \"O valor é cobrado por débito direto.\" ; \"Pagar em\" & \" \" & {steps.daytext} & \": \" & {steps.amounttext} & ~w & If ( {steps.discount} > 0 ; \" · \" & \"Desconto de pronto pagamento\" & \" \" & {steps.discounttext} & ~w ; \"\" ) & If ( {steps.when} > {steps.due} ; \" · \" & \"vencido\" ; \"\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Compor o resultado",
+          "calculate": "Let ( [ ~m = {steps.model} ; ~z = {steps.kind} = \"pay\" ; ~v = JSONGetElement ( ~m ; \"payment.remittanceInformation\" ) ; ~a = JSONGetElement ( ~m ; \"payment.accounts[0].name\" ) ] ; JSONSetElement ( \"{}\" ; [ \"pay\" ; ~z ; JSONBoolean ] ; [ \"kind\" ; {steps.kind} ; JSONString ] ; [ \"text\" ; {steps.text} ; JSONString ] ; [ \"date\" ; If ( ~z ; {steps.iso} ; \"\" ) ; JSONString ] ; [ \"amount\" ; If ( ~z ; {steps.amount} ; 0 ) ; JSONNumber ] ; [ \"discount\" ; If ( ~z ; {steps.discount} ; 0 ) ; JSONNumber ] ; [ \"percent\" ; If ( ~z ; JSONGetElement ( {steps.best} ; \"percent\" ) ; 0 ) ; JSONNumber ] ; [ \"due\" ; {steps.dueiso} ; JSONString ] ; [ \"overdue\" ; ~z and {steps.when} > {steps.due} ; JSONBoolean ] ; [ \"currency\" ; JSONGetElement ( ~m ; \"currency\" ) ; JSONString ] ; [ \"name\" ; If ( IsEmpty ( ~a ) ; JSONGetElement ( ~m ; \"seller.name\" ) ; ~a ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~m ; \"payment.accounts[0].iban\" ) ; JSONString ] ; [ \"reference\" ; If ( IsEmpty ( ~v ) ; JSONGetElement ( ~m ; \"number\" ) ; ~v ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Invoice.PaymentProposal\" ; $eingang ; \"DE-BY\" ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-in",
+        "version": "1.0.0",
+        "sha256": "d7aaaee2d4bfccb5f4a84ac0f8d5e03c39d55cd179f8c24377fa145b71be4e94"
+      }
+    }
+  ]
+}

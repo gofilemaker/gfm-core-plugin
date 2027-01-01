@@ -1,0 +1,2542 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Vystavování e-faktur",
+  "x-pack": {
+    "id": "einvoice-out",
+    "version": "1.0.0",
+    "title": "Vystavování e-faktur",
+    "description": "Deset workflow od záznamu po odeslání: kontrola faktury, vystavení jako XML nebo PDF s vloženými daty, odeslání e-mailem a nahrání na portál.",
+    "language": "cs"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-report",
+      "name": "Custom.EInvoice.Report",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Zkontrolovat fakturu",
+      "description": "Zkontroluje fakturu a popíše každý nedostatek slovy, s pravidlem a řešením. Ostatní workflow balíčku tím kontrolují před vystavením.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Data faktury jako JSON (model gFM Core) nebo hotová e-faktura jako XML, PDF či cesta"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát, podle jehož pravidel se kontroluje; prázdné: formát faktury"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Check",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "findings",
+          "title": "Převzít nálezy, nejvýše 200",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.check} ; \"findings\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; If ( ~n ≤ 200 ; ~f ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < 200 ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; JSONObject ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "details",
+          "title": "Vysvětlit každý nález",
+          "forEach": {
+            "ref": "steps.findings"
+          },
+          "steps": [
+            {
+              "id": "rule",
+              "title": "Pravidlo",
+              "calculate": "JSONGetElement ( {loop.item} ; \"rule\" )",
+              "type": "text"
+            },
+            {
+              "id": "explain",
+              "title": "Vyhledat pravidlo",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Explain",
+                "arguments": [
+                  {
+                    "ref": "steps.rule"
+                  }
+                ]
+              },
+              "onError": {
+                "value": "{}"
+              }
+            },
+            {
+              "id": "detail",
+              "title": "Popsat nález slovy",
+              "calculate": "Let ( [ ~b = {loop.item} ; ~s = JSONGetElement ( ~b ; \"severity\" ) ; ~h = JSONGetElement ( ~b ; \"hint\" ) ; ~f = JSONGetElement ( ~b ; \"field\" ) ; ~m = Substitute ( JSONGetElement ( ~b ; \"message\" ) ; ¶ ; \" \" ) ; ~t = JSONGetElement ( {steps.explain} ; \"title\" ) ] ; JSONSetElement ( ~b ; [ \"title\" ; If ( IsEmpty ( ~t ) ; ~m ; ~t ) ; JSONString ] ; [ \"line\" ; Case ( ~s = \"error\" ; \"Chyba\" ; ~s = \"warning\" ; \"Varování\" ; \"Upozornění\" ) & \" \" & {steps.rule} & \": \" & ~m & If ( IsEmpty ( ~f ) ; \"\" ; \" (\" & ~f & \")\" ) & If ( IsEmpty ( ~h ) ; \"\" ; \" → \" & ~h ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.detail"
+          },
+          "maxIterations": 200
+        },
+        {
+          "id": "result",
+          "title": "Sestavit zprávu",
+          "calculate": "Let ( [ ~d = {steps.details} ; ~n = Let ( ~z = ~d ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~c = {steps.check} ] ; JSONSetElement ( \"{}\" ; [ \"valid\" ; GetAsBoolean ( JSONGetElement ( ~c ; \"valid\" ) ) ; JSONBoolean ] ; [ \"errors\" ; JSONGetElement ( ~c ; \"errors\" ) ; JSONNumber ] ; [ \"warnings\" ; JSONGetElement ( ~c ; \"warnings\" ) ; JSONNumber ] ; [ \"text\" ; If ( ~n = 0 ; \"Bez připomínek.\" ; While ( [ ~i = 0 ; ~t = \"\" ] ; ~i < ~n ; [ ~t = List ( ~t ; JSONGetElement ( ~d ; \"[\" & ~i & \"].line\" ) ) ; ~i = ~i + 1 ] ; ~t ) ) ; JSONString ] ; [ \"findings\" ; ~d ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.Report\" ; $rechnung ; \"xrechnung-cii\" ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "ee1e1d29bbfd972ec8c7cda3469c07440f125535519edd6879aa84269a1675ff"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-fromrecord",
+      "name": "Custom.EInvoice.FromRecord",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura ze záznamu",
+      "description": "Načte aktuální záznam podle přiřazení polí, zkontroluje fakturu a vrátí hotové XML. Pokud něco chybí, hlášení uvede každé pole.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "mapping",
+          "type": "json",
+          "description": "Přiřazení polí, viz EInvoice.Map; šablonu vrátí EInvoice.Template s mapping"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát, např. xrechnung-cii nebo zugferd-en16931; prázdné: z dat faktury, jinak zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "model",
+          "title": "Přiřadit pole",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Map",
+            "arguments": [
+              {
+                "ref": "params.mapping"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Určit formát",
+          "calculate": "Let ( ~f = JSONGetElement ( {steps.model} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.model"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Zjištěné chyby",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybách",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura ještě není úplná:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Vytvořit XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.model"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.FromRecord\" ; Firma::E_Rechnung_Zuordnung ; \"zugferd-en16931\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "04e518be7493a68f36c4681874ef8c07644c13d54bc260a230dadca19042c73e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-hybridpdf",
+      "name": "Custom.EInvoice.HybridPDF",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF s vloženou e-fakturou",
+      "description": "Z PDF faktury a jejích dat vytvoří PDF ZUGFeRD (PDF/A-3) a pro kontrolu ho znovu načte.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "pdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "container",
+          "description": "PDF faktury s vloženými písmy"
+        },
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Data faktury jako JSON (model gFM Core) nebo hotová e-faktura jako XML, PDF či cesta"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát ZUGFeRD; prázdné: zugferd-en16931 nebo profil hotového XML"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: z čísla faktury",
+          "example": "Rechnung RE-2027-0001.pdf"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Načíst e-fakturu, je-li to XML nebo PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Připravit data faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "report",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Zjištěné chyby",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybách",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura ještě není úplná:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "number",
+          "title": "Číslo faktury",
+          "calculate": "JSONGetElement ( {steps.model} ; \"number\" )",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Vytvořit název souboru",
+          "calculate": "Let ( ~n = Substitute ( If ( IsEmpty ( {params.name} ) ; \"Faktura\" & \" \" & {steps.number} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~n & If ( Right ( ~n ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "hybrid",
+          "title": "Vložit data faktury do PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.PDF",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              },
+              "",
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "back",
+          "title": "Znovu načíst výsledek",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "steps.hybrid"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "embedded",
+          "title": "Číslo ve výsledku",
+          "calculate": "JSONGetElement ( {steps.back} ; \"number\" )",
+          "type": "text"
+        },
+        {
+          "id": "mismatch",
+          "title": "Ukončit, pokud kontrola nesouhlasí",
+          "fail": {
+            "code": "EMBED_CHECK",
+            "message": {
+              "template": "PDF obsahuje fakturu „{steps.embedded}“ místo „{steps.number}“."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.embedded"
+            },
+            "right": {
+              "ref": "steps.number"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.hybrid"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.HybridPDF\" ; Rechnungen::PDF ; Rechnungen::E_Rechnung_JSON )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "dd43a8b7197d37042d1081038f4d5d58edeb3e1acdf515871566b838e50cd3ad"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-byrecipient",
+      "name": "Custom.EInvoice.ByRecipient",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura ve formátu příjemce",
+      "description": "Formát zvolí sám: s platným Leitweg-ID vznikne XRechnung, jinak formát přání zákazníka nebo ZUGFeRD. Vrátí formát, důvod a XML.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "xrechnung",
+        "zugferd"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Data faktury jako JSON (model gFM Core) nebo hotová e-faktura jako XML, PDF či cesta"
+        },
+        {
+          "name": "preferred",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát přání zákazníka, např. peppol; prázdné: zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Načíst e-fakturu, je-li to XML nebo PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Připravit data faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "reference",
+          "title": "Najít Leitweg-ID",
+          "calculate": "Let ( [ ~m = {steps.model} ; ~a = JSONGetElement ( ~m ; \"buyer.electronicAddress.id\" ) ] ; If ( JSONGetElement ( ~m ; \"buyer.electronicAddress.scheme\" ) = \"0204\" and not IsEmpty ( ~a ) ; ~a ; JSONGetElement ( ~m ; \"buyerReference\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "public",
+          "title": "Zkontrolovat Leitweg-ID",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "leitwegId",
+              {
+                "ref": "steps.reference"
+              }
+            ]
+          }
+        },
+        {
+          "id": "formats",
+          "title": "Známé formáty",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Formats",
+            "arguments": []
+          },
+          "type": "list"
+        },
+        {
+          "id": "known",
+          "title": "Je formát přání znám?",
+          "calculate": "IsEmpty ( {params.preferred} ) or not IsEmpty ( FilterValues ( {params.preferred} ; {steps.formats} ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Ukončit při neznámém formátu",
+          "fail": {
+            "code": "FORMAT_UNKNOWN",
+            "message": {
+              "template": "Formát „{params.preferred}“ neexistuje."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "format",
+          "title": "Určit formát",
+          "calculate": "Case ( {steps.public} = 1 and PatternCount ( {params.preferred} ; \"xrechnung\" ) = 0 ; \"xrechnung-cii\" ; IsEmpty ( {params.preferred} ) ; \"zugferd-en16931\" ; {params.preferred} )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Zapsat Leitweg-ID jako referenci kupujícího",
+          "calculate": "If ( {steps.public} = 1 and IsEmpty ( JSONGetElement ( {steps.model} ; \"buyerReference\" ) ) ; JSONSetElement ( {steps.model} ; \"buyerReference\" ; {steps.reference} ; JSONString ) ; {steps.model} )",
+          "type": "json"
+        },
+        {
+          "id": "report",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Zjištěné chyby",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybách",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura ještě není úplná:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Vytvořit XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"format\" ; {steps.format} ; JSONString ] ; [ \"reason\" ; Case ( {steps.public} = 1 ; \"Veřejný zadavatel: Leitweg-ID je k dispozici\" ; IsEmpty ( {params.preferred} ) ; \"Bez formátu přání: ZUGFeRD\" ; \"Formát přání zákazníka\" ) ; JSONString ] ; [ \"xml\" ; {steps.xml} ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.ByRecipient\" ; $rechnung ; Kunden::Wunschformat ) ; \"xml\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "f9fc36fa038a87802a022f769bf1b99397c6d1404e51d78eb2d2d2ff69dec7ce"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-correction",
+      "name": "Custom.EInvoice.Correction",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Dobropis k faktuře",
+      "description": "Vytvoří k faktuře dobropis (typ 381), celý nebo pro jednotlivé položky a množství, s odkazem na původní fakturu.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Původní faktura jako JSON, XML, PDF nebo cesta"
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "description": "Číslo dobropisu",
+          "example": "GS-2027-0001"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "description": "Datum dobropisu"
+        },
+        {
+          "name": "lines",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "Dobropisovat jen tyto položky, s vlastním množstvím nebo bez něj; prázdné: celá faktura",
+          "example": "[ { \"id\" : \"2\", \"quantity\" : 1 } ]"
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Důvod, objeví se jako poznámka"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát, např. xrechnung-cii nebo zugferd-en16931; prázdné: z dat faktury, jinak zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Načíst e-fakturu, je-li to XML nebo PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Připravit data faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "type",
+          "title": "Typ faktury",
+          "calculate": "JSONGetElement ( {steps.model} ; \"typeCode\" )",
+          "type": "text"
+        },
+        {
+          "id": "extras",
+          "title": "Spočítat slevy a přirážky",
+          "calculate": "ValueCount ( JSONListKeys ( {steps.model} ; \"allowances\" ) ) + ValueCount ( JSONListKeys ( {steps.model} ; \"charges\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "formats",
+          "title": "Známé formáty",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Formats",
+            "arguments": []
+          },
+          "type": "list"
+        },
+        {
+          "id": "credit",
+          "title": "Ukončit, pokud už jde o dobropis",
+          "fail": {
+            "code": "ALREADY_CREDIT",
+            "message": {
+              "template": "Doklad je sám dobropisem."
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "template": "{steps.type}"
+            },
+            "right": "381"
+          }
+        },
+        {
+          "id": "partial",
+          "title": "Jen některé položky?",
+          "calculate": "Let ( ~z = {params.lines} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "discount",
+          "title": "Ukončit při slevě na celou fakturu",
+          "fail": {
+            "code": "DOCUMENT_DISCOUNT",
+            "message": {
+              "template": "Faktura má slevu nebo přirážku na celý doklad. Jednotlivé položky pak nelze dobropisovat automaticky."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.partial"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "ref": "steps.extras"
+                },
+                "right": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": "chosen",
+          "title": "Vybrat položky",
+          "forEach": {
+            "ref": "params.lines"
+          },
+          "steps": [
+            {
+              "id": "line",
+              "title": "Najít položku",
+              "calculate": "Let ( [ ~l = JSONGetElement ( {steps.model} ; \"lines\" ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = JSONGetElement ( {loop.item} ; \"id\" ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n and IsEmpty ( ~r ) ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~r = If ( JSONGetElement ( ~p ; \"id\" ) = ~w ; ~p ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )"
+            },
+            {
+              "id": "missing",
+              "title": "Ukončit, pokud položka chybí",
+              "fail": {
+                "code": "LINE_UNKNOWN",
+                "message": {
+                  "template": "Faktura nemá položku {loop.item}."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.line"
+                }
+              }
+            },
+            {
+              "id": "quantity",
+              "title": "Určit množství",
+              "calculate": "Let ( [ ~q = JSONGetElement ( {loop.item} ; \"quantity\" ) ; ~v = JSONGetElement ( {steps.line} ; \"quantity\" ) ] ; If ( IsEmpty ( ~q ) ; ~v ; ~q ) )",
+              "type": "number"
+            },
+            {
+              "id": "fits",
+              "title": "Je množství možné?",
+              "calculate": "Let ( [ ~l = {steps.line} ; ~v = JSONGetElement ( ~l ; \"quantity\" ) ] ; {steps.quantity} = ~v or ( {steps.quantity} > 0 and {steps.quantity} < ~v and IsEmpty ( JSONGetElement ( ~l ; \"allowances\" ) ) and IsEmpty ( JSONGetElement ( ~l ; \"charges\" ) ) ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "toomuch",
+              "title": "Ukončit při nevhodném množství",
+              "fail": {
+                "code": "QUANTITY",
+                "message": {
+                  "template": "Množství {steps.quantity} neodpovídá položce {loop.item}. Povoleno je více než 0 až do fakturovaného množství; u položky se slevou nebo přirážkou jen celé."
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.fits"
+                  }
+                }
+              }
+            },
+            {
+              "id": "credited",
+              "title": "Převzít položku",
+              "calculate": "Let ( ~l = {steps.line} ; If ( {steps.quantity} = JSONGetElement ( ~l ; \"quantity\" ) ; ~l ; JSONSetElement ( JSONDeleteElement ( ~l ; \"net\" ) ; \"quantity\" ; {steps.quantity} ; JSONNumber ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.credited"
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.partial"
+            }
+          }
+        },
+        {
+          "id": "day",
+          "title": "Datum dobropisu",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "params.date"
+              },
+              "yyyy-MM-dd"
+            ]
+          }
+        },
+        {
+          "id": "note",
+          "title": "Sestavit dobropis",
+          "calculate": "Let ( [ ~m = {steps.model} ; ~nr = JSONGetElement ( ~m ; \"number\" ) ; ~vom = JSONGetElement ( ~m ; \"issueDate\" ) ; ~v = JSONSetElement ( \"[]\" ; [ \"[0].number\" ; ~nr ; JSONString ] ; [ \"[0].date\" ; ~vom ; JSONString ] ) ; ~g = JSONSetElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.model} ; \"totals\" ) ; \"taxes\" ) ; \"dueDate\" ) ; \"attachments\" ) ; \"notes\" ) ; \"precedingInvoices\" ) ; \"payment.discountTerms\" ) ; \"format\" ) ; [ \"number\" ; {params.number} ; JSONString ] ; [ \"typeCode\" ; \"381\" ; JSONString ] ; [ \"issueDate\" ; {steps.day} ; JSONString ] ; [ \"precedingInvoices\" ; ~v ; JSONArray ] ; [ \"paymentTerms\" ; \"Dobropis k faktuře\" & \" \" & ~nr & \" (\" & ~vom & \")\" ; JSONString ] ; [ \"payment.remittanceInformation\" ; {params.number} ; JSONString ] ) ; ~g = If ( {steps.partial} ; JSONSetElement ( ~g ; \"lines\" ; {steps.chosen} ; JSONArray ) ; ~g ) ] ; If ( IsEmpty ( {params.reason} ) ; ~g ; JSONSetElement ( ~g ; \"notes\" ; JSONSetElement ( \"[]\" ; \"[0].text\" ; {params.reason} ; JSONString ) ; JSONArray ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Určit formát",
+          "calculate": "Let ( [ ~a = JSONGetElement ( {steps.read} ; \"format\" ) ; ~b = JSONGetElement ( {steps.model} ; \"format\" ) ] ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~b ) ; ~b ; not IsEmpty ( FilterValues ( ~a ; {steps.formats} ) ) ; ~a ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.note"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Zjištěné chyby",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybách",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura ještě není úplná:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Vytvořit XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.note"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.Correction\" ; Rechnungen::PDF ; \"GS-2027-0001\" ; Get ( CurrentDate ) )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "78b6f575ca86ed5d4317ebf0e3642d3c49d8520c612480183ca4b2d875b2fe03"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-withattachments",
+      "name": "Custom.EInvoice.WithAttachments",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura s přílohami",
+      "description": "Vloží do e-faktury soubory, např. výkazy hodin nebo dodací listy. Povoleny jsou PDF, PNG, JPEG, CSV, XLSX a ODS.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Data faktury jako JSON (model gFM Core) nebo hotová e-faktura jako XML, PDF či cesta"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "description": "Cesty příloh, jedna na řádek"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát, např. xrechnung-cii nebo zugferd-en16931; prázdné: z dat faktury, jinak zugferd-en16931"
+        },
+        {
+          "name": "maxMB",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Limit pro všechny přílohy dohromady v MB"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Načíst e-fakturu, je-li to XML nebo PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Připravit data faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "sizes",
+          "title": "Zkontrolovat přílohy",
+          "forEach": {
+            "ref": "params.files"
+          },
+          "steps": [
+            {
+              "id": "there",
+              "title": "Soubor existuje?",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Exists",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "file"
+                ]
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Ukončit, pokud soubor chybí",
+              "fail": {
+                "code": "FILE_MISSING",
+                "message": {
+                  "template": "Soubor {loop.item} neexistuje."
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "eq",
+                  "left": {
+                    "ref": "steps.there"
+                  },
+                  "right": 1
+                }
+              }
+            },
+            {
+              "id": "kind",
+              "title": "Typ souboru",
+              "calculate": "Let ( ~e = Lower ( Right ( {loop.item} ; Length ( {loop.item} ) - Position ( {loop.item} ; \".\" ; Length ( {loop.item} ) ; -1 ) ) ) ; Case ( ~e = \"pdf\" ; \"application/pdf\" ; ~e = \"png\" ; \"image/png\" ; ~e = \"jpg\" or ~e = \"jpeg\" ; \"image/jpeg\" ; ~e = \"csv\" ; \"text/csv\" ; ~e = \"xlsx\" ; \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" ; ~e = \"ods\" ; \"application/vnd.oasis.opendocument.spreadsheet\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "wrongtype",
+              "title": "Ukončit při nepovoleném typu souboru",
+              "fail": {
+                "code": "FILE_TYPE",
+                "message": {
+                  "template": "Soubor {loop.item} nesmí být v e-faktuře. Povoleny jsou PDF, PNG, JPEG, CSV, XLSX a ODS."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.kind"
+                }
+              }
+            },
+            {
+              "id": "size",
+              "title": "Velikost souboru",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number"
+            }
+          ],
+          "collect": {
+            "ref": "steps.size"
+          },
+          "type": "list"
+        },
+        {
+          "id": "total",
+          "title": "Sečíst velikosti",
+          "calculate": "While ( [ ~i = 0 ; ~n = ValueCount ( {steps.sizes} ) ; ~s = 0 ] ; ~i < ~n ; [ ~i = ~i + 1 ; ~s = ~s + GetAsNumber ( GetValue ( {steps.sizes} ; ~i ) ) ] ; Round ( ~s / 1048576 ; 1 ) )",
+          "type": "number"
+        },
+        {
+          "id": "toobig",
+          "title": "Ukončit, pokud jsou přílohy příliš velké",
+          "fail": {
+            "code": "FILES_TOO_BIG",
+            "message": {
+              "template": "Přílohy mají dohromady {steps.total} MB, povoleno je {params.maxMB} MB."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.total"
+            },
+            "right": {
+              "ref": "params.maxMB"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Načíst přílohy",
+          "forEach": {
+            "ref": "params.files"
+          },
+          "steps": [
+            {
+              "id": "name",
+              "title": "Název souboru",
+              "calculate": "Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ; ~n = Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ] ; ~n )",
+              "type": "text"
+            },
+            {
+              "id": "mime",
+              "title": "Typ souboru",
+              "calculate": "Let ( ~e = Lower ( Right ( {loop.item} ; Length ( {loop.item} ) - Position ( {loop.item} ; \".\" ; Length ( {loop.item} ) ; -1 ) ) ) ; Case ( ~e = \"pdf\" ; \"application/pdf\" ; ~e = \"png\" ; \"image/png\" ; ~e = \"jpg\" or ~e = \"jpeg\" ; \"image/jpeg\" ; ~e = \"csv\" ; \"text/csv\" ; ~e = \"xlsx\" ; \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" ; ~e = \"ods\" ; \"application/vnd.oasis.opendocument.spreadsheet\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "content",
+              "title": "Načíst obsah",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Read",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "base64"
+                ]
+              }
+            },
+            {
+              "id": "attachment",
+              "title": "Popsat přílohu",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"id\" ; {steps.name} ; JSONString ] ; [ \"filename\" ; {steps.name} ; JSONString ] ; [ \"mimeType\" ; {steps.mime} ; JSONString ] ; [ \"content\" ; {steps.content} ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.attachment"
+          }
+        },
+        {
+          "id": "ready",
+          "title": "Připojit přílohy",
+          "calculate": "Let ( [ ~a = JSONGetElement ( {steps.model} ; \"attachments\" ) ; ~n = {steps.attachments} ] ; JSONSetElement ( {steps.model} ; \"attachments\" ; If ( Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) = 0 ; ~n ; If ( Let ( ~z = ~n ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) = 0 ; ~a ; Left ( ~a ; Length ( ~a ) - 1 ) & \",\" & Middle ( ~n ; 2 ; Length ( ~n ) ) ) ) ; JSONArray ) )",
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Určit formát",
+          "calculate": "Let ( ~f = JSONGetElement ( {steps.model} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Zkontrolovat fakturu",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Zjištěné chyby",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybách",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura ještě není úplná:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Vytvořit XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.WithAttachments\" ; $rechnung ; \"/Users/erika/Stundenzettel.pdf\" ; \"xrechnung-cii\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "59bb36f4993a6fdce92538dd87a95560db9e7514b41731ed92eb5fde9355cd0b"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-batch",
+      "name": "Custom.EInvoice.Batch",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Mnoho e-faktur najednou",
+      "description": "Zapíše seznam faktur jako soubory XML do složky a vede protokol CSV. Chybná faktura nezdrží ostatní, stávající soubory zůstanou beze změny.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoices",
+          "type": "json",
+          "description": "Seznam faktur jako pole JSON (model gFM Core)"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Cílová složka; vytvoří se, pokud chybí"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát, např. xrechnung-cii nebo zugferd-en16931; prázdné: z dat faktury, jinak zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "mkdir",
+          "title": "Vytvořit složku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "params.folder"
+              }
+            ]
+          }
+        },
+        {
+          "id": "base",
+          "title": "Složka s oddělovačem",
+          "calculate": "Let ( ~s = If ( PatternCount ( {params.folder} ; \"/\" ) = 0 and PatternCount ( {params.folder} ; \"\\\\\" ) ; \"\\\\\" ; \"/\" ) ; {params.folder} & If ( Right ( {params.folder} ; 1 ) = ~s ; \"\" ; ~s ) )",
+          "type": "text"
+        },
+        {
+          "id": "entries",
+          "title": "Každá faktura",
+          "forEach": {
+            "ref": "params.invoices"
+          },
+          "steps": [
+            {
+              "id": "number",
+              "title": "Číslo faktury",
+              "calculate": "JSONGetElement ( {loop.item} ; \"number\" )",
+              "type": "text"
+            },
+            {
+              "id": "format",
+              "title": "Určit formát",
+              "calculate": "Let ( ~f = JSONGetElement ( {loop.item} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "report",
+              "title": "Zkontrolovat fakturu",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.EInvoice.Report",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.format"
+                  }
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "{error.message}"
+                }
+              }
+            },
+            {
+              "id": "file",
+              "title": "Vytvořit název souboru",
+              "calculate": "{steps.base} & Substitute ( {steps.number} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) & \".xml\"",
+              "type": "text"
+            },
+            {
+              "id": "exists",
+              "title": "Soubor už existuje?",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Exists",
+                "arguments": [
+                  {
+                    "ref": "steps.file"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "problem",
+              "title": "Překážka",
+              "calculate": "Let ( ~r = {steps.report} ; Case ( Left ( ~r ; 1 ) ≠ \"{\" ; ~r ; JSONGetElement ( ~r ; \"errors\" ) > 0 ; JSONGetElement ( ~r ; \"text\" ) ; {steps.exists} = 1 ; \"Soubor už existuje.\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "written",
+              "title": "Zapsat soubor XML",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Create",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.format"
+                  },
+                  "",
+                  {
+                    "ref": "steps.file"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.problem"
+                }
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": {
+                  "ref": "steps.file"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Řádek protokolu",
+              "calculate": "Let ( [ ~e = Left ( {steps.written} ; 2 ) = \"! \" ; ~p = If ( ~e ; Middle ( {steps.written} ; 3 ; 999 ) ; {steps.problem} ) ] ; JSONSetElement ( \"{}\" ; [ \"number\" ; {steps.number} ; JSONString ] ; [ \"status\" ; Case ( IsEmpty ( ~p ) ; \"created\" ; {steps.exists} = 1 and not ~e ; \"exists\" ; \"failed\" ) ; JSONString ] ; [ \"file\" ; If ( IsEmpty ( ~p ) or {steps.exists} = 1 ; {steps.file} ; \"\" ) ; JSONString ] ; [ \"message\" ; ~p ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "present",
+          "title": "Stávající soubory",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              },
+              "lines",
+              1
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "log",
+          "title": "Název protokolu",
+          "calculate": "{steps.base} & Let ( [ ~n = Let ( ~t = Get ( CurrentTimestamp ) ; \"Protokol\" & \" \" & Year ( ~t ) & \"-\" & Right ( \"0\" & Month ( ~t ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~t ) ; 2 ) & \" \" & Right ( \"0\" & Hour ( ~t ) ; 2 ) & Right ( \"0\" & Minute ( ~t ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~t ) ) ; 2 ) & \"-\" & Right ( \"00\" & Mod ( Get ( CurrentTimeUTCMilliseconds ) ; 1000 ) ; 3 ) & \".csv\" ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "protocol",
+          "title": "Zapsat protokol",
+          "call": {
+            "provider": "gfm",
+            "function": "CSV.Write",
+            "arguments": [
+              {
+                "ref": "steps.entries"
+              },
+              "{\"columns\":[\"number\",\"status\",\"file\",\"message\"],\"headerNames\":[\"Číslo\",\"Stav\",\"Soubor\",\"Hlášení\"],\"encoding\":\"utf-8-bom\"}",
+              {
+                "ref": "steps.log"
+              }
+            ]
+          },
+          "test": {
+            "result": {
+              "ref": "steps.log"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "Let ( [ ~e = {steps.entries} ; ~n = Let ( ~z = ~e ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~g = While ( [ ~i = 0 ; ~c = 0 ] ; ~i < ~n ; [ ~c = ~c + ( JSONGetElement ( ~e ; \"[\" & ~i & \"].status\" ) = \"created\" ) ; ~i = ~i + 1 ] ; ~c ) ] ; JSONSetElement ( \"{}\" ; [ \"created\" ; ~g ; JSONNumber ] ; [ \"notCreated\" ; ~n - ~g ; JSONNumber ] ; [ \"protocol\" ; {steps.protocol} ; JSONString ] ; [ \"entries\" ; ~e ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.Batch\" ; $rechnungen ; Get ( DocumentsPath ) & \"E-Rechnungen\" ; \"xrechnung-cii\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "c598e019f051460bb4842065335cf700be1d5e64c55e590f25f98cba7c94bcd6"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-sendbymail",
+      "name": "Custom.EInvoice.SendByMail",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Odeslat e-fakturu e-mailem",
+      "description": "Vloží data faktury do PDF, vyplní předmět a text z faktury, odešle zprávu přes SMTP a na přání ji uloží do složky IMAP s odeslanými.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "mail"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "container",
+          "description": "PDF faktury s vloženými písmy"
+        },
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Data faktury jako JSON (model gFM Core) nebo hotová e-faktura jako XML, PDF či cesta"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "E-mailová adresa příjemce"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Odesílatel, např. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Účet SMTP jako u Mail.Send; heslo je jen zde, nikdy ve workflow"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "required": false,
+          "default": "{{#if credit}}Dobropis{{else}}Faktura{{/if}} {{number}}",
+          "description": "Šablona předmětu"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "Dobrý den,\n\nv příloze zasíláme {{#if credit}}dobropis{{else}}fakturu{{/if}} {{number}} ze dne {{date | dd.MM.yyyy}} na částku {{total | #,##0.00}} {{currency}}. PDF obsahuje data faktury také ve strojově čitelné podobě (e-faktura).\n{{#if due}}\nProsíme o úhradu do {{due | dd.MM.yyyy}}.\n{{/if}}\nS pozdravem\n{{seller}}",
+          "description": "Šablona textu; zástupné symboly: number, date, due, total, currency, seller, buyer, credit"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Účet IMAP pro uložení; prázdné: neukládat"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "Sent",
+          "description": "Složka IMAP pro uložení"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Formát ZUGFeRD; prázdné: zugferd-en16931 nebo profil hotového XML"
+        }
+      ],
+      "steps": [
+        {
+          "id": "address",
+          "title": "Zkontrolovat příjemce",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.to"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "reason",
+          "title": "Chyba adresy",
+          "calculate": "If ( GetAsBoolean ( JSONGetElement ( {steps.address} ; \"valid\" ) ) ; \"\" ; JSONGetElement ( {steps.address} ; \"reason\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Ukončit při chybné adrese",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "E-mailová adresa „{params.to}“ je neplatná: {steps.reason}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.reason"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Vytvořit PDF s e-fakturou",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.HybridPDF",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "data",
+          "title": "Načíst data faktury",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "values",
+          "title": "Hodnoty pro šablony",
+          "calculate": "Let ( ~d = {steps.data} ; JSONSetElement ( \"{}\" ; [ \"number\" ; JSONGetElement ( ~d ; \"number\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~d ; \"issueDate\" ) ; JSONString ] ; [ \"due\" ; JSONGetElement ( ~d ; \"dueDate\" ) ; JSONString ] ; [ \"total\" ; JSONGetElement ( ~d ; \"totals.payable\" ) ; JSONNumber ] ; [ \"currency\" ; JSONGetElement ( ~d ; \"currency\" ) ; JSONString ] ; [ \"seller\" ; JSONGetElement ( ~d ; \"seller.name\" ) ; JSONString ] ; [ \"buyer\" ; JSONGetElement ( ~d ; \"buyer.name\" ) ; JSONString ] ; [ \"credit\" ; JSONGetElement ( ~d ; \"typeCode\" ) = \"381\" ; JSONBoolean ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "subject",
+          "title": "Vyplnit předmět",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\"}"
+            ]
+          }
+        },
+        {
+          "id": "body",
+          "title": "Vyplnit text",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\"}"
+            ]
+          }
+        },
+        {
+          "id": "message",
+          "title": "Sestavit zprávu",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {params.to} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments[0].filename\" ; GetContainerAttribute ( {steps.file} ; \"filename\" ) ; JSONString ] ; [ \"attachments[0].base64\" ; Base64EncodeRFC ( 4648 ; {steps.file} ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Odeslat zprávu",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              },
+              "{\"returnRaw\":1}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "host",
+          "title": "Uložit zprávu?",
+          "calculate": "JSONGetElement ( {params.imap} ; \"host\" )",
+          "type": "text"
+        },
+        {
+          "id": "raw",
+          "title": "Odeslaná zpráva",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.sent} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container",
+          "when": {
+            "and": [
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.host"
+                }
+              },
+              {
+                "op": "contains",
+                "left": {
+                  "ref": "steps.sent"
+                },
+                "right": "\"raw\":\"R"
+              }
+            ]
+          }
+        },
+        {
+          "id": "filed",
+          "title": "Uložit do schránky",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "params.folder"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":\"gelesen\"}"
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.host"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.message}"
+            }
+          },
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "Let ( ~f = Left ( {steps.filed} ; 2 ) = \"! \" ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"filename\" ; GetContainerAttribute ( {steps.file} ; \"filename\" ) ; JSONString ] ; [ \"filed\" ; not IsEmpty ( {steps.filed} ) and not ~f ; JSONBoolean ] ; [ \"filingError\" ; If ( ~f ; Middle ( {steps.filed} ; 3 ; 999 ) ; \"\" ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.SendByMail\" ; Rechnungen::PDF ; Rechnungen::E_Rechnung_JSON ; Kunden::EMail ; \"Erika Muster <erika@muster.example>\" ; $smtpKonto )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "6e6eb7cf9dc5c4ab9c8d9c42a22b2206a3a87f5410aef8112c7a935b3f3abdc5"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-customercheck",
+      "name": "Custom.EInvoice.CustomerCheck",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Je zákazník připraven na e-faktury?",
+      "description": "Zkontroluje údaje zákazníka před první e-fakturou a uvede, co chybí: adresa, e-mail, Leitweg-ID nebo DIČ.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "customer",
+          "type": "json",
+          "description": "Zákazník jako buyer v modelu faktury a k tomu buyerReference (Leitweg-ID), email a public (true u úřadů)",
+          "example": "{ \"name\" : \"Beispiel AG\", \"address\" : { \"postcode\" : \"20095\", \"city\" : \"Hamburg\", \"country\" : \"DE\" }, \"email\" : \"rechnung@example.com\" }"
+        },
+        {
+          "name": "home",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Vlastní země jako kód ISO"
+        }
+      ],
+      "steps": [
+        {
+          "id": "reference",
+          "title": "Najít Leitweg-ID",
+          "calculate": "Let ( [ ~k = {params.customer} ; ~a = JSONGetElement ( ~k ; \"electronicAddress.id\" ) ] ; If ( JSONGetElement ( ~k ; \"electronicAddress.scheme\" ) = \"0204\" and not IsEmpty ( ~a ) ; ~a ; JSONGetElement ( ~k ; \"buyerReference\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "route",
+          "title": "Zkontrolovat Leitweg-ID",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "leitwegId",
+              {
+                "ref": "steps.reference"
+              }
+            ]
+          }
+        },
+        {
+          "id": "public",
+          "title": "Veřejný zadavatel?",
+          "calculate": "{steps.route} = 1 or GetAsBoolean ( JSONGetElement ( {params.customer} ; \"public\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "email",
+          "title": "E-mailová adresa",
+          "calculate": "JSONGetElement ( {params.customer} ; \"email\" )",
+          "type": "text"
+        },
+        {
+          "id": "address",
+          "title": "Zkontrolovat e-mailovou adresu",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "steps.email"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.email"
+            }
+          }
+        },
+        {
+          "id": "list",
+          "title": "Shromáždit mezery",
+          "calculate": "Let ( [ ~k = {params.customer} ; ~l = Upper ( JSONGetElement ( ~k ; \"address.country\" ) ) ] ; List ( If ( IsEmpty ( JSONGetElement ( ~k ; \"name\" ) ) ; \"Chybí název.\" ) ; If ( IsEmpty ( JSONGetElement ( ~k ; \"address.postcode\" ) ) ; \"Chybí PSČ.\" ) ; If ( IsEmpty ( JSONGetElement ( ~k ; \"address.city\" ) ) ; \"Chybí město.\" ) ; If ( IsEmpty ( ~l ) ; \"Chybí země.\" ) ; If ( {steps.public} and {steps.route} ≠ 1 ; \"Leitweg-ID chybí nebo je chybné.\" ) ; If ( not {steps.public} and IsEmpty ( {steps.email} ) ; \"Chybí e-mailová adresa.\" ) ; If ( not IsEmpty ( {steps.email} ) and not GetAsBoolean ( JSONGetElement ( {steps.address} ; \"valid\" ) ) ; \"E-mailová adresa je neplatná.\" ) ; If ( ~l ≠ Upper ( {params.home} ) and not IsEmpty ( FilterValues ( ~l ; \"AT¶BE¶BG¶CY¶CZ¶DE¶DK¶EE¶ES¶FI¶FR¶GR¶HR¶HU¶IE¶IT¶LT¶LU¶LV¶MT¶NL¶PL¶PT¶RO¶SE¶SI¶SK\" ) ) and IsEmpty ( JSONGetElement ( ~k ; \"vatId\" ) ) ; \"Chybí DIČ (zákazník v jiné zemi EU).\" ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Jako seznam JSON",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "item",
+              "title": "Položka seznamu",
+              "assign": {
+                "ref": "loop.item"
+              },
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.item"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"complete\" ; IsEmpty ( {steps.list} ) ; JSONBoolean ] ; [ \"public\" ; {steps.public} ; JSONBoolean ] ; [ \"format\" ; If ( {steps.public} ; \"xrechnung-cii\" ; \"zugferd-en16931\" ) ; JSONString ] ; [ \"text\" ; {steps.list} ; JSONString ] ; [ \"missing\" ; {steps.missing} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.CustomerCheck\" ; $kunde ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "ec8aa178ab34307c74bd21e5522abd3dfd3be12fecbd4174e5a093835d35e1f5"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-uploadportal",
+      "name": "Custom.EInvoice.UploadPortal",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Nahrát e-fakturu na portál",
+      "description": "Zkontroluje XML podle schématu a nahraje ho na server přes SFTP nebo FTPS. Vyžaduje bezplatný plug-in BaseElements.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "sftp",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "xml",
+          "type": "text",
+          "description": "E-faktura jako text XML"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Složka na serveru, např. sftp://portal.example.com/inbox/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Uživatelské jméno"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Heslo; je jen zde, nikdy ve workflow"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název souboru na serveru; prázdné: z čísla faktury"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Otisk MD5 serveru SFTP, 32 znaků bez dvojteček; prázdné: nekontrolovat"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Povolit i nešifrované FTP, jen pro testovací servery"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Je spojení šifrované?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Ukončit bez šifrování",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adresa {params.url} nezačíná na sftp:// ani ftps://. Bez šifrování putuje heslo sítí otevřeně."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "valid",
+          "title": "Zkontrolovat XML podle schématu",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.Validate",
+            "arguments": [
+              {
+                "ref": "params.xml"
+              },
+              "auto",
+              "text"
+            ]
+          }
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybném XML",
+          "fail": {
+            "code": "XML_INVALID",
+            "message": {
+              "template": "XML je chybné:\n{steps.valid}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.valid"
+            }
+          }
+        },
+        {
+          "id": "data",
+          "title": "Načíst data faktury",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.xml"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "file",
+          "title": "Vytvořit název souboru",
+          "calculate": "If ( IsEmpty ( {params.name} ) ; Substitute ( JSONGetElement ( {steps.data} ; \"number\" ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) & \".xml\" ; {params.name} )",
+          "type": "text"
+        },
+        {
+          "id": "target",
+          "title": "Cílová adresa",
+          "calculate": "{params.url} & If ( Right ( {params.url} ; 1 ) = \"/\" ; \"\" ; \"/\" ) & GetAsURLEncoded ( {steps.file} )",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Dočasný soubor",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) & \".xml\" ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Dočasně uložit XML",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "params.xml"
+              }
+            ]
+          }
+        },
+        {
+          "id": "reset",
+          "title": "Obnovit volby přenosu",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Názvy funkcí BaseElements: anglické nebo německé",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "verify_en",
+              "title": "Ověřit certifikát serveru",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_SSL_VERIFYPEER",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "hostkey_en",
+              "title": "Vyžadovat otisk serveru",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_SSH_HOST_PUBLIC_KEY_MD5",
+                  {
+                    "ref": "params.hostKey"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.hostKey"
+                }
+              }
+            },
+            {
+              "id": "upload_en",
+              "title": "Nahrát soubor",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_UploadFile",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Obnovit volby přenosu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "verify_de",
+              "title": "Ověřit certifikát serveru",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_SSL_VERIFYPEER",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "hostkey_de",
+              "title": "Vyžadovat otisk serveru",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_SSH_HOST_PUBLIC_KEY_MD5",
+                  {
+                    "ref": "params.hostKey"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.hostKey"
+                }
+              }
+            },
+            {
+              "id": "upload_de",
+              "title": "Nahrát soubor",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_HochladenDatei",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "failed",
+          "title": "Přenos selhal?",
+          "calculate": "Left ( {steps.upload_en} & {steps.upload_de} ; 2 ) = \"! \"",
+          "type": "boolean"
+        },
+        {
+          "id": "code_en",
+          "title": "Číslo chyby",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.failed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "code_de",
+          "title": "Číslo chyby",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HoleLetzeFehlerNr",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.failed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "notsent",
+          "title": "Ukončit, pokud přenos selhal",
+          "fail": {
+            "code": "UPLOAD_FAILED",
+            "message": {
+              "template": "Přenos na {steps.target} selhal (číslo chyby curl: {steps.code_en}{steps.code_de})."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"url\" ; {steps.target} ; JSONString ] ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"number\" ; JSONGetElement ( {steps.data} ; \"number\" ) ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Smazat dočasný soubor",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.path"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "reset_en2",
+          "title": "Obnovit volby přenosu",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "reset_de2",
+          "title": "Obnovit volby přenosu",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.UploadPortal\" ; $xml ; \"sftp://portal.example.com/eingang/\" ; \"muster\" ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "088f5e84671e9ce61e34fe04efd9b0686e823d78323591e78e28a29d850664fc"
+      }
+    }
+  ]
+}

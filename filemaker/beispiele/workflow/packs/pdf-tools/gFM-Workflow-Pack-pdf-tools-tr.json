@@ -1,0 +1,3872 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "PDF araçları",
+  "x-pack": {
+    "id": "pdf-tools",
+    "version": "1.0.0",
+    "title": "PDF araçları",
+    "description": "PDF’ler için on iş akışı: birleştirme, bölme, arşivleme, metin okuma, denetleme, damgalama, filigran veya parola ekleme ve form doldurma. Bir bölümü BaseElements veya DynaPDF’li MBS kullanır.",
+    "language": "tr"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-merge",
+      "name": "Custom.PDF.Merge",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF’leri birleştir",
+      "description": "İstediğiniz sayıda PDF’i verilen sırayla birleştirir ve sayfa sayısını denetler. Eksik, bozuk veya korumalı dosyaları iş akışı önceden bildirir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "PDF’lerin yerel yolları, istenen sırayla, her satırda bir tane"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "first",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "Kapsayıcı veya yol olarak, diğerlerinin hepsinden önce gelen PDF"
+        }
+      ],
+      "steps": [
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "hasfirst",
+          "title": "Başta bir PDF var mı?",
+          "calculate": "not IsEmpty ( {params.first} )",
+          "type": "boolean"
+        },
+        {
+          "id": "nothing",
+          "title": "Dosya belirtilmemişse durdur",
+          "fail": {
+            "code": "NO_FILES",
+            "message": {
+              "template": "PDF belirtilmedi."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.paths"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.hasfirst"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "firstinfo",
+          "title": "İlk PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "params.first"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.hasfirst"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her dosyayı denetle",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "info",
+              "title": "Sayfaları say",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.Info",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              }
+            },
+            {
+              "id": "pages",
+              "title": "Sayfalar veya hata",
+              "calculate": "If ( Left ( {steps.info} ; 1 ) = \"{\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; \"- \" & Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) & \": \" & Substitute ( {steps.info} ; ¶ ; \" \" ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.pages"
+          },
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Kullanılamayan dosyalar",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 2 ) = \"- \" ; List ( ~r ; ~z ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unusable",
+          "title": "Kullanılamayan dosya varsa durdur",
+          "fail": {
+            "code": "FILES_UNUSABLE",
+            "message": {
+              "template": "Şu dosyalar kullanılamıyor:\n{steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "expected",
+          "title": "Beklenen sayfa sayısı",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = If ( {steps.hasfirst} ; JSONGetElement ( {steps.firstinfo} ; \"pages\" ) ; 0 ) ] ; ~i ≤ ~n ; [ ~r = ~r + GetAsNumber ( GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "number"
+        },
+        {
+          "id": "firstispath",
+          "title": "İlk PDF bir yol mu?",
+          "calculate": "{steps.hasfirst} and GetContainerAttribute ( {params.first} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "startpath",
+          "title": "İlk dosyanın yolu",
+          "calculate": "Case ( {steps.firstispath} ; {params.first} ; {steps.hasfirst} ; \"\" ; GetValue ( {steps.paths} ; 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "startname",
+          "title": "İlk PDF’in dosya adı",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; GetContainerAttribute ( {params.first} ; \"filename\" ) ; Let ( [ ~p = Substitute ( {steps.startpath} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.startname} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "İlk dosyayı oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "steps.startpath"
+              },
+              "container",
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.startpath"
+            }
+          }
+        },
+        {
+          "id": "start",
+          "title": "İlk PDF’i hazırla",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; Base64Decode ( Base64Encode ( {params.first} ) ; {steps.file} ) ; {steps.read} )",
+          "type": "container"
+        },
+        {
+          "id": "rest",
+          "title": "Diğer dosyalar",
+          "calculate": "Let ( ~l = {steps.paths} ; If ( {steps.hasfirst} ; ~l ; MiddleValues ( ~l ; 2 ; ValueCount ( ~l ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "more",
+          "title": "Başka dosya var mı?",
+          "calculate": "not IsEmpty ( {steps.rest} )",
+          "type": "boolean"
+        },
+        {
+          "id": "lang",
+          "title": "BaseElements işlev adları",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "join",
+          "title": "Sayfaları ekle",
+          "if": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.more"
+            }
+          },
+          "then": [
+            {
+              "id": "appended_en",
+              "title": "PDF’leri art arda ekle",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAppend",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended_de",
+              "title": "PDF’leri art arda ekle",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAnhaengen",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended",
+              "title": "Sonucu aktar",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.appended_de} ; {steps.appended_en} )",
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Sonucu hazırla",
+          "calculate": "If ( {steps.more} ; {steps.appended} ; {steps.start} )",
+          "type": "container"
+        },
+        {
+          "id": "check",
+          "title": "Sonuçtaki sayfaları say",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "counted",
+          "title": "Sonuçtaki sayfalar",
+          "calculate": "JSONGetElement ( {steps.check} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "wrong",
+          "title": "Sayfa sayısı yanlışsa durdur",
+          "fail": {
+            "code": "PAGE_COUNT",
+            "message": {
+              "template": "Sonuçta {steps.expected} yerine {steps.counted} sayfa var."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": {
+              "ref": "steps.expected"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Merge\" ; List ( $rechnung ; $lieferschein ; $agb ) ; \"Mappe.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "be8f2b3365145f4b2abe9d59f0d8bdc93ff417a4f96e69b9a8c2d1a3d734b5a4"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-split",
+      "name": "Custom.PDF.Split",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF’i böl",
+      "description": "PDF’i sayfa aralıklarına göre veya her n sayfada bir ayrı dosyalara böler. Var olan dosyalar kalır, yenilerine numara eklenir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "split",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Parçalar için klasör; gerekirse oluşturulur"
+        },
+        {
+          "name": "ranges",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "1-3,5,7- gibi sayfa aralıkları; boş: eşit böl"
+        },
+        {
+          "name": "every",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "aralık yoksa: dosya başına bu kadar sayfa"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Dosya adlarının başı; boş: kaynak dosyadaki gibi"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Sayfaları say",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "list",
+          "title": "Aralıkları ayır",
+          "calculate": "Let ( [ ~s = {steps.pages} ; ~t = Substitute ( {params.ranges} ; [ \" \" ; \"\" ] ; [ \";\" ; \",\" ] ; [ \"–\" ; \"-\" ] ; [ \",\" ; ¶ ] ) ; ~e = Max ( 1 ; Int ( {params.every} ) ) ; ~n = ValueCount ( ~t ) ] ; If ( IsEmpty ( ~t ) ; While ( [ ~a = 1 ; ~r = \"\" ] ; ~a ≤ ~s ; [ ~r = List ( ~r ; ~a & \"-\" & Min ( ~s ; ~a + ~e - 1 ) ) ; ~a = ~a + ~e ] ; ~r ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~t ; ~i ) ; ~p = Position ( ~z ; \"-\" ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; ~z ; Left ( ~z ; ~p - 1 ) ) ; ~b = If ( ~p = 0 ; ~z ; Middle ( ~z ; ~p + 1 ; 99 ) ) ; ~v = If ( ~p > 0 and IsEmpty ( ~v ) ; 1 ; ~v ) ; ~b = If ( ~p > 0 and IsEmpty ( ~b ) ; ~s ; ~b ) ; ~ok = Filter ( ~v & ~b ; \"0123456789\" ) = ~v & ~b and GetAsNumber ( ~v ) ≥ 1 and GetAsNumber ( ~b ) ≥ GetAsNumber ( ~v ) and GetAsNumber ( ~b ) ≤ ~s ; ~r = If ( IsEmpty ( ~z ) ; ~r ; List ( ~r ; If ( ~ok ; GetAsNumber ( ~v ) & \"-\" & GetAsNumber ( ~b ) ; \"! \" & ~z ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Yanlış aralıklar",
+          "calculate": "Let ( [ ~l = {steps.list} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 1 ) = \"!\" ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & Middle ( ~z ; 3 ; 99 ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Aralıklar yanlışsa durdur",
+          "fail": {
+            "code": "RANGE_INVALID",
+            "message": {
+              "template": "Şu sayfa aralıkları {steps.pages} sayfalık PDF’e uymuyor: {steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Parçalar için klasör",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "stem",
+          "title": "Dosya adlarının başı",
+          "calculate": "Substitute ( Let ( ~e = If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; If ( Right ( ~e ; 4 ) = \".pdf\" ; Left ( ~e ; Length ( ~e ) - 4 ) ; ~e ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Klasör oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lang",
+          "title": "BaseElements işlev adları",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Her parçayı yaz",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "from",
+              "title": "İlk sayfa",
+              "calculate": "GetAsNumber ( Left ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) - 1 ) )",
+              "type": "number"
+            },
+            {
+              "id": "to",
+              "title": "Son sayfa",
+              "calculate": "GetAsNumber ( Middle ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) + 1 ; 99 ) )",
+              "type": "number"
+            },
+            {
+              "id": "part_en",
+              "title": "Sayfaları ayıkla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFGetPages",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part_de",
+              "title": "Sayfaları ayıkla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFSeitenHolen",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part",
+              "title": "Sonucu aktar",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.part_de} ; {steps.part_en} )",
+              "type": "container"
+            },
+            {
+              "id": "present",
+              "title": "Var olan dosyalar",
+              "call": {
+                "provider": "gfm",
+                "function": "File.List",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "lines",
+                  1
+                ]
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "file",
+              "title": "Kullanılmayan dosya adı bul",
+              "calculate": "Let ( [ ~n = Let ( [ ~l = Length ( {steps.pages} ) ; ~a = Right ( \"00000\" & {steps.from} ; ~l ) ; ~b = Right ( \"00000\" & {steps.to} ; ~l ) ] ; {steps.stem} & \" \" & ~a & If ( ~a = ~b ; \"\" ; \"-\" & ~b ) & \".pdf\" ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+              "type": "text"
+            },
+            {
+              "id": "path",
+              "title": "Dosyanın yolu",
+              "calculate": "{steps.base} & {steps.file}",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Parçayı yaz",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.part"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"from\" ; {steps.from} ; JSONNumber ] ; [ \"to\" ; {steps.to} ; JSONNumber ] ; [ \"pages\" ; {steps.to} - {steps.from} + 1 ; JSONNumber ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Split\" ; Scans::Datei ; \"/Users/erika/Documents/Teile\" ; \"1-3,5,7-\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "f1c62390a09d68e1ba38f43e4c4b18e16365ffd6aac9b4d6e6b5a0fe4e3cac47"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-invoicepack",
+      "name": "Custom.PDF.InvoicePack",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fatura belge setini oluştur",
+      "description": "Faturayı, irsaliyeyi ve genel satış koşullarını birleştirir ve seti PDF/A’ya dönüştürür. Gömülü e-fatura korunur, yani set hâlâ bir ZUGFeRD faturasıdır.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "pdfa",
+        "zugferd",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak fatura"
+        },
+        {
+          "name": "more",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "İrsaliyenin, genel satış koşullarının ve diğer PDF’lerin yerel yolları, her satırda bir tane"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "tr-TR",
+          "description": "Belgenin dili"
+        }
+      ],
+      "steps": [
+        {
+          "id": "xml",
+          "title": "Faturada e-fatura var mı?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.InvoiceXML",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          }
+        },
+        {
+          "id": "merged",
+          "title": "PDF’leri birleştir",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.PDF.Merge",
+            "arguments": [
+              {
+                "ref": "params.more"
+              },
+              {
+                "ref": "params.name"
+              },
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "GetContainerAttribute ( {steps.merged} ; \"filename\" )",
+          "type": "text"
+        },
+        {
+          "id": "pdfa",
+          "title": "PDF/A mümkün mü?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "possible",
+          "title": "Denetim sonucu",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "reasons",
+          "title": "Engeller",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Yazı tipleri gömülü değil\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "impossible",
+          "title": "PDF/A mümkün değilse durdur",
+          "fail": {
+            "code": "PDFA_NOT_POSSIBLE",
+            "message": {
+              "template": "PDF, PDF/A’ya dönüştürülemiyor:\n{steps.reasons}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.possible"
+              }
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "title": "PDF/A’ya dönüştür",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.ToPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.file"
+              },
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "hybrid",
+          "title": "PDF/A’ya dönüştür, e-faturayı göm",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.EInvoice",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.xml"
+              },
+              {
+                "ref": "steps.file"
+              },
+              "",
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu hazırla",
+          "calculate": "If ( IsEmpty ( {steps.xml} ) ; {steps.plain} ; {steps.hybrid} )",
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.InvoicePack\" ; Rechnungen::PDF ; List ( $lieferschein ; $agb ) ; \"RE-2027-0001.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "e8faa8def65a7176be28b5151c1fca8cc7f752ada8b1e281d6f3226f4b98b7b9"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-archive",
+      "name": "Custom.PDF.Archive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF’i arşive uygun kaydet",
+      "description": "PDF’i PDF/A’ya dönüştürür, klasöre yazar ve sağlama toplamını döndürür. Zaten PDF/A olan dosya değişmez; var olan dosyaların üzerine asla yazılmaz.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "archive"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Arşiv klasörü; gerekirse oluşturulur"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "tr-TR",
+          "description": "Belgenin dili"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "already",
+          "title": "Zaten PDF/A mı?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {steps.info} ; \"pdfa\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "convert",
+          "title": "Gerekirse dönüştür",
+          "if": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.already"
+              }
+            }
+          },
+          "then": [
+            {
+              "id": "pdfa",
+              "title": "PDF/A mümkün mü?",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.CheckPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "possible",
+              "title": "Denetim sonucu",
+              "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "reasons",
+              "title": "Engeller",
+              "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Yazı tipleri gömülü değil\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "impossible",
+              "title": "PDF/A mümkün değilse durdur",
+              "fail": {
+                "code": "PDFA_NOT_POSSIBLE",
+                "message": {
+                  "template": "PDF, PDF/A’ya dönüştürülemiyor:\n{steps.reasons}"
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.possible"
+                  }
+                }
+              }
+            },
+            {
+              "id": "converted",
+              "title": "PDF/A’ya dönüştür",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.ToPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  {
+                    "ref": "steps.source"
+                  },
+                  {
+                    "ref": "params.language"
+                  }
+                ]
+              },
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "final",
+          "title": "Arşiv sürümünü hazırla",
+          "calculate": "If ( {steps.already} ; {steps.content} ; {steps.converted} )",
+          "type": "container"
+        },
+        {
+          "id": "base",
+          "title": "Arşiv klasörü",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Klasör oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "present",
+          "title": "Var olan dosyalar",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              },
+              "lines",
+              1
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "file",
+          "title": "Kullanılmayan dosya adı bul",
+          "calculate": "Let ( [ ~n = Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Dosyanın yolu",
+          "calculate": "{steps.base} & {steps.file}",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "PDF’i yaz",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "steps.final"
+              }
+            ]
+          }
+        },
+        {
+          "id": "hash",
+          "title": "Dosyanın sağlama toplamı",
+          "call": {
+            "provider": "gfm",
+            "function": "Hash.File",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              }
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"sha256\" ; {steps.hash} ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"pdfa\" ; If ( {steps.already} ; JSONGetElement ( {steps.info} ; \"pdfa\" ) ; \"3B\" ) ; JSONString ] ; [ \"converted\" ; not {steps.already} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Archive\" ; Belege::PDF ; \"/Volumes/Archiv/2027\" ) ; \"sha256\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "03889d5d5566f8e4cdefe049b4ee8bf3de535cfee56af8e72f624ce904b8d45e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-extracttext",
+      "name": "Custom.PDF.ExtractText",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF’ten metin oku",
+      "description": "PDF’in metnini okur; PDF metin içermiyorsa ve metin tanıma gerekiyorsa bunu bildirir. FileMaker 22 veya üstü gerekir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "text"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "22.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Sayfaları say",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "text",
+          "title": "Metni oku",
+          "call": {
+            "provider": "filemaker",
+            "function": "GetTextFromPDF",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~t = {steps.text} ; ~w = WordCount ( ~t ) ] ; JSONSetElement ( \"{}\" ; [ \"text\" ; ~t ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"words\" ; ~w ; JSONNumber ] ; [ \"needsOcr\" ; ~w = 0 ; JSONBoolean ] ; [ \"note\" ; If ( ~w = 0 ; \"PDF metin içermiyor, büyük olasılıkla taranmış. Metin tanıma gerekiyor.\" ; \"\" ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.ExtractText\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "dc9ea8078d390708ad5a01224f65c53d508730c3c91a4e1edc69d894e55f1333"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-inspect",
+      "name": "Custom.PDF.Inspect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF künyesi",
+      "description": "Sayfa sayısı, boyut, sürüm, başlık, PDF/A durumu, ekler, e-fatura ve parola korumasını tek bir JSON’da ve tek bir cümlede toplar.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "check"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "readable",
+          "title": "Okunabiliyor mu?",
+          "calculate": "Left ( {steps.info} ; 1 ) = \"{\"",
+          "type": "boolean"
+        },
+        {
+          "id": "attached",
+          "title": "Ekleri listele",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Attachments",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          }
+        },
+        {
+          "id": "check",
+          "title": "PDF/A mümkün mü?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          },
+          "onError": {
+            "value": {
+              "value": {}
+            }
+          }
+        },
+        {
+          "id": "pdfa",
+          "title": "Denetim sonucu",
+          "calculate": "If ( IsEmpty ( {steps.check} ) ; \"{}\" ; {steps.check} )",
+          "type": "json"
+        },
+        {
+          "id": "reasons",
+          "title": "Engeller",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Yazı tipleri gömülü değil\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "names",
+          "title": "Eklerin adları",
+          "calculate": "Let ( [ ~a = {steps.attached} ; ~n = Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~a ; \"[\" & ~i & \"].filename\" ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "facts",
+          "title": "Bilgileri derle",
+          "calculate": "Let ( [ ~l = {steps.readable} ; ~i = If ( ~l ; {steps.info} ; \"{}\" ) ; ~pa = JSONGetElement ( ~i ; \"pdfa\" ) ; ~s = JSONGetElement ( ~i ; \"pages\" ) ] ; JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.source} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"readable\" ; ~l ; JSONBoolean ] ; [ \"error\" ; If ( ~l ; \"\" ; {steps.info} ) ; JSONString ] ; [ \"pages\" ; If ( IsEmpty ( ~s ) ; 0 ; ~s ) ; JSONNumber ] ; [ \"version\" ; JSONGetElement ( ~i ; \"version\" ) ; JSONString ] ; [ \"title\" ; JSONGetElement ( ~i ; \"title\" ) ; JSONString ] ; [ \"author\" ; JSONGetElement ( ~i ; \"author\" ) ; JSONString ] ; [ \"created\" ; JSONGetElement ( ~i ; \"created\" ) ; JSONString ] ; [ \"pdfa\" ; ~pa ; JSONString ] ; [ \"archivable\" ; not IsEmpty ( ~pa ) or GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) ) ; JSONBoolean ] ; [ \"problems\" ; If ( IsEmpty ( ~pa ) ; {steps.reasons} ; \"\" ) ; JSONString ] ; [ \"einvoice\" ; JSONGetElement ( ~i ; \"einvoice.level\" ) ; JSONString ] ; [ \"attachments\" ; {steps.names} ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Cümleyi ekle",
+          "calculate": "Let ( [ ~f = {steps.facts} ; ~s = JSONGetElement ( ~f ; \"pages\" ) ; ~a = Let ( ~z = JSONGetElement ( ~f ; \"attachments\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~pa = JSONGetElement ( ~f ; \"pdfa\" ) ; ~e = JSONGetElement ( ~f ; \"einvoice\" ) ] ; JSONSetElement ( ~f ; \"text\" ; If ( not JSONGetElement ( ~f ; \"readable\" ) ; JSONGetElement ( ~f ; \"error\" ) ; \"Sayfalar\" & \": \" & ~s & \" · PDF \" & JSONGetElement ( ~f ; \"version\" ) & \" · \" & Case ( not IsEmpty ( ~pa ) ; \"PDF/A-\" & ~pa ; JSONGetElement ( ~f ; \"archivable\" ) ; \"PDF/A’ya dönüştürülebilir\" ; \"PDF/A’ya dönüştürülemez\" ) & If ( ~a > 0 ; \" · \" & \"Ekler\" & \": \" & ~a ; \"\" ) & If ( IsEmpty ( ~e ) ; \"\" ; \" · \" & \"E-fatura\" & \" \" & ~e ) ) ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Inspect\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "0fb72e910a130c12d1d49bbd3f022ee47e98c0773c4f90036e63e016be10f343"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-watermark",
+      "name": "Custom.PDF.Watermark",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "“Kopya” veya “Taslak” filigranı",
+      "description": "Her sayfanın üzerine dikey ve yatay yönlendirmeye uygun, eğik ve yarı saydam bir metin yazar. DynaPDF Lite’lı MBS gerekir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "watermark",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "TASLAK",
+          "description": "Filigran metni"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "Opaklık, yüzde olarak"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "required": false,
+          "default": "#787878",
+          "description": "Onaltılık değer olarak renk"
+        }
+      ],
+      "steps": [
+        {
+          "id": "rgb",
+          "title": "Rengi denetle",
+          "calculate": "Let ( ~c = Upper ( Substitute ( {params.color} ; \"#\" ; \"\" ) ) ; If ( Length ( ~c ) = 6 and Filter ( ~c ; \"0123456789ABCDEF\" ) = ~c ; ~c ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badcolor",
+          "title": "Renk yanlışsa durdur",
+          "fail": {
+            "code": "COLOR_INVALID",
+            "message": {
+              "template": "Renk, #787878 gibi altı onaltılık basamaktan oluşmalı: {params.color}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.rgb"
+            }
+          }
+        },
+        {
+          "id": "red",
+          "title": "Renk bileşeni",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 1 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 2 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "green",
+          "title": "Renk bileşeni",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 3 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 4 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "blue",
+          "title": "Renk bileşeni",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 5 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 6 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "alpha",
+          "title": "Opaklık",
+          "calculate": "Max ( 1 ; Min ( 100 ; {params.opacity} ) ) / 100",
+          "type": "number"
+        },
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF başlatıldı mı?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "DynaPDF yoksa durdur",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF başlatılmadı. Çözüm, açılışta bir kez yol ve lisansla DynaPDF.Initialize işlevini çağırmalıdır (MBS eklentisi)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "DynaPDF belgesi oluştur",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "PDF’i aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Sayfaları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "numbers",
+          "title": "Sayfa numaraları",
+          "calculate": "While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ {steps.pages} ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r )",
+          "type": "list"
+        },
+        {
+          "id": "marks",
+          "title": "Her sayfaya metin ekle",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "edit",
+              "title": "Sayfayı aç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EditPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turn",
+              "title": "Sayfanın dönüşü",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetOrientation",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turned",
+              "title": "Koordinatları da döndür",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetOrientationEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.turn"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "width",
+              "title": "Sayfanın genişliği",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "height",
+              "title": "Sayfanın yüksekliği",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageHeight",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "coords",
+              "title": "Alttan koordinatlar",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetPageCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "BottomUp"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "font",
+              "title": "Yazı tipini seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font_alt",
+              "title": "Yedek yazı tipini seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "textwidth",
+              "title": "Metnin genişliği",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetTextWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "size",
+              "title": "Yazı tipi boyutu",
+              "calculate": "Min ( 100 * 0.75 * Sqrt ( {steps.width} ^ 2 + {steps.height} ^ 2 ) / Max ( 1 ; {steps.textwidth} ) ; Min ( {steps.width} ; {steps.height} ) / 4 )",
+              "type": "number"
+            },
+            {
+              "id": "font2",
+              "title": "Yazı tipini seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font2_alt",
+              "title": "Yedek yazı tipini seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font2"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "angle",
+              "title": "Köşegenin açısı",
+              "calculate": "Degrees ( Atan ( {steps.height} / {steps.width} ) )",
+              "type": "number"
+            },
+            {
+              "id": "middlex",
+              "title": "Sayfanın ortası, yatay",
+              "calculate": "{steps.width} / 2",
+              "type": "number"
+            },
+            {
+              "id": "middley",
+              "title": "Sayfanın ortası, dikey",
+              "calculate": "{steps.height} / 2",
+              "type": "number"
+            },
+            {
+              "id": "startx",
+              "title": "Metnin başlangıcı",
+              "calculate": "- {steps.textwidth} * {steps.size} / 200",
+              "type": "number"
+            },
+            {
+              "id": "starty",
+              "title": "Taban çizgisinin yüksekliği",
+              "calculate": "- 0.35 * {steps.size}",
+              "type": "number"
+            },
+            {
+              "id": "save",
+              "title": "Durumu sakla",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SaveGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "rotate",
+              "title": "Koordinatları döndür",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RotateCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.angle"
+                  },
+                  {
+                    "ref": "steps.middlex"
+                  },
+                  {
+                    "ref": "steps.middley"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fill",
+              "title": "Rengi seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFillColor",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.red"
+                  },
+                  {
+                    "ref": "steps.green"
+                  },
+                  {
+                    "ref": "steps.blue"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fade",
+              "title": "Saydamlığı ayarla",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetAlpha",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.alpha"
+                  },
+                  -1
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "write",
+              "title": "Metni yaz",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.WriteText",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.startx"
+                  },
+                  {
+                    "ref": "steps.starty"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "restore",
+              "title": "Durumu geri yükle",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RestoreGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "end",
+              "title": "Sayfayı bitir",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EndPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "PDF’i tamamla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Watermark\" ; Angebote::PDF ; \"KOPIE\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "8da8e9dea1e61b5bcf7b170ca242e42140e85bcac7ad40940d1569821a9e96e9"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-stamp",
+      "name": "Custom.PDF.Stamp",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Gelen evrak damgası ekle",
+      "description": "Tarihi, belge numarasını ve baş harfleri çerçeve içinde sayfanın belirli bir yerine koyar. DynaPDF Lite’lı MBS gerekir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "stamp",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Üçüncü satır için belge numarası veya başka bir metin"
+        },
+        {
+          "name": "initials",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Baş harfler, tarihten sonra yer alır"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Tarih; boş: bugün"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "GELEN EVRAK",
+          "description": "Damganın başlığı"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": false,
+          "default": 135,
+          "description": "Sol kenardan uzaklık, mm olarak"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": false,
+          "default": 72,
+          "description": "Üst kenardan uzaklık, mm olarak"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Sayfa"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF başlatıldı mı?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "DynaPDF yoksa durdur",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF başlatılmadı. Çözüm, açılışta bir kez yol ve lisansla DynaPDF.Initialize işlevini çağırmalıdır (MBS eklentisi)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "DynaPDF belgesi oluştur",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "PDF’i aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Sayfaları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "nopage",
+          "title": "Sayfa yanlışsa durdur",
+          "fail": {
+            "code": "PAGE_MISSING",
+            "message": {
+              "template": "PDF yalnızca {steps.pages} sayfa."
+            }
+          },
+          "when": {
+            "or": [
+              {
+                "op": "gt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": {
+                  "ref": "steps.pages"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "day",
+          "title": "Tarihi belirle",
+          "calculate": "If ( IsEmpty ( {params.date} ) ; Get ( CurrentDate ) ; {params.date} )",
+          "type": "date"
+        },
+        {
+          "id": "daytext",
+          "title": "Metin olarak tarih",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              "dd.MM.yyyy"
+            ]
+          }
+        },
+        {
+          "id": "text",
+          "title": "Damganın satırları",
+          "calculate": "{steps.daytext} & If ( IsEmpty ( {params.initials} ) ; \"\" ; \" / \" & {params.initials} ) & If ( IsEmpty ( {params.number} ) ; \"\" ; Char ( 10 ) & {params.number} )",
+          "type": "text"
+        },
+        {
+          "id": "edit",
+          "title": "Sayfayı aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EditPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turn",
+          "title": "Sayfanın dönüşü",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetOrientation",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turned",
+          "title": "Koordinatları da döndür",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetOrientationEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.turn"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "width",
+          "title": "Sayfanın genişliği",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "height",
+          "title": "Sayfanın yüksekliği",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageHeight",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "coords",
+          "title": "Üstten koordinatlar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetPageCoords",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "TopDown"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "boxheight",
+          "title": "Çerçevenin yüksekliği",
+          "calculate": "If ( IsEmpty ( {params.number} ) ; 44 ; 58 )",
+          "type": "number"
+        },
+        {
+          "id": "left",
+          "title": "Sol kenar, sayfa sınırları içinde",
+          "calculate": "Max ( 4 ; Min ( {params.x} * 72 / 25.4 ; {steps.width} - 164 ) )",
+          "type": "number"
+        },
+        {
+          "id": "top",
+          "title": "Üst kenar, sayfa sınırları içinde",
+          "calculate": "Max ( 4 ; Min ( {params.y} * 72 / 25.4 ; {steps.height} - {steps.boxheight} - 4 ) )",
+          "type": "number"
+        },
+        {
+          "id": "textleft",
+          "title": "Metnin sol kenarı",
+          "calculate": "{steps.left} + 8",
+          "type": "number"
+        },
+        {
+          "id": "line1",
+          "title": "İlk satırın yüksekliği",
+          "calculate": "{steps.top} + 6",
+          "type": "number"
+        },
+        {
+          "id": "line2",
+          "title": "İkinci satırın yüksekliği",
+          "calculate": "{steps.top} + 21",
+          "type": "number"
+        },
+        {
+          "id": "pen",
+          "title": "Çerçevenin rengi",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetStrokeColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "thickness",
+          "title": "Çerçevenin kalınlığı",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLineWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1.5
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "box",
+          "title": "Çerçeveyi çiz",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Rectangle",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.left"
+              },
+              {
+                "ref": "steps.top"
+              },
+              160,
+              {
+                "ref": "steps.boxheight"
+              },
+              "stroke"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "fill",
+          "title": "Metnin rengi",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFillColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "font",
+          "title": "Yazı tipini seç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Arial",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "font_alt",
+          "title": "Yedek yazı tipini seç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Helvetica",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.font"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "heading",
+          "title": "Başlığı yaz",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line1"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "params.title"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "leading",
+          "title": "Satır aralığı",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLeading",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              14
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "write",
+          "title": "Bilgileri yaz",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line2"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "steps.text"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "end",
+          "title": "Sayfayı bitir",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EndPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "PDF’i tamamla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Stamp\" ; Eingang::PDF ; Eingang::Belegnummer ; \"em\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "2dd59c53b20ead9f5b439f32a587f20bf7310f44d2abbe8bc9f0a27a631e4012"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-fillform",
+      "name": "Custom.PDF.FillForm",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF formunu doldur",
+      "description": "Değerleri metin alanlarına, onay kutularına ve seçim listelerine girer ve istenirse formu değiştirilemez yapar. Bilinmeyen alanları iş akışı atlamak yerine bildirir. DynaPDF Lite’lı MBS, formu kilitlemek için DynaPDF Pro gerekir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "form",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Alan adları ve değerler; onay kutuları için 1 veya 0",
+          "example": "{ \"company\" : \"Beispiel AG\", \"newsletter\" : 1, \"country\" : \"AT\" }"
+        },
+        {
+          "name": "flatten",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Alanları sabit metne dönüştür (DynaPDF Pro)"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF başlatıldı mı?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "DynaPDF yoksa durdur",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF başlatılmadı. Çözüm, açılışta bir kez yol ve lisansla DynaPDF.Initialize işlevini çağırmalıdır (MBS eklentisi)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "DynaPDF belgesi oluştur",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "PDF’i aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Sayfaları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "keys",
+          "title": "Alan adları",
+          "calculate": "If ( {params.values} = \"{}\" or IsEmpty ( {params.values} ) ; \"\" ; JSONListKeys ( {params.values} ; \"\" ) )",
+          "type": "list"
+        },
+        {
+          "id": "fields",
+          "title": "Her alanı doldur",
+          "forEach": {
+            "ref": "steps.keys"
+          },
+          "steps": [
+            {
+              "id": "key",
+              "title": "Alan adı",
+              "calculate": "{loop.item}",
+              "type": "text"
+            },
+            {
+              "id": "field",
+              "title": "Alanı bul",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetFieldAsJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "kind",
+              "title": "Alan türü",
+              "calculate": "If ( IsEmpty ( {steps.field} ) ; \"missing\" ; JSONGetElement ( {steps.field} ; \"FieldType\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "value",
+              "title": "Değer",
+              "calculate": "JSONGetElement ( {params.values} ; \"['\" & {loop.item} & \"']\" )",
+              "type": "text"
+            },
+            {
+              "id": "checked",
+              "title": "İşaretli mi?",
+              "calculate": "Abs ( GetAsBoolean ( {steps.value} ) )",
+              "type": "number"
+            },
+            {
+              "id": "settext",
+              "title": "Metni gir",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetTextFieldValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.value"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "Text"
+              }
+            },
+            {
+              "id": "setcheck",
+              "title": "Onay kutusunu ayarla",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetCheckBoxState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.checked"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "CheckBox"
+              }
+            },
+            {
+              "id": "indexes",
+              "title": "Seçim listesi girdilerinin numaraları",
+              "calculate": "Let ( ~n = If ( {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; JSONGetElement ( {steps.field} ; \"ExpValCount\" ) ; 0 ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "list"
+            },
+            {
+              "id": "choices",
+              "title": "Seçim listesini oku",
+              "forEach": {
+                "ref": "steps.indexes"
+              },
+              "steps": [
+                {
+                  "id": "choice",
+                  "title": "Girdiyi oku",
+                  "call": {
+                    "provider": "mbs",
+                    "function": "DynaPDF.GetFieldExpValueEx",
+                    "arguments": [
+                      {
+                        "ref": "steps.pdf"
+                      },
+                      {
+                        "ref": "steps.key"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      "Value"
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  },
+                  "type": "text"
+                }
+              ],
+              "collect": {
+                "ref": "steps.choice"
+              },
+              "type": "list"
+            },
+            {
+              "id": "position",
+              "title": "Girdiyi bul",
+              "calculate": "Let ( [ ~l = {steps.choices} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = -1 ] ; ~i ≤ ~n and ~r < 0 ; [ ~r = If ( GetValue ( ~l ; ~i ) = {steps.value} ; ~i - 1 ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "number"
+            },
+            {
+              "id": "setchoice",
+              "title": "Girdiyi seç",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFieldExpValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.position"
+                  },
+                  1,
+                  0
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ge",
+                "left": {
+                  "ref": "steps.position"
+                },
+                "right": 0
+              }
+            },
+            {
+              "id": "problem",
+              "title": "Sorun",
+              "calculate": "Case ( {steps.kind} = \"missing\" ; \"- \" & {loop.item} & \": \" & \"alan yok\" ; {steps.kind} = \"Text\" or {steps.kind} = \"CheckBox\" or {steps.position} ≥ 0 ; \"\" ; {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; \"- \" & {loop.item} & \": \" & \"seçim listesinde yok\" & \": \" & {steps.value} ; \"- \" & {loop.item} & \": \" & \"alan türü desteklenmiyor\" & \" (\" & {steps.kind} & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.problem"
+          }
+        },
+        {
+          "id": "problems",
+          "title": "Sorunları topla",
+          "calculate": "Let ( [ ~l = {steps.fields} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unfit",
+          "title": "Uymayan bir şey varsa durdur",
+          "fail": {
+            "code": "FIELDS_INVALID",
+            "message": {
+              "template": "Form bu şekilde doldurulamıyor:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "flat",
+          "title": "Alanları sabit metne dönüştür",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.FlattenForm",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "params.flatten"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "PDF’i tamamla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.FillForm\" ; $formular ; $werte ; 1 ; \"Antrag.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "06521fb75acce1e6169ea6ca8eb9d3987227ea5e11e39e1894112c925566ee5f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-protect",
+      "name": "Custom.PDF.Protect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF’i parolayla koru",
+      "description": "PDF’i AES-256 ile şifreler. İstenirse açmak için bile parola gerekir; yazdırma, kopyalama ve değiştirme engellenebilir. DynaPDF Lite’lı MBS gerekir.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "encryption",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "ownerPassword",
+          "type": "text",
+          "description": "Tüm kısıtlamaları kaldıran parola"
+        },
+        {
+          "name": "openPassword",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Açma parolası; boş: PDF’i herkes açabilir"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "print",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Yazdırmaya izin ver"
+        },
+        {
+          "name": "copy",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Metin kopyalamaya izin ver"
+        },
+        {
+          "name": "change",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Değiştirmeye izin ver"
+        }
+      ],
+      "steps": [
+        {
+          "id": "badpassword",
+          "title": "Parolaları denetle",
+          "calculate": "Let ( ~k = {params.ownerPassword} & {params.openPassword} ; Exact ( {params.ownerPassword} ; {params.openPassword} ) or not Exact ( Filter ( ~k ; \" !#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz|~`\" & Char ( 34 ) & Char ( 39 ) & Char ( 92 ) & Char ( 123 ) & Char ( 125 ) ) ; ~k ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "password",
+          "title": "Parolalar uygun değilse durdur",
+          "fail": {
+            "code": "PASSWORD_INVALID",
+            "message": {
+              "template": "Kısıtlama parolası, açma parolasından farklı olmalıdır. Türkçeye özgü karakterler dışındaki harfler, rakamlar ve yaygın noktalama işaretleri kullanılabilir."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.badpassword"
+            }
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF başlatıldı mı?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "DynaPDF yoksa durdur",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF başlatılmadı. Çözüm, açılışta bir kez yol ve lisansla DynaPDF.Initialize işlevini çağırmalıdır (MBS eklentisi)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "DynaPDF belgesi oluştur",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "PDF’i aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Sayfaları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "flags",
+          "title": "Kısıtlamalar",
+          "calculate": "If ( {params.print} ; 0 ; 4 + 2048 ) + If ( {params.copy} ; 0 ; 16 ) + If ( {params.change} ; 0 ; 8 + 32 + 256 + 1024 )",
+          "type": "number"
+        },
+        {
+          "id": "encrypt",
+          "title": "Şifrelemeyi ayarla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EnableEncryption",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.openPassword"
+              },
+              {
+                "ref": "params.ownerPassword"
+              },
+              "AES256",
+              {
+                "ref": "steps.flags"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "PDF’i tamamla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "verify",
+          "title": "PDF şifreli mi?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "onError": {
+            "value": "encrypted"
+          }
+        },
+        {
+          "id": "unprotected",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "PDF şifrelenmedi."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.verify"
+            },
+            "right": "encrypted"
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Protect\" ; Verträge::PDF ; $sperrkennwort ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "e60d667fa058ff692f33baefcf45f1a674b7aca870ca3bb85939aeb71a42baca"
+      }
+    }
+  ]
+}

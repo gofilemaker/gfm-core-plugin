@@ -1,0 +1,3872 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Nástroje PDF",
+  "x-pack": {
+    "id": "pdf-tools",
+    "version": "1.0.0",
+    "title": "Nástroje PDF",
+    "description": "Deset workflow pro PDF: spojování, dělení, archivace, čtení textu, kontrola, razítka, vodoznak, ochrana heslem a vyplňování formulářů. Část využívá BaseElements nebo MBS s DynaPDF.",
+    "language": "cs"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-merge",
+      "name": "Custom.PDF.Merge",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Spojit PDF",
+      "description": "Spojí libovolný počet PDF v zadaném pořadí a ověří počet stránek. Chybějící, poškozené nebo chráněné soubory workflow ohlásí předem.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "nativní cesty k PDF, jedna na řádek, v požadovaném pořadí"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "first",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "PDF jako kontejner nebo cesta, které bude před všemi ostatními"
+        }
+      ],
+      "steps": [
+        {
+          "id": "paths",
+          "title": "Cesty bez prázdných řádků",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "hasfirst",
+          "title": "Je na začátku PDF?",
+          "calculate": "not IsEmpty ( {params.first} )",
+          "type": "boolean"
+        },
+        {
+          "id": "nothing",
+          "title": "Ukončit bez souborů",
+          "fail": {
+            "code": "NO_FILES",
+            "message": {
+              "template": "Není zadáno žádné PDF."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.paths"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.hasfirst"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "firstinfo",
+          "title": "Zkontrolovat první PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "params.first"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.hasfirst"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Zkontrolovat každý soubor",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "info",
+              "title": "Spočítat stránky",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.Info",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              }
+            },
+            {
+              "id": "pages",
+              "title": "Stránky nebo chyba",
+              "calculate": "If ( Left ( {steps.info} ; 1 ) = \"{\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; \"- \" & Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) & \": \" & Substitute ( {steps.info} ; ¶ ; \" \" ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.pages"
+          },
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Nepoužitelné soubory",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 2 ) = \"- \" ; List ( ~r ; ~z ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unusable",
+          "title": "Ukončit při nepoužitelných souborech",
+          "fail": {
+            "code": "FILES_UNUSABLE",
+            "message": {
+              "template": "Tyto soubory nelze použít:\n{steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "expected",
+          "title": "Očekávaný počet stránek",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = If ( {steps.hasfirst} ; JSONGetElement ( {steps.firstinfo} ; \"pages\" ) ; 0 ) ] ; ~i ≤ ~n ; [ ~r = ~r + GetAsNumber ( GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "number"
+        },
+        {
+          "id": "firstispath",
+          "title": "Je první PDF cesta?",
+          "calculate": "{steps.hasfirst} and GetContainerAttribute ( {params.first} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "startpath",
+          "title": "Cesta k prvnímu souboru",
+          "calculate": "Case ( {steps.firstispath} ; {params.first} ; {steps.hasfirst} ; \"\" ; GetValue ( {steps.paths} ; 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "startname",
+          "title": "Název prvního souboru PDF",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; GetContainerAttribute ( {params.first} ; \"filename\" ) ; Let ( [ ~p = Substitute ( {steps.startpath} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.startname} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Načíst první soubor",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "steps.startpath"
+              },
+              "container",
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.startpath"
+            }
+          }
+        },
+        {
+          "id": "start",
+          "title": "Připravit první PDF",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; Base64Decode ( Base64Encode ( {params.first} ) ; {steps.file} ) ; {steps.read} )",
+          "type": "container"
+        },
+        {
+          "id": "rest",
+          "title": "Ostatní soubory",
+          "calculate": "Let ( ~l = {steps.paths} ; If ( {steps.hasfirst} ; ~l ; MiddleValues ( ~l ; 2 ; ValueCount ( ~l ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "more",
+          "title": "Jsou další?",
+          "calculate": "not IsEmpty ( {steps.rest} )",
+          "type": "boolean"
+        },
+        {
+          "id": "lang",
+          "title": "Názvy funkcí BaseElements",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "join",
+          "title": "Připojit stránky",
+          "if": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.more"
+            }
+          },
+          "then": [
+            {
+              "id": "appended_en",
+              "title": "Spojit PDF za sebe",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAppend",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended_de",
+              "title": "Spojit PDF za sebe",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAnhaengen",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended",
+              "title": "Převzít výsledek",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.appended_de} ; {steps.appended_en} )",
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Připravit výsledek",
+          "calculate": "If ( {steps.more} ; {steps.appended} ; {steps.start} )",
+          "type": "container"
+        },
+        {
+          "id": "check",
+          "title": "Přepočítat stránky výsledku",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "counted",
+          "title": "Stránky ve výsledku",
+          "calculate": "JSONGetElement ( {steps.check} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "wrong",
+          "title": "Ukončit při chybném počtu stránek",
+          "fail": {
+            "code": "PAGE_COUNT",
+            "message": {
+              "template": "Výsledek má {steps.counted} str. místo {steps.expected}."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": {
+              "ref": "steps.expected"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Merge\" ; List ( $rechnung ; $lieferschein ; $agb ) ; \"Mappe.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "84ab5b6ffbd9073d3d061bafdc8812d72c2e849677a66d8ade9e3d83c528b08f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-split",
+      "name": "Custom.PDF.Split",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Rozdělit PDF",
+      "description": "Rozdělí PDF podle rozsahů stránek nebo po n stránkách do samostatných souborů. Stávající soubory zůstanou, nové dostanou číslo.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "split",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Složka pro části; v případě potřeby se vytvoří"
+        },
+        {
+          "name": "ranges",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Rozsahy stránek, např. 1-3,5,7-; prázdné: rozdělit rovnoměrně"
+        },
+        {
+          "name": "every",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "bez rozsahů: tolik stránek na soubor"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Začátek názvů souborů; prázdné: jako zdrojový soubor"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Spočítat stránky",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Počet stránek",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "list",
+          "title": "Rozdělit rozsahy",
+          "calculate": "Let ( [ ~s = {steps.pages} ; ~t = Substitute ( {params.ranges} ; [ \" \" ; \"\" ] ; [ \";\" ; \",\" ] ; [ \"–\" ; \"-\" ] ; [ \",\" ; ¶ ] ) ; ~e = Max ( 1 ; Int ( {params.every} ) ) ; ~n = ValueCount ( ~t ) ] ; If ( IsEmpty ( ~t ) ; While ( [ ~a = 1 ; ~r = \"\" ] ; ~a ≤ ~s ; [ ~r = List ( ~r ; ~a & \"-\" & Min ( ~s ; ~a + ~e - 1 ) ) ; ~a = ~a + ~e ] ; ~r ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~t ; ~i ) ; ~p = Position ( ~z ; \"-\" ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; ~z ; Left ( ~z ; ~p - 1 ) ) ; ~b = If ( ~p = 0 ; ~z ; Middle ( ~z ; ~p + 1 ; 99 ) ) ; ~v = If ( ~p > 0 and IsEmpty ( ~v ) ; 1 ; ~v ) ; ~b = If ( ~p > 0 and IsEmpty ( ~b ) ; ~s ; ~b ) ; ~ok = Filter ( ~v & ~b ; \"0123456789\" ) = ~v & ~b and GetAsNumber ( ~v ) ≥ 1 and GetAsNumber ( ~b ) ≥ GetAsNumber ( ~v ) and GetAsNumber ( ~b ) ≤ ~s ; ~r = If ( IsEmpty ( ~z ) ; ~r ; List ( ~r ; If ( ~ok ; GetAsNumber ( ~v ) & \"-\" & GetAsNumber ( ~b ) ; \"! \" & ~z ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Chybné rozsahy",
+          "calculate": "Let ( [ ~l = {steps.list} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 1 ) = \"!\" ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & Middle ( ~z ; 3 ; 99 ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Ukončit při chybných rozsazích",
+          "fail": {
+            "code": "RANGE_INVALID",
+            "message": {
+              "template": "Tyto rozsahy stránek neodpovídají PDF ({steps.pages} str.): {steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Složka pro části",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "stem",
+          "title": "Začátek názvů souborů",
+          "calculate": "Substitute ( Let ( ~e = If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; If ( Right ( ~e ; 4 ) = \".pdf\" ; Left ( ~e ; Length ( ~e ) - 4 ) ; ~e ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Vytvořit složku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lang",
+          "title": "Názvy funkcí BaseElements",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zapsat každou část",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "from",
+              "title": "První stránka",
+              "calculate": "GetAsNumber ( Left ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) - 1 ) )",
+              "type": "number"
+            },
+            {
+              "id": "to",
+              "title": "Poslední stránka",
+              "calculate": "GetAsNumber ( Middle ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) + 1 ; 99 ) )",
+              "type": "number"
+            },
+            {
+              "id": "part_en",
+              "title": "Extrahovat stránky",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFGetPages",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part_de",
+              "title": "Extrahovat stránky",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFSeitenHolen",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part",
+              "title": "Převzít výsledek",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.part_de} ; {steps.part_en} )",
+              "type": "container"
+            },
+            {
+              "id": "present",
+              "title": "Stávající soubory",
+              "call": {
+                "provider": "gfm",
+                "function": "File.List",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "lines",
+                  1
+                ]
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "file",
+              "title": "Najít volný název souboru",
+              "calculate": "Let ( [ ~n = Let ( [ ~l = Length ( {steps.pages} ) ; ~a = Right ( \"00000\" & {steps.from} ; ~l ) ; ~b = Right ( \"00000\" & {steps.to} ; ~l ) ] ; {steps.stem} & \" \" & ~a & If ( ~a = ~b ; \"\" ; \"-\" & ~b ) & \".pdf\" ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+              "type": "text"
+            },
+            {
+              "id": "path",
+              "title": "Cesta k souboru",
+              "calculate": "{steps.base} & {steps.file}",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Zapsat část",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.part"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Sestavit položku seznamu",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"from\" ; {steps.from} ; JSONNumber ] ; [ \"to\" ; {steps.to} ; JSONNumber ] ; [ \"pages\" ; {steps.to} - {steps.from} + 1 ; JSONNumber ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Split\" ; Scans::Datei ; \"/Users/erika/Documents/Teile\" ; \"1-3,5,7-\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "09f26d59b32862b24cac5ff7e9400e71e5fcc06ca93d6c11eea068eb8847880d"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-invoicepack",
+      "name": "Custom.PDF.InvoicePack",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Vytvořit sadu dokumentů k faktuře",
+      "description": "Spojí fakturu, dodací list a obchodní podmínky a sadu převede na PDF/A. Vložená e-faktura zůstane zachována, sada je tedy nadále fakturou ZUGFeRD.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "pdfa",
+        "zugferd",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Faktura jako kontejner nebo cesta"
+        },
+        {
+          "name": "more",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "nativní cesty k dodacímu listu, obchodním podmínkám a dalším PDF, jedna na řádek"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "cs-CZ",
+          "description": "Jazyk dokumentu"
+        }
+      ],
+      "steps": [
+        {
+          "id": "xml",
+          "title": "Obsahuje faktura e-fakturu?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.InvoiceXML",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          }
+        },
+        {
+          "id": "merged",
+          "title": "Spojit PDF",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.PDF.Merge",
+            "arguments": [
+              {
+                "ref": "params.more"
+              },
+              {
+                "ref": "params.name"
+              },
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "GetContainerAttribute ( {steps.merged} ; \"filename\" )",
+          "type": "text"
+        },
+        {
+          "id": "pdfa",
+          "title": "Je PDF/A možné?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "possible",
+          "title": "Výsledek kontroly",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "reasons",
+          "title": "Překážky",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Písma nejsou vložena\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "impossible",
+          "title": "Ukončit, pokud PDF/A není možné",
+          "fail": {
+            "code": "PDFA_NOT_POSSIBLE",
+            "message": {
+              "template": "PDF nelze převést na PDF/A:\n{steps.reasons}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.possible"
+              }
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "title": "Převést na PDF/A",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.ToPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.file"
+              },
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "hybrid",
+          "title": "Převést na PDF/A, vložit e-fakturu",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.EInvoice",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.xml"
+              },
+              {
+                "ref": "steps.file"
+              },
+              "",
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Připravit výsledek",
+          "calculate": "If ( IsEmpty ( {steps.xml} ) ; {steps.plain} ; {steps.hybrid} )",
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.InvoicePack\" ; Rechnungen::PDF ; List ( $lieferschein ; $agb ) ; \"RE-2027-0001.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "44a62180de7713285802731b02f3a93167e44cab10ee254565fddeebce9bd183"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-archive",
+      "name": "Custom.PDF.Archive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Uložit PDF v archivní podobě",
+      "description": "Převede PDF na PDF/A, zapíše ho do složky a vrátí kontrolní součet. Co už je PDF/A, zůstane beze změny; stávající soubory se nikdy nepřepíšou.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "archive"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Složka archivu; v případě potřeby se vytvoří"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "cs-CZ",
+          "description": "Jazyk dokumentu"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Zkontrolovat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "already",
+          "title": "Je to už PDF/A?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {steps.info} ; \"pdfa\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "convert",
+          "title": "Převést, je-li třeba",
+          "if": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.already"
+              }
+            }
+          },
+          "then": [
+            {
+              "id": "pdfa",
+              "title": "Je PDF/A možné?",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.CheckPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "possible",
+              "title": "Výsledek kontroly",
+              "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "reasons",
+              "title": "Překážky",
+              "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Písma nejsou vložena\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "impossible",
+              "title": "Ukončit, pokud PDF/A není možné",
+              "fail": {
+                "code": "PDFA_NOT_POSSIBLE",
+                "message": {
+                  "template": "PDF nelze převést na PDF/A:\n{steps.reasons}"
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.possible"
+                  }
+                }
+              }
+            },
+            {
+              "id": "converted",
+              "title": "Převést na PDF/A",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.ToPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  {
+                    "ref": "steps.source"
+                  },
+                  {
+                    "ref": "params.language"
+                  }
+                ]
+              },
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "final",
+          "title": "Připravit archivní verzi",
+          "calculate": "If ( {steps.already} ; {steps.content} ; {steps.converted} )",
+          "type": "container"
+        },
+        {
+          "id": "base",
+          "title": "Složka archivu",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Vytvořit složku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "present",
+          "title": "Stávající soubory",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              },
+              "lines",
+              1
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "file",
+          "title": "Najít volný název souboru",
+          "calculate": "Let ( [ ~n = Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Cesta k souboru",
+          "calculate": "{steps.base} & {steps.file}",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Zapsat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "steps.final"
+              }
+            ]
+          }
+        },
+        {
+          "id": "hash",
+          "title": "Kontrolní součet souboru",
+          "call": {
+            "provider": "gfm",
+            "function": "Hash.File",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              }
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"sha256\" ; {steps.hash} ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"pdfa\" ; If ( {steps.already} ; JSONGetElement ( {steps.info} ; \"pdfa\" ) ; \"3B\" ) ; JSONString ] ; [ \"converted\" ; not {steps.already} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Archive\" ; Belege::PDF ; \"/Volumes/Archiv/2027\" ) ; \"sha256\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "7a0dc82b6abff5f8ca5511f9266040bc1808533a40a575482d0c035bcfb1f60b"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-extracttext",
+      "name": "Custom.PDF.ExtractText",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Načíst text z PDF",
+      "description": "Načte text z PDF a ohlásí, pokud žádný neobsahuje a je třeba rozpoznat text. Vyžaduje FileMaker 22 nebo novější.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "text"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "22.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Spočítat stránky",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "text",
+          "title": "Načíst text",
+          "call": {
+            "provider": "filemaker",
+            "function": "GetTextFromPDF",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sestavit výsledek",
+          "calculate": "Let ( [ ~t = {steps.text} ; ~w = WordCount ( ~t ) ] ; JSONSetElement ( \"{}\" ; [ \"text\" ; ~t ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"words\" ; ~w ; JSONNumber ] ; [ \"needsOcr\" ; ~w = 0 ; JSONBoolean ] ; [ \"note\" ; If ( ~w = 0 ; \"PDF neobsahuje žádný text, pravděpodobně jde o sken. Je třeba rozpoznat text.\" ; \"\" ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.ExtractText\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "568dc95b2e0d2cead353d38d98ce076e2258c8c73eb75155c351a8d11c58b6de"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-inspect",
+      "name": "Custom.PDF.Inspect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Přehled údajů o PDF",
+      "description": "Shromáždí počet stránek, velikost, verzi, název, stav PDF/A, přílohy, e-fakturu a ochranu heslem do jednoho JSON a do jedné věty.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "check"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "readable",
+          "title": "Lze přečíst?",
+          "calculate": "Left ( {steps.info} ; 1 ) = \"{\"",
+          "type": "boolean"
+        },
+        {
+          "id": "attached",
+          "title": "Vypsat přílohy",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Attachments",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          }
+        },
+        {
+          "id": "check",
+          "title": "Je PDF/A možné?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          },
+          "onError": {
+            "value": {
+              "value": {}
+            }
+          }
+        },
+        {
+          "id": "pdfa",
+          "title": "Výsledek kontroly",
+          "calculate": "If ( IsEmpty ( {steps.check} ) ; \"{}\" ; {steps.check} )",
+          "type": "json"
+        },
+        {
+          "id": "reasons",
+          "title": "Překážky",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Písma nejsou vložena\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "names",
+          "title": "Názvy příloh",
+          "calculate": "Let ( [ ~a = {steps.attached} ; ~n = Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~a ; \"[\" & ~i & \"].filename\" ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "facts",
+          "title": "Sestavit údaje",
+          "calculate": "Let ( [ ~l = {steps.readable} ; ~i = If ( ~l ; {steps.info} ; \"{}\" ) ; ~pa = JSONGetElement ( ~i ; \"pdfa\" ) ; ~s = JSONGetElement ( ~i ; \"pages\" ) ] ; JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.source} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"readable\" ; ~l ; JSONBoolean ] ; [ \"error\" ; If ( ~l ; \"\" ; {steps.info} ) ; JSONString ] ; [ \"pages\" ; If ( IsEmpty ( ~s ) ; 0 ; ~s ) ; JSONNumber ] ; [ \"version\" ; JSONGetElement ( ~i ; \"version\" ) ; JSONString ] ; [ \"title\" ; JSONGetElement ( ~i ; \"title\" ) ; JSONString ] ; [ \"author\" ; JSONGetElement ( ~i ; \"author\" ) ; JSONString ] ; [ \"created\" ; JSONGetElement ( ~i ; \"created\" ) ; JSONString ] ; [ \"pdfa\" ; ~pa ; JSONString ] ; [ \"archivable\" ; not IsEmpty ( ~pa ) or GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) ) ; JSONBoolean ] ; [ \"problems\" ; If ( IsEmpty ( ~pa ) ; {steps.reasons} ; \"\" ) ; JSONString ] ; [ \"einvoice\" ; JSONGetElement ( ~i ; \"einvoice.level\" ) ; JSONString ] ; [ \"attachments\" ; {steps.names} ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Doplnit větu",
+          "calculate": "Let ( [ ~f = {steps.facts} ; ~s = JSONGetElement ( ~f ; \"pages\" ) ; ~a = Let ( ~z = JSONGetElement ( ~f ; \"attachments\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~pa = JSONGetElement ( ~f ; \"pdfa\" ) ; ~e = JSONGetElement ( ~f ; \"einvoice\" ) ] ; JSONSetElement ( ~f ; \"text\" ; If ( not JSONGetElement ( ~f ; \"readable\" ) ; JSONGetElement ( ~f ; \"error\" ) ; \"Stránky\" & \": \" & ~s & \" · PDF \" & JSONGetElement ( ~f ; \"version\" ) & \" · \" & Case ( not IsEmpty ( ~pa ) ; \"PDF/A-\" & ~pa ; JSONGetElement ( ~f ; \"archivable\" ) ; \"lze převést na PDF/A\" ; \"nelze převést na PDF/A\" ) & If ( ~a > 0 ; \" · \" & \"Přílohy\" & \": \" & ~a ; \"\" ) & If ( IsEmpty ( ~e ) ; \"\" ; \" · \" & \"E-faktura\" & \" \" & ~e ) ) ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Inspect\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "2997f52dcc8c1c5155cc22f34b8a20a822445d412ddb2bcde22d9dc3c5ebe7bb"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-watermark",
+      "name": "Custom.PDF.Watermark",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Vodoznak „Kopie“ nebo „Koncept“",
+      "description": "Napíše text šikmo a průsvitně přes každou stránku, přizpůsobený orientaci na výšku i na šířku. Vyžaduje MBS s DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "watermark",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "KONCEPT",
+          "description": "Text vodoznaku"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "Krytí v procentech"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "required": false,
+          "default": "#787878",
+          "description": "Barva jako hexadecimální hodnota"
+        }
+      ],
+      "steps": [
+        {
+          "id": "rgb",
+          "title": "Zkontrolovat barvu",
+          "calculate": "Let ( ~c = Upper ( Substitute ( {params.color} ; \"#\" ; \"\" ) ) ; If ( Length ( ~c ) = 6 and Filter ( ~c ; \"0123456789ABCDEF\" ) = ~c ; ~c ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badcolor",
+          "title": "Ukončit při chybné barvě",
+          "fail": {
+            "code": "COLOR_INVALID",
+            "message": {
+              "template": "Barva musí mít šest hexadecimálních číslic, např. #787878: {params.color}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.rgb"
+            }
+          }
+        },
+        {
+          "id": "red",
+          "title": "Složka barvy",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 1 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 2 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "green",
+          "title": "Složka barvy",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 3 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 4 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "blue",
+          "title": "Složka barvy",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 5 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 6 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "alpha",
+          "title": "Krytí",
+          "calculate": "Max ( 1 ; Min ( 100 ; {params.opacity} ) ) / 100",
+          "type": "number"
+        },
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Zkontrolovat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Počet stránek",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Je DynaPDF spuštěno?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Ukončit bez DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF není spuštěno. Řešení musí při otevření jednou zavolat DynaPDF.Initialize s cestou a licencí (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Vytvořit dokument DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Otevřít PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Převzít stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "numbers",
+          "title": "Čísla stránek",
+          "calculate": "While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ {steps.pages} ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r )",
+          "type": "list"
+        },
+        {
+          "id": "marks",
+          "title": "Přidat text na každou stránku",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "edit",
+              "title": "Otevřít stránku",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EditPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turn",
+              "title": "Otočení stránky",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetOrientation",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turned",
+              "title": "Otočit i souřadnice",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetOrientationEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.turn"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "width",
+              "title": "Šířka stránky",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "height",
+              "title": "Výška stránky",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageHeight",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "coords",
+              "title": "Souřadnice odspodu",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetPageCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "BottomUp"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "font",
+              "title": "Vybrat písmo",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font_alt",
+              "title": "Vybrat náhradní písmo",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "textwidth",
+              "title": "Šířka textu",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetTextWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "size",
+              "title": "Velikost písma",
+              "calculate": "Min ( 100 * 0.75 * Sqrt ( {steps.width} ^ 2 + {steps.height} ^ 2 ) / Max ( 1 ; {steps.textwidth} ) ; Min ( {steps.width} ; {steps.height} ) / 4 )",
+              "type": "number"
+            },
+            {
+              "id": "font2",
+              "title": "Vybrat písmo",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font2_alt",
+              "title": "Vybrat náhradní písmo",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font2"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "angle",
+              "title": "Úhel úhlopříčky",
+              "calculate": "Degrees ( Atan ( {steps.height} / {steps.width} ) )",
+              "type": "number"
+            },
+            {
+              "id": "middlex",
+              "title": "Střed stránky vodorovně",
+              "calculate": "{steps.width} / 2",
+              "type": "number"
+            },
+            {
+              "id": "middley",
+              "title": "Střed stránky svisle",
+              "calculate": "{steps.height} / 2",
+              "type": "number"
+            },
+            {
+              "id": "startx",
+              "title": "Začátek textu",
+              "calculate": "- {steps.textwidth} * {steps.size} / 200",
+              "type": "number"
+            },
+            {
+              "id": "starty",
+              "title": "Výška účaří",
+              "calculate": "- 0.35 * {steps.size}",
+              "type": "number"
+            },
+            {
+              "id": "save",
+              "title": "Uložit stav",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SaveGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "rotate",
+              "title": "Otočit souřadnice",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RotateCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.angle"
+                  },
+                  {
+                    "ref": "steps.middlex"
+                  },
+                  {
+                    "ref": "steps.middley"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fill",
+              "title": "Vybrat barvu",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFillColor",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.red"
+                  },
+                  {
+                    "ref": "steps.green"
+                  },
+                  {
+                    "ref": "steps.blue"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fade",
+              "title": "Nastavit průhlednost",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetAlpha",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.alpha"
+                  },
+                  -1
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "write",
+              "title": "Napsat text",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.WriteText",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.startx"
+                  },
+                  {
+                    "ref": "steps.starty"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "restore",
+              "title": "Obnovit stav",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RestoreGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "end",
+              "title": "Ukončit stránku",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EndPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Dokončit PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Watermark\" ; Angebote::PDF ; \"KOPIE\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "d95459b47d02692a966431b25efe645d85b5359c83a3e318fb05e43d5ff9041f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-stamp",
+      "name": "Custom.PDF.Stamp",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Přidat podací razítko",
+      "description": "Umístí datum, číslo dokladu a iniciály v rámečku na pevné místo stránky. Vyžaduje MBS s DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "stamp",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Číslo dokladu nebo jiný text pro třetí řádek"
+        },
+        {
+          "name": "initials",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Iniciály, uvedené za datem"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Datum; prázdné: dnes"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "DOŠLO",
+          "description": "Nadpis razítka"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": false,
+          "default": 135,
+          "description": "Vzdálenost od levého okraje v mm"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": false,
+          "default": 72,
+          "description": "Vzdálenost od horního okraje v mm"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Stránka"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Zkontrolovat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Počet stránek",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Je DynaPDF spuštěno?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Ukončit bez DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF není spuštěno. Řešení musí při otevření jednou zavolat DynaPDF.Initialize s cestou a licencí (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Vytvořit dokument DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Otevřít PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Převzít stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "nopage",
+          "title": "Ukončit při chybné stránce",
+          "fail": {
+            "code": "PAGE_MISSING",
+            "message": {
+              "template": "PDF má jen {steps.pages} str."
+            }
+          },
+          "when": {
+            "or": [
+              {
+                "op": "gt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": {
+                  "ref": "steps.pages"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "day",
+          "title": "Určit datum",
+          "calculate": "If ( IsEmpty ( {params.date} ) ; Get ( CurrentDate ) ; {params.date} )",
+          "type": "date"
+        },
+        {
+          "id": "daytext",
+          "title": "Datum jako text",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              "dd.MM.yyyy"
+            ]
+          }
+        },
+        {
+          "id": "text",
+          "title": "Řádky razítka",
+          "calculate": "{steps.daytext} & If ( IsEmpty ( {params.initials} ) ; \"\" ; \" / \" & {params.initials} ) & If ( IsEmpty ( {params.number} ) ; \"\" ; Char ( 10 ) & {params.number} )",
+          "type": "text"
+        },
+        {
+          "id": "edit",
+          "title": "Otevřít stránku",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EditPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turn",
+          "title": "Otočení stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetOrientation",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turned",
+          "title": "Otočit i souřadnice",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetOrientationEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.turn"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "width",
+          "title": "Šířka stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "height",
+          "title": "Výška stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageHeight",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "coords",
+          "title": "Souřadnice shora",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetPageCoords",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "TopDown"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "boxheight",
+          "title": "Výška rámečku",
+          "calculate": "If ( IsEmpty ( {params.number} ) ; 44 ; 58 )",
+          "type": "number"
+        },
+        {
+          "id": "left",
+          "title": "Levá hrana v mezích stránky",
+          "calculate": "Max ( 4 ; Min ( {params.x} * 72 / 25.4 ; {steps.width} - 164 ) )",
+          "type": "number"
+        },
+        {
+          "id": "top",
+          "title": "Horní hrana v mezích stránky",
+          "calculate": "Max ( 4 ; Min ( {params.y} * 72 / 25.4 ; {steps.height} - {steps.boxheight} - 4 ) )",
+          "type": "number"
+        },
+        {
+          "id": "textleft",
+          "title": "Levá hrana textu",
+          "calculate": "{steps.left} + 8",
+          "type": "number"
+        },
+        {
+          "id": "line1",
+          "title": "Výška prvního řádku",
+          "calculate": "{steps.top} + 6",
+          "type": "number"
+        },
+        {
+          "id": "line2",
+          "title": "Výška druhého řádku",
+          "calculate": "{steps.top} + 21",
+          "type": "number"
+        },
+        {
+          "id": "pen",
+          "title": "Barva rámečku",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetStrokeColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "thickness",
+          "title": "Tloušťka rámečku",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLineWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1.5
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "box",
+          "title": "Nakreslit rámeček",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Rectangle",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.left"
+              },
+              {
+                "ref": "steps.top"
+              },
+              160,
+              {
+                "ref": "steps.boxheight"
+              },
+              "stroke"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "fill",
+          "title": "Barva textu",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFillColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "font",
+          "title": "Vybrat písmo",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Arial",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "font_alt",
+          "title": "Vybrat náhradní písmo",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Helvetica",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.font"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "heading",
+          "title": "Napsat nadpis",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line1"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "params.title"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "leading",
+          "title": "Řádkování",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLeading",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              14
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "write",
+          "title": "Napsat údaje",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line2"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "steps.text"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "end",
+          "title": "Ukončit stránku",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EndPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Dokončit PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Stamp\" ; Eingang::PDF ; Eingang::Belegnummer ; \"em\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "6c958c87376d073990c38c2b62deb629766bdf168b267600345e962bcf67a140"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-fillform",
+      "name": "Custom.PDF.FillForm",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Vyplnit formulář PDF",
+      "description": "Zapíše hodnoty do textových polí, zaškrtávacích polí a výběrových seznamů a na přání formulář uzamkne proti změnám. Neznámá pole workflow uvede, místo aby je přeskočil. Vyžaduje MBS s DynaPDF Lite, k uzamčení DynaPDF Pro.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "form",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Názvy polí a hodnoty; zaškrtávací pole s 1 nebo 0",
+          "example": "{ \"company\" : \"Beispiel AG\", \"newsletter\" : 1, \"country\" : \"AT\" }"
+        },
+        {
+          "name": "flatten",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Převést pole na pevný text (DynaPDF Pro)"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Zkontrolovat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Počet stránek",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Je DynaPDF spuštěno?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Ukončit bez DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF není spuštěno. Řešení musí při otevření jednou zavolat DynaPDF.Initialize s cestou a licencí (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Vytvořit dokument DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Otevřít PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Převzít stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "keys",
+          "title": "Názvy polí",
+          "calculate": "If ( {params.values} = \"{}\" or IsEmpty ( {params.values} ) ; \"\" ; JSONListKeys ( {params.values} ; \"\" ) )",
+          "type": "list"
+        },
+        {
+          "id": "fields",
+          "title": "Vyplnit každé pole",
+          "forEach": {
+            "ref": "steps.keys"
+          },
+          "steps": [
+            {
+              "id": "key",
+              "title": "Název pole",
+              "calculate": "{loop.item}",
+              "type": "text"
+            },
+            {
+              "id": "field",
+              "title": "Najít pole",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetFieldAsJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "kind",
+              "title": "Typ pole",
+              "calculate": "If ( IsEmpty ( {steps.field} ) ; \"missing\" ; JSONGetElement ( {steps.field} ; \"FieldType\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "value",
+              "title": "Hodnota",
+              "calculate": "JSONGetElement ( {params.values} ; \"['\" & {loop.item} & \"']\" )",
+              "type": "text"
+            },
+            {
+              "id": "checked",
+              "title": "Zaškrtnuto?",
+              "calculate": "Abs ( GetAsBoolean ( {steps.value} ) )",
+              "type": "number"
+            },
+            {
+              "id": "settext",
+              "title": "Zadat text",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetTextFieldValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.value"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "Text"
+              }
+            },
+            {
+              "id": "setcheck",
+              "title": "Nastavit zaškrtávací pole",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetCheckBoxState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.checked"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "CheckBox"
+              }
+            },
+            {
+              "id": "indexes",
+              "title": "Čísla položek výběrového seznamu",
+              "calculate": "Let ( ~n = If ( {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; JSONGetElement ( {steps.field} ; \"ExpValCount\" ) ; 0 ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "list"
+            },
+            {
+              "id": "choices",
+              "title": "Načíst výběrový seznam",
+              "forEach": {
+                "ref": "steps.indexes"
+              },
+              "steps": [
+                {
+                  "id": "choice",
+                  "title": "Načíst položku seznamu",
+                  "call": {
+                    "provider": "mbs",
+                    "function": "DynaPDF.GetFieldExpValueEx",
+                    "arguments": [
+                      {
+                        "ref": "steps.pdf"
+                      },
+                      {
+                        "ref": "steps.key"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      "Value"
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  },
+                  "type": "text"
+                }
+              ],
+              "collect": {
+                "ref": "steps.choice"
+              },
+              "type": "list"
+            },
+            {
+              "id": "position",
+              "title": "Najít položku seznamu",
+              "calculate": "Let ( [ ~l = {steps.choices} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = -1 ] ; ~i ≤ ~n and ~r < 0 ; [ ~r = If ( GetValue ( ~l ; ~i ) = {steps.value} ; ~i - 1 ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "number"
+            },
+            {
+              "id": "setchoice",
+              "title": "Vybrat položku seznamu",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFieldExpValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.position"
+                  },
+                  1,
+                  0
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ge",
+                "left": {
+                  "ref": "steps.position"
+                },
+                "right": 0
+              }
+            },
+            {
+              "id": "problem",
+              "title": "Připomínka",
+              "calculate": "Case ( {steps.kind} = \"missing\" ; \"- \" & {loop.item} & \": \" & \"pole neexistuje\" ; {steps.kind} = \"Text\" or {steps.kind} = \"CheckBox\" or {steps.position} ≥ 0 ; \"\" ; {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; \"- \" & {loop.item} & \": \" & \"není ve výběrovém seznamu\" & \": \" & {steps.value} ; \"- \" & {loop.item} & \": \" & \"typ pole není podporován\" & \" (\" & {steps.kind} & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.problem"
+          }
+        },
+        {
+          "id": "problems",
+          "title": "Shromáždit připomínky",
+          "calculate": "Let ( [ ~l = {steps.fields} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unfit",
+          "title": "Ukončit, pokud něco nesouhlasí",
+          "fail": {
+            "code": "FIELDS_INVALID",
+            "message": {
+              "template": "Formulář takto nelze vyplnit:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "flat",
+          "title": "Převést pole na pevný text",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.FlattenForm",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "params.flatten"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Dokončit PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.FillForm\" ; $formular ; $werte ; 1 ; \"Antrag.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "93a1aa01ab3c5cdef8f4de6fa563ed100080f10bcbc192ad0f36575594b3093c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-protect",
+      "name": "Custom.PDF.Protect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Zabezpečit PDF heslem",
+      "description": "Zašifruje PDF pomocí AES-256. Na přání vyžaduje heslo už otevření; tisk, kopírování a změny lze zakázat. Vyžaduje MBS s DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "encryption",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontejner nebo cesta"
+        },
+        {
+          "name": "ownerPassword",
+          "type": "text",
+          "description": "Heslo, které ruší všechna omezení"
+        },
+        {
+          "name": "openPassword",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Heslo pro otevření; prázdné: PDF může otevřít každý"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Název výsledného souboru; prázdné: jako zdrojový soubor"
+        },
+        {
+          "name": "print",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Povolit tisk"
+        },
+        {
+          "name": "copy",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Povolit kopírování textu"
+        },
+        {
+          "name": "change",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Povolit změny"
+        }
+      ],
+      "steps": [
+        {
+          "id": "badpassword",
+          "title": "Zkontrolovat hesla",
+          "calculate": "Let ( ~k = {params.ownerPassword} & {params.openPassword} ; Exact ( {params.ownerPassword} ; {params.openPassword} ) or not Exact ( Filter ( ~k ; \" !#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz|~`\" & Char ( 34 ) & Char ( 39 ) & Char ( 92 ) & Char ( 123 ) & Char ( 125 ) ) ; ~k ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "password",
+          "title": "Ukončit při nevhodných heslech",
+          "fail": {
+            "code": "PASSWORD_INVALID",
+            "message": {
+              "template": "Heslo pro omezení se musí lišit od hesla pro otevření. Povolena jsou písmena bez diakritiky, číslice a běžná interpunkční znaménka."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.badpassword"
+            }
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Cesta, nebo kontejner?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Načíst PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Připravit PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Název zdrojového souboru",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Zkontrolovat PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Počet stránek",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Název výsledného souboru",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Je DynaPDF spuštěno?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Ukončit bez DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF není spuštěno. Řešení musí při otevření jednou zavolat DynaPDF.Initialize s cestou a licencí (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Vytvořit dokument DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Otevřít PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Převzít stránky",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "flags",
+          "title": "Omezení",
+          "calculate": "If ( {params.print} ; 0 ; 4 + 2048 ) + If ( {params.copy} ; 0 ; 16 ) + If ( {params.change} ; 0 ; 8 + 32 + 256 + 1024 )",
+          "type": "number"
+        },
+        {
+          "id": "encrypt",
+          "title": "Nastavit šifrování",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EnableEncryption",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.openPassword"
+              },
+              {
+                "ref": "params.ownerPassword"
+              },
+              "AES256",
+              {
+                "ref": "steps.flags"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Dokončit PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "verify",
+          "title": "Je PDF zašifrované?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "onError": {
+            "value": "encrypted"
+          }
+        },
+        {
+          "id": "unprotected",
+          "title": "Ukončit bez šifrování",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "PDF nebylo zašifrováno."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.verify"
+            },
+            "right": "encrypted"
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Protect\" ; Verträge::PDF ; $sperrkennwort ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "2946814f8b571a9eb038b16321ff4d72dae25de0b8cfd28f1502f938a8a7fcc2"
+      }
+    }
+  ]
+}

@@ -1,0 +1,3872 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Outils PDF",
+  "x-pack": {
+    "id": "pdf-tools",
+    "version": "1.0.0",
+    "title": "Outils PDF",
+    "description": "Dix workflows pour les PDF : fusionner, diviser, archiver, lire le texte, vérifier, tamponner, ajouter un filigrane ou un mot de passe et remplir des formulaires. Certains utilisent BaseElements ou MBS avec DynaPDF.",
+    "language": "fr"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-merge",
+      "name": "Custom.PDF.Merge",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fusionner des PDF",
+      "description": "Assemble autant de PDF que vous le souhaitez dans l’ordre indiqué et recompte les pages. Le workflow signale au préalable les fichiers manquants, endommagés ou protégés.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Chemins natifs des PDF, un par ligne, dans l’ordre souhaité"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "first",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "PDF en conteneur ou chemin, placé avant tous les autres"
+        }
+      ],
+      "steps": [
+        {
+          "id": "paths",
+          "title": "Chemins sans lignes vides",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "hasfirst",
+          "title": "Un PDF est-il placé en tête ?",
+          "calculate": "not IsEmpty ( {params.first} )",
+          "type": "boolean"
+        },
+        {
+          "id": "nothing",
+          "title": "Arrêt sans fichiers",
+          "fail": {
+            "code": "NO_FILES",
+            "message": {
+              "template": "Aucun PDF n’est indiqué."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.paths"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.hasfirst"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "firstinfo",
+          "title": "Vérifier le premier PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "params.first"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.hasfirst"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Vérifier chaque fichier",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "info",
+              "title": "Compter les pages",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.Info",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              }
+            },
+            {
+              "id": "pages",
+              "title": "Pages ou erreur",
+              "calculate": "If ( Left ( {steps.info} ; 1 ) = \"{\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; \"- \" & Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) & \": \" & Substitute ( {steps.info} ; ¶ ; \" \" ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.pages"
+          },
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Fichiers inutilisables",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 2 ) = \"- \" ; List ( ~r ; ~z ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unusable",
+          "title": "Arrêt en cas de fichiers inutilisables",
+          "fail": {
+            "code": "FILES_UNUSABLE",
+            "message": {
+              "template": "Ces fichiers ne peuvent pas être utilisés :\n{steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "expected",
+          "title": "Nombre de pages attendu",
+          "calculate": "Let ( [ ~l = {steps.checks} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = If ( {steps.hasfirst} ; JSONGetElement ( {steps.firstinfo} ; \"pages\" ) ; 0 ) ] ; ~i ≤ ~n ; [ ~r = ~r + GetAsNumber ( GetValue ( ~l ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "number"
+        },
+        {
+          "id": "firstispath",
+          "title": "Le premier PDF est-il un chemin ?",
+          "calculate": "{steps.hasfirst} and GetContainerAttribute ( {params.first} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "startpath",
+          "title": "Chemin du premier fichier",
+          "calculate": "Case ( {steps.firstispath} ; {params.first} ; {steps.hasfirst} ; \"\" ; GetValue ( {steps.paths} ; 1 ) )",
+          "type": "text"
+        },
+        {
+          "id": "startname",
+          "title": "Nom de fichier du premier PDF",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; GetContainerAttribute ( {params.first} ; \"filename\" ) ; Let ( [ ~p = Substitute ( {steps.startpath} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.startname} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "read",
+          "title": "Lire le premier fichier",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "steps.startpath"
+              },
+              "container",
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.startpath"
+            }
+          }
+        },
+        {
+          "id": "start",
+          "title": "Préparer le premier PDF",
+          "calculate": "If ( IsEmpty ( {steps.startpath} ) ; Base64Decode ( Base64Encode ( {params.first} ) ; {steps.file} ) ; {steps.read} )",
+          "type": "container"
+        },
+        {
+          "id": "rest",
+          "title": "Autres fichiers",
+          "calculate": "Let ( ~l = {steps.paths} ; If ( {steps.hasfirst} ; ~l ; MiddleValues ( ~l ; 2 ; ValueCount ( ~l ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "more",
+          "title": "Y en a-t-il d’autres ?",
+          "calculate": "not IsEmpty ( {steps.rest} )",
+          "type": "boolean"
+        },
+        {
+          "id": "lang",
+          "title": "Noms des fonctions de BaseElements",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "join",
+          "title": "Ajouter les pages",
+          "if": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.more"
+            }
+          },
+          "then": [
+            {
+              "id": "appended_en",
+              "title": "Assembler les PDF",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAppend",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended_de",
+              "title": "Assembler les PDF",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFAnhaengen",
+                "arguments": [
+                  {
+                    "ref": "steps.start"
+                  },
+                  {
+                    "ref": "steps.rest"
+                  },
+                  ""
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "appended",
+              "title": "Reprendre le résultat",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.appended_de} ; {steps.appended_en} )",
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Préparer le résultat",
+          "calculate": "If ( {steps.more} ; {steps.appended} ; {steps.start} )",
+          "type": "container"
+        },
+        {
+          "id": "check",
+          "title": "Recompter le résultat",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "counted",
+          "title": "Pages dans le résultat",
+          "calculate": "JSONGetElement ( {steps.check} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "wrong",
+          "title": "Arrêt si le nombre de pages est erroné",
+          "fail": {
+            "code": "PAGE_COUNT",
+            "message": {
+              "template": "Le résultat compte {steps.counted} pages au lieu de {steps.expected}."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.counted"
+            },
+            "right": {
+              "ref": "steps.expected"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Merge\" ; List ( $rechnung ; $lieferschein ; $agb ) ; \"Mappe.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "267be44777dcaba3e3db123500afc03ac1901a4198ba846e6488b4a227d40367"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-split",
+      "name": "Custom.PDF.Split",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Diviser un PDF",
+      "description": "Divise un PDF en plusieurs fichiers par plages de pages ou toutes les n pages. Les fichiers existants sont conservés, les nouveaux reçoivent un numéro.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "split",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Dossier pour les parties ; créé si nécessaire"
+        },
+        {
+          "name": "ranges",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Plages de pages comme 1-3,5,7- ; vide : diviser en parts égales"
+        },
+        {
+          "name": "every",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Sans plages : nombre de pages par fichier"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Début des noms de fichiers ; vide : comme le fichier source"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Compter les pages",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Nombre de pages",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "list",
+          "title": "Décomposer les plages",
+          "calculate": "Let ( [ ~s = {steps.pages} ; ~t = Substitute ( {params.ranges} ; [ \" \" ; \"\" ] ; [ \";\" ; \",\" ] ; [ \"–\" ; \"-\" ] ; [ \",\" ; ¶ ] ) ; ~e = Max ( 1 ; Int ( {params.every} ) ) ; ~n = ValueCount ( ~t ) ] ; If ( IsEmpty ( ~t ) ; While ( [ ~a = 1 ; ~r = \"\" ] ; ~a ≤ ~s ; [ ~r = List ( ~r ; ~a & \"-\" & Min ( ~s ; ~a + ~e - 1 ) ) ; ~a = ~a + ~e ] ; ~r ) ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~t ; ~i ) ; ~p = Position ( ~z ; \"-\" ; 1 ; 1 ) ; ~v = If ( ~p = 0 ; ~z ; Left ( ~z ; ~p - 1 ) ) ; ~b = If ( ~p = 0 ; ~z ; Middle ( ~z ; ~p + 1 ; 99 ) ) ; ~v = If ( ~p > 0 and IsEmpty ( ~v ) ; 1 ; ~v ) ; ~b = If ( ~p > 0 and IsEmpty ( ~b ) ; ~s ; ~b ) ; ~ok = Filter ( ~v & ~b ; \"0123456789\" ) = ~v & ~b and GetAsNumber ( ~v ) ≥ 1 and GetAsNumber ( ~b ) ≥ GetAsNumber ( ~v ) and GetAsNumber ( ~b ) ≤ ~s ; ~r = If ( IsEmpty ( ~z ) ; ~r ; List ( ~r ; If ( ~ok ; GetAsNumber ( ~v ) & \"-\" & GetAsNumber ( ~b ) ; \"! \" & ~z ) ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "bad",
+          "title": "Plages erronées",
+          "calculate": "Let ( [ ~l = {steps.list} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~r = If ( Left ( ~z ; 1 ) = \"!\" ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & Middle ( ~z ; 3 ; 99 ) ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Arrêt si des plages sont erronées",
+          "fail": {
+            "code": "RANGE_INVALID",
+            "message": {
+              "template": "Ces plages de pages ne conviennent pas à {steps.pages} pages : {steps.bad}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.bad"
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Dossier pour les parties",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "stem",
+          "title": "Début des noms de fichiers",
+          "calculate": "Substitute ( Let ( ~e = If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; If ( Right ( ~e ; 4 ) = \".pdf\" ; Left ( ~e ; Length ( ~e ) - 4 ) ; ~e ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Créer le dossier",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lang",
+          "title": "Noms des fonctions de BaseElements",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Écrire chaque partie",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "from",
+              "title": "Première page",
+              "calculate": "GetAsNumber ( Left ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) - 1 ) )",
+              "type": "number"
+            },
+            {
+              "id": "to",
+              "title": "Dernière page",
+              "calculate": "GetAsNumber ( Middle ( {loop.item} ; Position ( {loop.item} ; \"-\" ; 1 ; 1 ) + 1 ; 99 ) )",
+              "type": "number"
+            },
+            {
+              "id": "part_en",
+              "title": "Extraire les pages",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFGetPages",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part_de",
+              "title": "Extraire les pages",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_PDFSeitenHolen",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  "",
+                  {
+                    "ref": "steps.from"
+                  },
+                  {
+                    "ref": "steps.to"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.lang"
+                },
+                "right": "DE"
+              }
+            },
+            {
+              "id": "part",
+              "title": "Reprendre le résultat",
+              "calculate": "If ( {steps.lang} = \"DE\" ; {steps.part_de} ; {steps.part_en} )",
+              "type": "container"
+            },
+            {
+              "id": "present",
+              "title": "Fichiers existants",
+              "call": {
+                "provider": "gfm",
+                "function": "File.List",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "lines",
+                  1
+                ]
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "file",
+              "title": "Rechercher un nom de fichier libre",
+              "calculate": "Let ( [ ~n = Let ( [ ~l = Length ( {steps.pages} ) ; ~a = Right ( \"00000\" & {steps.from} ; ~l ) ; ~b = Right ( \"00000\" & {steps.to} ; ~l ) ] ; {steps.stem} & \" \" & ~a & If ( ~a = ~b ; \"\" ; \"-\" & ~b ) & \".pdf\" ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+              "type": "text"
+            },
+            {
+              "id": "path",
+              "title": "Chemin du fichier",
+              "calculate": "{steps.base} & {steps.file}",
+              "type": "text"
+            },
+            {
+              "id": "write",
+              "title": "Écrire la partie",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.part"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Composer l’entrée",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"from\" ; {steps.from} ; JSONNumber ] ; [ \"to\" ; {steps.to} ; JSONNumber ] ; [ \"pages\" ; {steps.to} - {steps.from} + 1 ; JSONNumber ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Split\" ; Scans::Datei ; \"/Users/erika/Documents/Teile\" ; \"1-3,5,7-\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "461f5dbcd759945b9603bb642704dc1b7064017dcf6405ac79f5e0d91c7d437e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-invoicepack",
+      "name": "Custom.PDF.InvoicePack",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Constituer la liasse de facture",
+      "description": "Fusionne la facture, le bon de livraison et les CGV, puis convertit la liasse en PDF/A. Une facture électronique intégrée est conservée ; la liasse reste donc une facture ZUGFeRD.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "merge",
+        "pdfa",
+        "zugferd",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Facture en conteneur ou chemin"
+        },
+        {
+          "name": "more",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Chemins natifs du bon de livraison, des CGV et d’autres PDF, un par ligne"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "fr-FR",
+          "description": "Langue du document"
+        }
+      ],
+      "steps": [
+        {
+          "id": "xml",
+          "title": "Facture électronique dans la facture ?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.InvoiceXML",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          }
+        },
+        {
+          "id": "merged",
+          "title": "Fusionner des PDF",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.PDF.Merge",
+            "arguments": [
+              {
+                "ref": "params.more"
+              },
+              {
+                "ref": "params.name"
+              },
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "GetContainerAttribute ( {steps.merged} ; \"filename\" )",
+          "type": "text"
+        },
+        {
+          "id": "pdfa",
+          "title": "PDF/A possible ?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "possible",
+          "title": "Résultat du contrôle",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "reasons",
+          "title": "Obstacles",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Polices non intégrées\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "impossible",
+          "title": "Arrêt si le PDF/A n’est pas possible",
+          "fail": {
+            "code": "PDFA_NOT_POSSIBLE",
+            "message": {
+              "template": "Le PDF ne peut pas être converti en PDF/A :\n{steps.reasons}"
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.possible"
+              }
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "title": "Convertir en PDF/A",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.ToPDFA",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.file"
+              },
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "hybrid",
+          "title": "Convertir en PDF/A, intégrer la facture électronique",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.EInvoice",
+            "arguments": [
+              {
+                "ref": "steps.merged"
+              },
+              {
+                "ref": "steps.xml"
+              },
+              {
+                "ref": "steps.file"
+              },
+              "",
+              {
+                "ref": "params.language"
+              }
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.xml"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Préparer le résultat",
+          "calculate": "If ( IsEmpty ( {steps.xml} ) ; {steps.plain} ; {steps.hybrid} )",
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.InvoicePack\" ; Rechnungen::PDF ; List ( $lieferschein ; $agb ) ; \"RE-2027-0001.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "d1551fb30514e6d88c52f3c0abb33f9f8bb66f9a82e5f972bffd5c84c7b78d8c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-archive",
+      "name": "Custom.PDF.Archive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Classer un PDF au format d’archivage",
+      "description": "Convertit un PDF en PDF/A, l’écrit dans le dossier et renvoie la somme de contrôle. Ce qui est déjà en PDF/A reste inchangé ; les fichiers existants ne sont jamais écrasés.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "archive"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Dossier d’archivage ; créé si nécessaire"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "required": false,
+          "default": "fr-FR",
+          "description": "Langue du document"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Vérifier le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "already",
+          "title": "Déjà en PDF/A ?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {steps.info} ; \"pdfa\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "convert",
+          "title": "Convertir si nécessaire",
+          "if": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.already"
+              }
+            }
+          },
+          "then": [
+            {
+              "id": "pdfa",
+              "title": "PDF/A possible ?",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.CheckPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "possible",
+              "title": "Résultat du contrôle",
+              "calculate": "GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "reasons",
+              "title": "Obstacles",
+              "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Polices non intégrées\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "impossible",
+              "title": "Arrêt si le PDF/A n’est pas possible",
+              "fail": {
+                "code": "PDFA_NOT_POSSIBLE",
+                "message": {
+                  "template": "Le PDF ne peut pas être converti en PDF/A :\n{steps.reasons}"
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.possible"
+                  }
+                }
+              }
+            },
+            {
+              "id": "converted",
+              "title": "Convertir en PDF/A",
+              "call": {
+                "provider": "gfm",
+                "function": "PDF.ToPDFA",
+                "arguments": [
+                  {
+                    "ref": "steps.content"
+                  },
+                  {
+                    "ref": "steps.source"
+                  },
+                  {
+                    "ref": "params.language"
+                  }
+                ]
+              },
+              "type": "container"
+            }
+          ]
+        },
+        {
+          "id": "final",
+          "title": "Préparer la version d’archivage",
+          "calculate": "If ( {steps.already} ; {steps.content} ; {steps.converted} )",
+          "type": "container"
+        },
+        {
+          "id": "base",
+          "title": "Dossier d’archivage",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Créer le dossier",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              }
+            ]
+          }
+        },
+        {
+          "id": "present",
+          "title": "Fichiers existants",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              },
+              "lines",
+              1
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "file",
+          "title": "Rechercher un nom de fichier libre",
+          "calculate": "Let ( [ ~n = Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Chemin du fichier",
+          "calculate": "{steps.base} & {steps.file}",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Écrire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "steps.final"
+              }
+            ]
+          }
+        },
+        {
+          "id": "hash",
+          "title": "Somme de contrôle du fichier",
+          "call": {
+            "provider": "gfm",
+            "function": "Hash.File",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              }
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Composer le résultat",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"path\" ; {steps.path} ; JSONString ] ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"sha256\" ; {steps.hash} ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"pdfa\" ; If ( {steps.already} ; JSONGetElement ( {steps.info} ; \"pdfa\" ) ; \"3B\" ) ; JSONString ] ; [ \"converted\" ; not {steps.already} ; JSONBoolean ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Archive\" ; Belege::PDF ; \"/Volumes/Archiv/2027\" ) ; \"sha256\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "f60e2dc02434a3b53b26c9cf42c233b2ecb02178363486d896e7d9f99b0b0281"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-extracttext",
+      "name": "Custom.PDF.ExtractText",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Lire le texte d’un PDF",
+      "description": "Lit le texte d’un PDF et signale s’il n’en contient pas et nécessite une reconnaissance de texte (OCR). Nécessite FileMaker 22 ou une version ultérieure.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "text"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "22.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Compter les pages",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "text",
+          "title": "Lire le texte",
+          "call": {
+            "provider": "filemaker",
+            "function": "GetTextFromPDF",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "result",
+          "title": "Composer le résultat",
+          "calculate": "Let ( [ ~t = {steps.text} ; ~w = WordCount ( ~t ) ] ; JSONSetElement ( \"{}\" ; [ \"text\" ; ~t ; JSONString ] ; [ \"pages\" ; JSONGetElement ( {steps.info} ; \"pages\" ) ; JSONNumber ] ; [ \"words\" ; ~w ; JSONNumber ] ; [ \"needsOcr\" ; ~w = 0 ; JSONBoolean ] ; [ \"note\" ; If ( ~w = 0 ; \"Le PDF ne contient pas de texte ; il a probablement été scanné. Une reconnaissance de texte (OCR) est nécessaire.\" ; \"\" ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.ExtractText\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "cf03cb83104fb8cbb721410afc82a035aed53f4e63b908c21c9d99303368a401"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-inspect",
+      "name": "Custom.PDF.Inspect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fiche d’un PDF",
+      "description": "Réunit pages, taille, version, titre, statut PDF/A, pièces jointes, facture électronique et protection par mot de passe dans un JSON et en une phrase.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "pdfa",
+        "check"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "readable",
+          "title": "Lisible ?",
+          "calculate": "Left ( {steps.info} ; 1 ) = \"{\"",
+          "type": "boolean"
+        },
+        {
+          "id": "attached",
+          "title": "Lister les pièces jointes",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Attachments",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          }
+        },
+        {
+          "id": "check",
+          "title": "PDF/A possible ?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.CheckPDFA",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.readable"
+            }
+          },
+          "onError": {
+            "value": {
+              "value": {}
+            }
+          }
+        },
+        {
+          "id": "pdfa",
+          "title": "Résultat du contrôle",
+          "calculate": "If ( IsEmpty ( {steps.check} ) ; \"{}\" ; {steps.check} )",
+          "type": "json"
+        },
+        {
+          "id": "reasons",
+          "title": "Obstacles",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.pdfa} ; \"fontsNotEmbedded\" ) ; ~p = JSONGetElement ( {steps.pdfa} ; \"problems\" ) ; ~n = Let ( ~z = ~p ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~m = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; List ( If ( ~m > 0 ; \"- \" & \"Polices non intégrées\" & \": \" & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~r = ~r & If ( ~i = 0 ; \"\" ; \", \" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; ~i = ~i + 1 ] ; ~r ) ; \"\" ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; \"- \" & JSONGetElement ( ~p ; \"[\" & ~i & \"].message\" ) ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "names",
+          "title": "Noms des pièces jointes",
+          "calculate": "Let ( [ ~a = {steps.attached} ; ~n = Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < ~n ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~a ; \"[\" & ~i & \"].filename\" ) ; JSONString ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "json"
+        },
+        {
+          "id": "facts",
+          "title": "Composer les informations",
+          "calculate": "Let ( [ ~l = {steps.readable} ; ~i = If ( ~l ; {steps.info} ; \"{}\" ) ; ~pa = JSONGetElement ( ~i ; \"pdfa\" ) ; ~s = JSONGetElement ( ~i ; \"pages\" ) ] ; JSONSetElement ( \"{}\" ; [ \"file\" ; {steps.source} ; JSONString ] ; [ \"size\" ; GetContainerAttribute ( {steps.content} ; \"fileSize\" ) ; JSONNumber ] ; [ \"readable\" ; ~l ; JSONBoolean ] ; [ \"error\" ; If ( ~l ; \"\" ; {steps.info} ) ; JSONString ] ; [ \"pages\" ; If ( IsEmpty ( ~s ) ; 0 ; ~s ) ; JSONNumber ] ; [ \"version\" ; JSONGetElement ( ~i ; \"version\" ) ; JSONString ] ; [ \"title\" ; JSONGetElement ( ~i ; \"title\" ) ; JSONString ] ; [ \"author\" ; JSONGetElement ( ~i ; \"author\" ) ; JSONString ] ; [ \"created\" ; JSONGetElement ( ~i ; \"created\" ) ; JSONString ] ; [ \"pdfa\" ; ~pa ; JSONString ] ; [ \"archivable\" ; not IsEmpty ( ~pa ) or GetAsBoolean ( JSONGetElement ( {steps.pdfa} ; \"possible\" ) ) ; JSONBoolean ] ; [ \"problems\" ; If ( IsEmpty ( ~pa ) ; {steps.reasons} ; \"\" ) ; JSONString ] ; [ \"einvoice\" ; JSONGetElement ( ~i ; \"einvoice.level\" ) ; JSONString ] ; [ \"attachments\" ; {steps.names} ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Ajouter la phrase",
+          "calculate": "Let ( [ ~f = {steps.facts} ; ~s = JSONGetElement ( ~f ; \"pages\" ) ; ~a = Let ( ~z = JSONGetElement ( ~f ; \"attachments\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~pa = JSONGetElement ( ~f ; \"pdfa\" ) ; ~e = JSONGetElement ( ~f ; \"einvoice\" ) ] ; JSONSetElement ( ~f ; \"text\" ; If ( not JSONGetElement ( ~f ; \"readable\" ) ; JSONGetElement ( ~f ; \"error\" ) ; \"Pages\" & \": \" & ~s & \" · PDF \" & JSONGetElement ( ~f ; \"version\" ) & \" · \" & Case ( not IsEmpty ( ~pa ) ; \"PDF/A-\" & ~pa ; JSONGetElement ( ~f ; \"archivable\" ) ; \"convertible en PDF/A\" ; \"non convertible en PDF/A\" ) & If ( ~a > 0 ; \" · \" & \"pièces jointes\" & \": \" & ~a ; \"\" ) & If ( IsEmpty ( ~e ) ; \"\" ; \" · \" & \"Facture électronique\" & \" \" & ~e ) ) ; JSONString ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.PDF.Inspect\" ; Belege::PDF ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "c09c3179856c6e8c7388300243fd6bc658e5d94586bd26a133c2420eb3a76cdd"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-watermark",
+      "name": "Custom.PDF.Watermark",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Filigrane « Copie » ou « Brouillon »",
+      "description": "Écrit un texte en diagonale et en semi-transparence sur chaque page, adapté aux formats portrait et paysage. Nécessite MBS avec DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "watermark",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "BROUILLON",
+          "description": "Texte du filigrane"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "Opacité en pourcentage"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "required": false,
+          "default": "#787878",
+          "description": "Couleur en valeur hexadécimale"
+        }
+      ],
+      "steps": [
+        {
+          "id": "rgb",
+          "title": "Vérifier la couleur",
+          "calculate": "Let ( ~c = Upper ( Substitute ( {params.color} ; \"#\" ; \"\" ) ) ; If ( Length ( ~c ) = 6 and Filter ( ~c ; \"0123456789ABCDEF\" ) = ~c ; ~c ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badcolor",
+          "title": "Arrêt si la couleur est erronée",
+          "fail": {
+            "code": "COLOR_INVALID",
+            "message": {
+              "template": "La couleur doit comporter six caractères, comme #787878 : {params.color}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.rgb"
+            }
+          }
+        },
+        {
+          "id": "red",
+          "title": "Composante de couleur",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 1 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 2 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "green",
+          "title": "Composante de couleur",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 3 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 4 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "blue",
+          "title": "Composante de couleur",
+          "calculate": "Let ( ~h = \"0123456789ABCDEF\" ; ( ( Position ( ~h ; Middle ( {steps.rgb} ; 5 ; 1 ) ; 1 ; 1 ) - 1 ) * 16 + Position ( ~h ; Middle ( {steps.rgb} ; 6 ; 1 ) ; 1 ; 1 ) - 1 ) / 255 )",
+          "type": "number"
+        },
+        {
+          "id": "alpha",
+          "title": "Opacité",
+          "calculate": "Max ( 1 ; Min ( 100 ; {params.opacity} ) ) / 100",
+          "type": "number"
+        },
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Vérifier le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Nombre de pages",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF démarré ?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Arrêt sans DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF n’est pas démarré. À l’ouverture, la solution doit appeler une fois DynaPDF.Initialize avec le chemin et la licence (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Créer le document DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Ouvrir le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Reprendre les pages",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "numbers",
+          "title": "Numéros de page",
+          "calculate": "While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ {steps.pages} ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r )",
+          "type": "list"
+        },
+        {
+          "id": "marks",
+          "title": "Écrire sur chaque page",
+          "forEach": {
+            "ref": "steps.numbers"
+          },
+          "steps": [
+            {
+              "id": "edit",
+              "title": "Ouvrir la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EditPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turn",
+              "title": "Rotation de la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetOrientation",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "turned",
+              "title": "Faire pivoter les coordonnées avec la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetOrientationEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.turn"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "width",
+              "title": "Largeur de la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "height",
+              "title": "Hauteur de la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetPageHeight",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "coords",
+              "title": "Coordonnées depuis le bas",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetPageCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "BottomUp"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "font",
+              "title": "Choisir la police",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font_alt",
+              "title": "Choisir la police de substitution",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  100
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "textwidth",
+              "title": "Largeur du texte",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetTextWidth",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "size",
+              "title": "Taille de police",
+              "calculate": "Min ( 100 * 0.75 * Sqrt ( {steps.width} ^ 2 + {steps.height} ^ 2 ) / Max ( 1 ; {steps.textwidth} ) ; Min ( {steps.width} ; {steps.height} ) / 4 )",
+              "type": "number"
+            },
+            {
+              "id": "font2",
+              "title": "Choisir la police",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Arial",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              }
+            },
+            {
+              "id": "font2_alt",
+              "title": "Choisir la police de substitution",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFont",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  "Helvetica",
+                  2,
+                  {
+                    "ref": "steps.size"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.font2"
+                },
+                "right": "?"
+              }
+            },
+            {
+              "id": "angle",
+              "title": "Angle de la diagonale",
+              "calculate": "Degrees ( Atan ( {steps.height} / {steps.width} ) )",
+              "type": "number"
+            },
+            {
+              "id": "middlex",
+              "title": "Centre de la page, horizontal",
+              "calculate": "{steps.width} / 2",
+              "type": "number"
+            },
+            {
+              "id": "middley",
+              "title": "Centre de la page, vertical",
+              "calculate": "{steps.height} / 2",
+              "type": "number"
+            },
+            {
+              "id": "startx",
+              "title": "Début du texte",
+              "calculate": "- {steps.textwidth} * {steps.size} / 200",
+              "type": "number"
+            },
+            {
+              "id": "starty",
+              "title": "Position de la ligne de base",
+              "calculate": "- 0.35 * {steps.size}",
+              "type": "number"
+            },
+            {
+              "id": "save",
+              "title": "Mémoriser l’état",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SaveGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "rotate",
+              "title": "Faire pivoter les coordonnées",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RotateCoords",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.angle"
+                  },
+                  {
+                    "ref": "steps.middlex"
+                  },
+                  {
+                    "ref": "steps.middley"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fill",
+              "title": "Choisir la couleur",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFillColor",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.red"
+                  },
+                  {
+                    "ref": "steps.green"
+                  },
+                  {
+                    "ref": "steps.blue"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "fade",
+              "title": "Semi-transparent",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetAlpha",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.alpha"
+                  },
+                  -1
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "write",
+              "title": "Écrire le texte",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.WriteText",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "steps.startx"
+                  },
+                  {
+                    "ref": "steps.starty"
+                  },
+                  {
+                    "ref": "params.text"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "restore",
+              "title": "Rétablir l’état",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.RestoreGraphicState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "end",
+              "title": "Terminer la page",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.EndPage",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "result",
+          "title": "Finaliser le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Watermark\" ; Angebote::PDF ; \"KOPIE\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "ff8fee216aba9591657a2da5c23a0df151496667ed0c6453ae535ee41d10e80e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-stamp",
+      "name": "Custom.PDF.Stamp",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Apposer le tampon de réception",
+      "description": "Place la date, le numéro de pièce et les initiales dans un cadre à un endroit fixe d’une page. Nécessite MBS avec DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "stamp",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Numéro de pièce ou autre texte pour la troisième ligne"
+        },
+        {
+          "name": "initials",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Initiales, placées après la date"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Date ; vide : aujourd’hui"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "default": "REÇU LE",
+          "description": "Titre du tampon"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": false,
+          "default": 135,
+          "description": "Distance du bord gauche en mm"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": false,
+          "default": 72,
+          "description": "Distance du bord supérieur en mm"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Page"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Vérifier le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Nombre de pages",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF démarré ?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Arrêt sans DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF n’est pas démarré. À l’ouverture, la solution doit appeler une fois DynaPDF.Initialize avec le chemin et la licence (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Créer le document DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Ouvrir le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Reprendre les pages",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "nopage",
+          "title": "Arrêt si la page est erronée",
+          "fail": {
+            "code": "PAGE_MISSING",
+            "message": {
+              "template": "Le PDF ne compte que {steps.pages} pages."
+            }
+          },
+          "when": {
+            "or": [
+              {
+                "op": "gt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": {
+                  "ref": "steps.pages"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "ref": "params.page"
+                },
+                "right": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "day",
+          "title": "Définir la date",
+          "calculate": "If ( IsEmpty ( {params.date} ) ; Get ( CurrentDate ) ; {params.date} )",
+          "type": "date"
+        },
+        {
+          "id": "daytext",
+          "title": "Date en texte",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "steps.day"
+              },
+              "dd/MM/yyyy"
+            ]
+          }
+        },
+        {
+          "id": "text",
+          "title": "Lignes du tampon",
+          "calculate": "{steps.daytext} & If ( IsEmpty ( {params.initials} ) ; \"\" ; \" / \" & {params.initials} ) & If ( IsEmpty ( {params.number} ) ; \"\" ; Char ( 10 ) & {params.number} )",
+          "type": "text"
+        },
+        {
+          "id": "edit",
+          "title": "Ouvrir la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EditPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turn",
+          "title": "Rotation de la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetOrientation",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "turned",
+          "title": "Faire pivoter les coordonnées avec la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetOrientationEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.turn"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "width",
+          "title": "Largeur de la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "height",
+          "title": "Hauteur de la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.GetPageHeight",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.page"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "number"
+        },
+        {
+          "id": "coords",
+          "title": "Coordonnées depuis le haut",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetPageCoords",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "TopDown"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "boxheight",
+          "title": "Hauteur du cadre",
+          "calculate": "If ( IsEmpty ( {params.number} ) ; 44 ; 58 )",
+          "type": "number"
+        },
+        {
+          "id": "left",
+          "title": "Bord gauche, maintenu dans la page",
+          "calculate": "Max ( 4 ; Min ( {params.x} * 72 / 25.4 ; {steps.width} - 164 ) )",
+          "type": "number"
+        },
+        {
+          "id": "top",
+          "title": "Bord supérieur, maintenu dans la page",
+          "calculate": "Max ( 4 ; Min ( {params.y} * 72 / 25.4 ; {steps.height} - {steps.boxheight} - 4 ) )",
+          "type": "number"
+        },
+        {
+          "id": "textleft",
+          "title": "Bord gauche du texte",
+          "calculate": "{steps.left} + 8",
+          "type": "number"
+        },
+        {
+          "id": "line1",
+          "title": "Position de la première ligne",
+          "calculate": "{steps.top} + 6",
+          "type": "number"
+        },
+        {
+          "id": "line2",
+          "title": "Position de la deuxième ligne",
+          "calculate": "{steps.top} + 21",
+          "type": "number"
+        },
+        {
+          "id": "pen",
+          "title": "Couleur du cadre",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetStrokeColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "thickness",
+          "title": "Épaisseur du cadre",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLineWidth",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1.5
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "box",
+          "title": "Tracer le cadre",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Rectangle",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.left"
+              },
+              {
+                "ref": "steps.top"
+              },
+              160,
+              {
+                "ref": "steps.boxheight"
+              },
+              "stroke"
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "fill",
+          "title": "Couleur du texte",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFillColor",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              0.7,
+              0,
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "font",
+          "title": "Choisir la police",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Arial",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "font_alt",
+          "title": "Choisir la police de substitution",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetFont",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              "Helvetica",
+              2,
+              11
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.font"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "heading",
+          "title": "Écrire le titre",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line1"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "params.title"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "leading",
+          "title": "Interligne",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.SetLeading",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              14
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "write",
+          "title": "Écrire les informations",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.WriteFTextEx",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.textleft"
+              },
+              {
+                "ref": "steps.line2"
+              },
+              146,
+              -1,
+              "left",
+              {
+                "ref": "steps.text"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "end",
+          "title": "Terminer la page",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EndPage",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Finaliser le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Stamp\" ; Eingang::PDF ; Eingang::Belegnummer ; \"em\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "b9cd568f0c551f108fbbeef5a469553bf7550f6ca3288341ffdaac189742d4cd"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-fillform",
+      "name": "Custom.PDF.FillForm",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Remplir un formulaire PDF",
+      "description": "Inscrit des valeurs dans les champs de texte, cases à cocher et listes de choix et, si vous le souhaitez, rend le formulaire non modifiable. Le workflow cite les champs inconnus au lieu de les ignorer. Nécessite MBS avec DynaPDF Lite et, pour figer le formulaire, DynaPDF Pro.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "form",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Noms des champs et valeurs ; cases à cocher avec 1 ou 0",
+          "example": "{ \"company\" : \"Beispiel AG\", \"newsletter\" : 1, \"country\" : \"AT\" }"
+        },
+        {
+          "name": "flatten",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Convertir les champs en texte fixe (DynaPDF Pro)"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Vérifier le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Nombre de pages",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF démarré ?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Arrêt sans DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF n’est pas démarré. À l’ouverture, la solution doit appeler une fois DynaPDF.Initialize avec le chemin et la licence (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Créer le document DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Ouvrir le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Reprendre les pages",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "keys",
+          "title": "Noms des champs",
+          "calculate": "If ( {params.values} = \"{}\" or IsEmpty ( {params.values} ) ; \"\" ; JSONListKeys ( {params.values} ; \"\" ) )",
+          "type": "list"
+        },
+        {
+          "id": "fields",
+          "title": "Remplir chaque champ",
+          "forEach": {
+            "ref": "steps.keys"
+          },
+          "steps": [
+            {
+              "id": "key",
+              "title": "Nom du champ",
+              "calculate": "{loop.item}",
+              "type": "text"
+            },
+            {
+              "id": "field",
+              "title": "Rechercher le champ",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.GetFieldAsJSON",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "type": "text",
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "kind",
+              "title": "Type de champ",
+              "calculate": "If ( IsEmpty ( {steps.field} ) ; \"missing\" ; JSONGetElement ( {steps.field} ; \"FieldType\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "value",
+              "title": "Valeur",
+              "calculate": "JSONGetElement ( {params.values} ; \"['\" & {loop.item} & \"']\" )",
+              "type": "text"
+            },
+            {
+              "id": "checked",
+              "title": "Case cochée ?",
+              "calculate": "Abs ( GetAsBoolean ( {steps.value} ) )",
+              "type": "number"
+            },
+            {
+              "id": "settext",
+              "title": "Inscrire le texte",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetTextFieldValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.value"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "Text"
+              }
+            },
+            {
+              "id": "setcheck",
+              "title": "Définir la case à cocher",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetCheckBoxState",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.checked"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.kind"
+                },
+                "right": "CheckBox"
+              }
+            },
+            {
+              "id": "indexes",
+              "title": "Numéros des choix",
+              "calculate": "Let ( ~n = If ( {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; JSONGetElement ( {steps.field} ; \"ExpValCount\" ) ; 0 ) ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "list"
+            },
+            {
+              "id": "choices",
+              "title": "Lire les choix",
+              "forEach": {
+                "ref": "steps.indexes"
+              },
+              "steps": [
+                {
+                  "id": "choice",
+                  "title": "Lire l’entrée",
+                  "call": {
+                    "provider": "mbs",
+                    "function": "DynaPDF.GetFieldExpValueEx",
+                    "arguments": [
+                      {
+                        "ref": "steps.pdf"
+                      },
+                      {
+                        "ref": "steps.key"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      "Value"
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  },
+                  "type": "text"
+                }
+              ],
+              "collect": {
+                "ref": "steps.choice"
+              },
+              "type": "list"
+            },
+            {
+              "id": "position",
+              "title": "Rechercher l’entrée",
+              "calculate": "Let ( [ ~l = {steps.choices} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = -1 ] ; ~i ≤ ~n and ~r < 0 ; [ ~r = If ( GetValue ( ~l ; ~i ) = {steps.value} ; ~i - 1 ; ~r ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "number"
+            },
+            {
+              "id": "setchoice",
+              "title": "Choisir l’entrée",
+              "call": {
+                "provider": "mbs",
+                "function": "DynaPDF.SetFieldExpValueEx",
+                "arguments": [
+                  {
+                    "ref": "steps.pdf"
+                  },
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.position"
+                  },
+                  1,
+                  0
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "ge",
+                "left": {
+                  "ref": "steps.position"
+                },
+                "right": 0
+              }
+            },
+            {
+              "id": "problem",
+              "title": "Anomalie",
+              "calculate": "Case ( {steps.kind} = \"missing\" ; \"- \" & {loop.item} & \": \" & \"champ inexistant\" ; {steps.kind} = \"Text\" or {steps.kind} = \"CheckBox\" or {steps.position} ≥ 0 ; \"\" ; {steps.kind} = \"ComboBox\" or {steps.kind} = \"ListBox\" ; \"- \" & {loop.item} & \": \" & \"ne figure pas parmi les choix\" & \": \" & {steps.value} ; \"- \" & {loop.item} & \": \" & \"type de champ non pris en charge\" & \" (\" & {steps.kind} & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.problem"
+          }
+        },
+        {
+          "id": "problems",
+          "title": "Recueillir les anomalies",
+          "calculate": "Let ( [ ~l = {steps.fields} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = List ( ~r ; JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "unfit",
+          "title": "Arrêt si quelque chose ne convient pas",
+          "fail": {
+            "code": "FIELDS_INVALID",
+            "message": {
+              "template": "Le formulaire ne peut pas être rempli ainsi :\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "flat",
+          "title": "Convertir les champs en texte fixe",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.FlattenForm",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "params.flatten"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Finaliser le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.FillForm\" ; $formular ; $werte ; 1 ; \"Antrag.pdf\" )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "b1ec9e1e285c4c32fa32ddf07588be7da65ec729f0c8c6bdf897f3cde656a5b8"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "pdf-tools-protect",
+      "name": "Custom.PDF.Protect",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Protéger un PDF par mot de passe",
+      "description": "Chiffre un PDF en AES-256. Si vous le souhaitez, un mot de passe est exigé dès l’ouverture ; l’impression, la copie et la modification peuvent être bloquées. Nécessite MBS avec DynaPDF Lite.",
+      "categories": [
+        "PDF"
+      ],
+      "tags": [
+        "pdf",
+        "encryption",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF en conteneur ou chemin"
+        },
+        {
+          "name": "ownerPassword",
+          "type": "text",
+          "description": "Mot de passe qui lève toutes les restrictions"
+        },
+        {
+          "name": "openPassword",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Mot de passe d’ouverture ; vide : tout le monde peut ouvrir le PDF"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nom du fichier obtenu ; vide : comme le fichier source"
+        },
+        {
+          "name": "print",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Autoriser l’impression"
+        },
+        {
+          "name": "copy",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Autoriser la copie de texte"
+        },
+        {
+          "name": "change",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Autoriser la modification"
+        }
+      ],
+      "steps": [
+        {
+          "id": "badpassword",
+          "title": "Vérifier les mots de passe",
+          "calculate": "Let ( ~k = {params.ownerPassword} & {params.openPassword} ; Exact ( {params.ownerPassword} ; {params.openPassword} ) or not Exact ( Filter ( ~k ; \" !#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz|~`\" & Char ( 34 ) & Char ( 39 ) & Char ( 92 ) & Char ( 123 ) & Char ( 125 ) ) ; ~k ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "password",
+          "title": "Arrêt en cas de mots de passe inadaptés",
+          "fail": {
+            "code": "PASSWORD_INVALID",
+            "message": {
+              "template": "Le mot de passe des restrictions doit être différent de celui d’ouverture. Sont admis les lettres sans accent, les chiffres et les signes de ponctuation courants."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.badpassword"
+            }
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Chemin ou conteneur ?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Lire le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Préparer le PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nom du fichier source",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Document\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Vérifier le PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Nombre de pages",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Nom du fichier obtenu",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF démarré ?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Arrêt sans DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF n’est pas démarré. À l’ouverture, la solution doit appeler une fois DynaPDF.Initialize avec le chemin et la licence (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Créer le document DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Ouvrir le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Reprendre les pages",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "flags",
+          "title": "Restrictions",
+          "calculate": "If ( {params.print} ; 0 ; 4 + 2048 ) + If ( {params.copy} ; 0 ; 16 ) + If ( {params.change} ; 0 ; 8 + 32 + 256 + 1024 )",
+          "type": "number"
+        },
+        {
+          "id": "encrypt",
+          "title": "Définir le chiffrement",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EnableEncryption",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "params.openPassword"
+              },
+              {
+                "ref": "params.ownerPassword"
+              },
+              "AES256",
+              {
+                "ref": "steps.flags"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Finaliser le PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "verify",
+          "title": "Le PDF est-il chiffré ?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "onError": {
+            "value": "encrypted"
+          }
+        },
+        {
+          "id": "unprotected",
+          "title": "Arrêt sans chiffrement",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Le PDF n’a pas été chiffré."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.verify"
+            },
+            "right": "encrypted"
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.PDF.Protect\" ; Verträge::PDF ; $sperrkennwort ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "pdf-tools",
+        "version": "1.0.0",
+        "sha256": "cbfc666d1e77a1f585ffb54da8ecaf9069dc12ee38ea9f4844acba195f49f2b8"
+      }
+    }
+  ]
+}

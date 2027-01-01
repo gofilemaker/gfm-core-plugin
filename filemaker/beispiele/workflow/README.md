@@ -17,7 +17,7 @@ Die Datei ist kostenlos, ohne Passwort und in zehn Sprachen bedienbar: Deutsch, 
 | | |
 |---|---|
 | gFM Core | **0.20.0 oder neuer** |
-| FileMaker Pro | ab 19, geprüft mit 26.1.2 |
+| FileMaker Pro | ab 19, geprüft mit 19, 20, 21, 22 und 26 unter macOS und 21 unter Windows |
 | Fremdplugins | keine; zwei Beispiele nutzen BaseElements bzw. MBS und melden sonst, was fehlt |
 | Konto | `Admin` ohne Passwort. Für den eigenen Einsatz ein Passwort vergeben. |
 
@@ -32,7 +32,9 @@ Die Datei ist kostenlos, ohne Passwort und in zehn Sprachen bedienbar: Deutsch, 
 
 | Bereich | Wofür |
 |---|---|
-| Bibliothek | suchen, öffnen, freigeben, sichern, importieren, exportieren, löschen; nach Ablage filtern |
+| Bibliothek | suchen, öffnen, freigeben, sichern, importieren, exportieren, löschen; nach Ablage filtern; mehrere Entwürfe zusammen freigeben |
+| Ordner | links in der Bibliothek: eigene Ordner anlegen, umbenennen, umsortieren und einzeln sichern; Workflows mit der Maus hineinziehen |
+| Import prüfen | zeigt vor dem Import jeden Workflow mit seinen Schritten, was er ändert, was er braucht und was er darf; danach alle zusammen freigeben oder nur importieren |
 | Editor | Name, Beschreibung, Eingabeparameter, Schritte, Ergebnis; Schritte verschieben und entfernen |
 | Schritt | Funktion aus der Liste wählen oder von Hand eintragen, Argumente mit Parametern und früheren Ergebnissen verbinden, Bedingung, Verhalten bei Fehlern |
 | Testen | Probelauf oder echter Aufruf, Ergebnis jedes Schritts |
@@ -40,6 +42,17 @@ Die Datei ist kostenlos, ohne Passwort und in zehn Sprachen bedienbar: Deutsch, 
 | Plugins | installierte Plugins mit Version und Zustand; ein fremdes Plugin für Workflows beschreiben |
 | So geht es | die wichtigsten Handgriffe auf einer Seite |
 | Info | Versionen und Links zu gofilemaker.de, zur Dokumentation des Plugins und des Studios |
+
+## Ordner
+
+Die Leiste links zeigt in der Bibliothek Ihre Ordner. Die Beispiele liegen in einem eigenen Ordner, und jedes Workflow-Pack bekommt beim Import automatisch einen.
+
+- **Einsortieren:** Zeile mit der Maus auf einen Ordner ziehen. Mehrere Workflows kreuzen Sie vorher an und ziehen sie zusammen. Ohne Ziehen geht es über das Ordnersymbol der Zeile oder **In Ordner legen …**.
+- **Ordner anlegen:** mit **+** neben „Ordner“. Reihenfolge ändern: den Ordner nach oben oder unten ziehen.
+- **Umbenennen, sichern, auflösen:** über die drei Punkte, die neben einem Ordner erscheinen, wenn die Maus darauf steht. Beim Auflösen bleiben die Workflows erhalten.
+- **Neue Fassung eines Packs:** Sie landet wieder im Ordner des Packs, auch wenn Sie ihn umbenannt haben. Was Sie selbst woanders einsortiert haben, bleibt dort.
+
+Ordner sind nur eine Ansicht dieser Datei. Name, Inhalt und Freigabe der Workflows ändern sich dadurch nicht. **Ganze Bibliothek sichern** nimmt die Ordner mit, und der Import stellt sie wieder her.
 
 ![Editor](screenshots/02-editor.jpg)
 
@@ -63,6 +76,20 @@ Die Definitionen liegen auch einzeln in [`workflows/`](workflows). Sie lassen si
 | `Custom.Document.ArchiveName` | verschachtelter Workflow |
 | `Custom.System.Versions` | FileMaker, gFM Core und BaseElements in einem Ablauf |
 | `Custom.Vendor.MBSVersion` | Aufruf des MBS-Plugins |
+
+## Workflow-Packs
+
+Im Ordner [`packs/`](packs) liegen fertige Sammlungen zum Einspielen. Im Studio auf **Importieren …** klicken, die Datei Ihrer Sprache wählen, prüfen und freigeben.
+
+| Pack | Inhalt |
+|---|---|
+| [E-Rechnung ausstellen](packs/einvoice-out/README.md) | zehn Workflows vom Datensatz bis zum Versand: prüfen, als XRechnung oder ZUGFeRD ausstellen, gutschreiben, mailen, ins Portal laden |
+| [Eingangsrechnungen](packs/einvoice-in/README.md) | zehn Workflows vom Posteingang bis zum Zahlungsvorschlag: annehmen, ansehen, auf Dubletten, Bankverbindung und Bestellung prüfen, CSV für die Buchhaltung |
+| [PDF-Werkzeuge](packs/pdf-tools/README.md) | zehn Workflows für PDFs: zusammenfügen, teilen, archivieren, Text lesen, stempeln, Wasserzeichen, Kennwort, Formulare; ein Teil braucht BaseElements oder MBS mit DynaPDF |
+
+Jedes Pack kommt in einen eigenen Ordner der Bibliothek. Eine neue Fassung spielen Sie genauso ein. Was Sie selbst geändert haben, bleibt stehen, bis Sie „ersetzen“ oder „als Kopie“ wählen. Das gilt ab Studio 1.1.
+
+![Import prüfen](screenshots/06-import.jpg)
 
 ## In die eigene Lösung übernehmen
 

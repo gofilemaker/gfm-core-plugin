@@ -1,0 +1,2542 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Wystawianie e-faktur",
+  "x-pack": {
+    "id": "einvoice-out",
+    "version": "1.0.0",
+    "title": "Wystawianie e-faktur",
+    "description": "Dziesięć workflow od rekordu do wysyłki: sprawdzenie faktury, wystawienie jako XML lub PDF z osadzonymi danymi, wysłanie e-mailem i przesłanie do portalu.",
+    "language": "pl"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-report",
+      "name": "Custom.EInvoice.Report",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Sprawdź fakturę",
+      "description": "Sprawdza fakturę i opisuje każdy brak słowami, z regułą i rozwiązaniem. Pozostałe workflow pakietu używają go przed wystawieniem.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Dane faktury jako JSON (model gFM Core) albo gotowa e-faktura jako XML, PDF lub ścieżka"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format, według którego reguł odbywa się kontrola; puste: format faktury"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Check",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "findings",
+          "title": "Pobierz uwagi, najwyżej 200",
+          "calculate": "Let ( [ ~f = JSONGetElement ( {steps.check} ; \"findings\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; If ( ~n ≤ 200 ; ~f ; While ( [ ~i = 0 ; ~r = \"[]\" ] ; ~i < 200 ; [ ~r = JSONSetElement ( ~r ; \"[\" & ~i & \"]\" ; JSONGetElement ( ~f ; \"[\" & ~i & \"]\" ) ; JSONObject ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "details",
+          "title": "Wyjaśnij każdą uwagę",
+          "forEach": {
+            "ref": "steps.findings"
+          },
+          "steps": [
+            {
+              "id": "rule",
+              "title": "Reguła",
+              "calculate": "JSONGetElement ( {loop.item} ; \"rule\" )",
+              "type": "text"
+            },
+            {
+              "id": "explain",
+              "title": "Wyszukaj regułę",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Explain",
+                "arguments": [
+                  {
+                    "ref": "steps.rule"
+                  }
+                ]
+              },
+              "onError": {
+                "value": "{}"
+              }
+            },
+            {
+              "id": "detail",
+              "title": "Opisz uwagę słowami",
+              "calculate": "Let ( [ ~b = {loop.item} ; ~s = JSONGetElement ( ~b ; \"severity\" ) ; ~h = JSONGetElement ( ~b ; \"hint\" ) ; ~f = JSONGetElement ( ~b ; \"field\" ) ; ~m = Substitute ( JSONGetElement ( ~b ; \"message\" ) ; ¶ ; \" \" ) ; ~t = JSONGetElement ( {steps.explain} ; \"title\" ) ] ; JSONSetElement ( ~b ; [ \"title\" ; If ( IsEmpty ( ~t ) ; ~m ; ~t ) ; JSONString ] ; [ \"line\" ; Case ( ~s = \"error\" ; \"Błąd\" ; ~s = \"warning\" ; \"Ostrzeżenie\" ; \"Wskazówka\" ) & \" \" & {steps.rule} & \": \" & ~m & If ( IsEmpty ( ~f ) ; \"\" ; \" (\" & ~f & \")\" ) & If ( IsEmpty ( ~h ) ; \"\" ; \" → \" & ~h ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.detail"
+          },
+          "maxIterations": 200
+        },
+        {
+          "id": "result",
+          "title": "Zestaw raport",
+          "calculate": "Let ( [ ~d = {steps.details} ; ~n = Let ( ~z = ~d ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~c = {steps.check} ] ; JSONSetElement ( \"{}\" ; [ \"valid\" ; GetAsBoolean ( JSONGetElement ( ~c ; \"valid\" ) ) ; JSONBoolean ] ; [ \"errors\" ; JSONGetElement ( ~c ; \"errors\" ) ; JSONNumber ] ; [ \"warnings\" ; JSONGetElement ( ~c ; \"warnings\" ) ; JSONNumber ] ; [ \"text\" ; If ( ~n = 0 ; \"Brak uwag.\" ; While ( [ ~i = 0 ; ~t = \"\" ] ; ~i < ~n ; [ ~t = List ( ~t ; JSONGetElement ( ~d ; \"[\" & ~i & \"].line\" ) ) ; ~i = ~i + 1 ] ; ~t ) ) ; JSONString ] ; [ \"findings\" ; ~d ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.Report\" ; $rechnung ; \"xrechnung-cii\" ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "8ab6a2fb57f6f5b1ac4c32db1e93cf17d738ed0d9bf16d0f6a8b0cdb723b7dc2"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-fromrecord",
+      "name": "Custom.EInvoice.FromRecord",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura z rekordu",
+      "description": "Odczytuje bieżący rekord według przypisania pól, sprawdza fakturę i zwraca gotowy XML. Jeśli czegoś brakuje, komunikat wymienia każde pole.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "mapping",
+          "type": "json",
+          "description": "Przypisanie pól, zob. EInvoice.Map; szablon zwraca EInvoice.Template z mapping"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format, np. xrechnung-cii lub zugferd-en16931; puste: z danych faktury, w przeciwnym razie zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "model",
+          "title": "Przypisz pola",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Map",
+            "arguments": [
+              {
+                "ref": "params.mapping"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Ustal format",
+          "calculate": "Let ( ~f = JSONGetElement ( {steps.model} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.model"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Znalezione błędy",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędach",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura nie jest jeszcze kompletna:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.model"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.FromRecord\" ; Firma::E_Rechnung_Zuordnung ; \"zugferd-en16931\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "738cfc09360f7ca29d0621b0021910fa60e033f4b9ab4d4d3ba936e7c9a0fa66"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-hybridpdf",
+      "name": "Custom.EInvoice.HybridPDF",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "PDF z osadzoną e-fakturą",
+      "description": "Z pliku PDF faktury i jej danych tworzy PDF ZUGFeRD (PDF/A-3) i dla kontroli odczytuje go ponownie.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "pdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "container",
+          "description": "PDF faktury z osadzonymi czcionkami"
+        },
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Dane faktury jako JSON (model gFM Core) albo gotowa e-faktura jako XML, PDF lub ścieżka"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format ZUGFeRD; puste: zugferd-en16931 lub profil gotowego XML"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nazwa pliku wynikowego; puste: z numeru faktury",
+          "example": "Rechnung RE-2027-0001.pdf"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Odczytaj e-fakturę, jeśli to XML lub PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Przygotuj dane faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "report",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Znalezione błędy",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędach",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura nie jest jeszcze kompletna:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "number",
+          "title": "Numer faktury",
+          "calculate": "JSONGetElement ( {steps.model} ; \"number\" )",
+          "type": "text"
+        },
+        {
+          "id": "file",
+          "title": "Utwórz nazwę pliku",
+          "calculate": "Let ( ~n = Substitute ( If ( IsEmpty ( {params.name} ) ; \"Faktura\" & \" \" & {steps.number} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~n & If ( Right ( ~n ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "hybrid",
+          "title": "Osadź dane faktury w PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.PDF",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              },
+              "",
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "back",
+          "title": "Odczytaj wynik ponownie",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "steps.hybrid"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "embedded",
+          "title": "Numer w wyniku",
+          "calculate": "JSONGetElement ( {steps.back} ; \"number\" )",
+          "type": "text"
+        },
+        {
+          "id": "mismatch",
+          "title": "Przerwij, gdy kontrola się nie zgadza",
+          "fail": {
+            "code": "EMBED_CHECK",
+            "message": {
+              "template": "PDF zawiera fakturę „{steps.embedded}” zamiast „{steps.number}”."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.embedded"
+            },
+            "right": {
+              "ref": "steps.number"
+            }
+          }
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.hybrid"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.HybridPDF\" ; Rechnungen::PDF ; Rechnungen::E_Rechnung_JSON )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "32d0ccad2b6a974b17f13232be23ac2f079616a282e87786b5406f6461dcb05e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-byrecipient",
+      "name": "Custom.EInvoice.ByRecipient",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura w formacie odbiorcy",
+      "description": "Sam wybiera format: przy poprawnym Leitweg-ID powstaje XRechnung, w przeciwnym razie format życzony przez klienta lub ZUGFeRD. Zwraca format, powód i XML.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "xrechnung",
+        "zugferd"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Dane faktury jako JSON (model gFM Core) albo gotowa e-faktura jako XML, PDF lub ścieżka"
+        },
+        {
+          "name": "preferred",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format życzony przez klienta, np. peppol; puste: zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Odczytaj e-fakturę, jeśli to XML lub PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Przygotuj dane faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "reference",
+          "title": "Znajdź Leitweg-ID",
+          "calculate": "Let ( [ ~m = {steps.model} ; ~a = JSONGetElement ( ~m ; \"buyer.electronicAddress.id\" ) ] ; If ( JSONGetElement ( ~m ; \"buyer.electronicAddress.scheme\" ) = \"0204\" and not IsEmpty ( ~a ) ; ~a ; JSONGetElement ( ~m ; \"buyerReference\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "public",
+          "title": "Sprawdź Leitweg-ID",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "leitwegId",
+              {
+                "ref": "steps.reference"
+              }
+            ]
+          }
+        },
+        {
+          "id": "formats",
+          "title": "Znane formaty",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Formats",
+            "arguments": []
+          },
+          "type": "list"
+        },
+        {
+          "id": "known",
+          "title": "Format życzony znany?",
+          "calculate": "IsEmpty ( {params.preferred} ) or not IsEmpty ( FilterValues ( {params.preferred} ; {steps.formats} ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "unknown",
+          "title": "Przerwij przy nieznanym formacie",
+          "fail": {
+            "code": "FORMAT_UNKNOWN",
+            "message": {
+              "template": "Format „{params.preferred}” nie istnieje."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.known"
+              }
+            }
+          }
+        },
+        {
+          "id": "format",
+          "title": "Ustal format",
+          "calculate": "Case ( {steps.public} = 1 and PatternCount ( {params.preferred} ; \"xrechnung\" ) = 0 ; \"xrechnung-cii\" ; IsEmpty ( {params.preferred} ) ; \"zugferd-en16931\" ; {params.preferred} )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "Wpisz Leitweg-ID jako referencję nabywcy",
+          "calculate": "If ( {steps.public} = 1 and IsEmpty ( JSONGetElement ( {steps.model} ; \"buyerReference\" ) ) ; JSONSetElement ( {steps.model} ; \"buyerReference\" ; {steps.reference} ; JSONString ) ; {steps.model} )",
+          "type": "json"
+        },
+        {
+          "id": "report",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Znalezione błędy",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędach",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura nie jest jeszcze kompletna:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"format\" ; {steps.format} ; JSONString ] ; [ \"reason\" ; Case ( {steps.public} = 1 ; \"Zamawiający publiczny: jest Leitweg-ID\" ; IsEmpty ( {params.preferred} ) ; \"Brak życzonego formatu: ZUGFeRD\" ; \"Format życzony przez klienta\" ) ; JSONString ] ; [ \"xml\" ; {steps.xml} ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.ByRecipient\" ; $rechnung ; Kunden::Wunschformat ) ; \"xml\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "608ab93f4d02da4d0c37eb0742371a2b6449c5150938ab4100693a39deff55ed"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-correction",
+      "name": "Custom.EInvoice.Correction",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Korekta do faktury",
+      "description": "Tworzy korektę (typ 381) do faktury, w całości albo dla wybranych pozycji i ilości, z odwołaniem do faktury pierwotnej.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Faktura pierwotna jako JSON, XML, PDF lub ścieżka"
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "description": "Numer korekty",
+          "example": "GS-2027-0001"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "description": "Data korekty"
+        },
+        {
+          "name": "lines",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "Koryguj tylko te pozycje, z własną ilością lub bez; puste: cała faktura",
+          "example": "[ { \"id\" : \"2\", \"quantity\" : 1 } ]"
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Powód, pojawia się jako uwaga"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format, np. xrechnung-cii lub zugferd-en16931; puste: z danych faktury, w przeciwnym razie zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Odczytaj e-fakturę, jeśli to XML lub PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Przygotuj dane faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "type",
+          "title": "Typ faktury",
+          "calculate": "JSONGetElement ( {steps.model} ; \"typeCode\" )",
+          "type": "text"
+        },
+        {
+          "id": "extras",
+          "title": "Policz rabaty i dopłaty",
+          "calculate": "ValueCount ( JSONListKeys ( {steps.model} ; \"allowances\" ) ) + ValueCount ( JSONListKeys ( {steps.model} ; \"charges\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "formats",
+          "title": "Znane formaty",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Formats",
+            "arguments": []
+          },
+          "type": "list"
+        },
+        {
+          "id": "credit",
+          "title": "Przerwij, jeśli to już korekta",
+          "fail": {
+            "code": "ALREADY_CREDIT",
+            "message": {
+              "template": "Dokument sam jest korektą."
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "template": "{steps.type}"
+            },
+            "right": "381"
+          }
+        },
+        {
+          "id": "partial",
+          "title": "Tylko wybrane pozycje?",
+          "calculate": "Let ( ~z = {params.lines} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "discount",
+          "title": "Przerwij przy rabacie na całą fakturę",
+          "fail": {
+            "code": "DOCUMENT_DISCOUNT",
+            "message": {
+              "template": "Faktura ma rabat lub dopłatę do całego dokumentu. Wtedy nie można automatycznie skorygować pojedynczych pozycji."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.partial"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "ref": "steps.extras"
+                },
+                "right": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": "chosen",
+          "title": "Wybierz pozycje",
+          "forEach": {
+            "ref": "params.lines"
+          },
+          "steps": [
+            {
+              "id": "line",
+              "title": "Znajdź pozycję",
+              "calculate": "Let ( [ ~l = JSONGetElement ( {steps.model} ; \"lines\" ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = JSONGetElement ( {loop.item} ; \"id\" ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n and IsEmpty ( ~r ) ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~r = If ( JSONGetElement ( ~p ; \"id\" ) = ~w ; ~p ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )"
+            },
+            {
+              "id": "missing",
+              "title": "Przerwij, gdy brak pozycji",
+              "fail": {
+                "code": "LINE_UNKNOWN",
+                "message": {
+                  "template": "Faktura nie ma pozycji {loop.item}."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.line"
+                }
+              }
+            },
+            {
+              "id": "quantity",
+              "title": "Ustal ilość",
+              "calculate": "Let ( [ ~q = JSONGetElement ( {loop.item} ; \"quantity\" ) ; ~v = JSONGetElement ( {steps.line} ; \"quantity\" ) ] ; If ( IsEmpty ( ~q ) ; ~v ; ~q ) )",
+              "type": "number"
+            },
+            {
+              "id": "fits",
+              "title": "Ilość możliwa?",
+              "calculate": "Let ( [ ~l = {steps.line} ; ~v = JSONGetElement ( ~l ; \"quantity\" ) ] ; {steps.quantity} = ~v or ( {steps.quantity} > 0 and {steps.quantity} < ~v and IsEmpty ( JSONGetElement ( ~l ; \"allowances\" ) ) and IsEmpty ( JSONGetElement ( ~l ; \"charges\" ) ) ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "toomuch",
+              "title": "Przerwij przy złej ilości",
+              "fail": {
+                "code": "QUANTITY",
+                "message": {
+                  "template": "Ilość {steps.quantity} nie pasuje do pozycji {loop.item}. Dozwolone jest więcej niż 0 do ilości zafakturowanej; przy pozycji z rabatem lub dopłatą tylko pełna."
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "steps.fits"
+                  }
+                }
+              }
+            },
+            {
+              "id": "credited",
+              "title": "Przejmij pozycję",
+              "calculate": "Let ( ~l = {steps.line} ; If ( {steps.quantity} = JSONGetElement ( ~l ; \"quantity\" ) ; ~l ; JSONSetElement ( JSONDeleteElement ( ~l ; \"net\" ) ; \"quantity\" ; {steps.quantity} ; JSONNumber ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.credited"
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.partial"
+            }
+          }
+        },
+        {
+          "id": "day",
+          "title": "Data korekty",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Format",
+            "arguments": [
+              {
+                "ref": "params.date"
+              },
+              "yyyy-MM-dd"
+            ]
+          }
+        },
+        {
+          "id": "note",
+          "title": "Utwórz korektę",
+          "calculate": "Let ( [ ~m = {steps.model} ; ~nr = JSONGetElement ( ~m ; \"number\" ) ; ~vom = JSONGetElement ( ~m ; \"issueDate\" ) ; ~v = JSONSetElement ( \"[]\" ; [ \"[0].number\" ; ~nr ; JSONString ] ; [ \"[0].date\" ; ~vom ; JSONString ] ) ; ~g = JSONSetElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.model} ; \"totals\" ) ; \"taxes\" ) ; \"dueDate\" ) ; \"attachments\" ) ; \"notes\" ) ; \"precedingInvoices\" ) ; \"payment.discountTerms\" ) ; \"format\" ) ; [ \"number\" ; {params.number} ; JSONString ] ; [ \"typeCode\" ; \"381\" ; JSONString ] ; [ \"issueDate\" ; {steps.day} ; JSONString ] ; [ \"precedingInvoices\" ; ~v ; JSONArray ] ; [ \"paymentTerms\" ; \"Korekta do faktury\" & \" \" & ~nr & \" (\" & ~vom & \")\" ; JSONString ] ; [ \"payment.remittanceInformation\" ; {params.number} ; JSONString ] ) ; ~g = If ( {steps.partial} ; JSONSetElement ( ~g ; \"lines\" ; {steps.chosen} ; JSONArray ) ; ~g ) ] ; If ( IsEmpty ( {params.reason} ) ; ~g ; JSONSetElement ( ~g ; \"notes\" ; JSONSetElement ( \"[]\" ; \"[0].text\" ; {params.reason} ; JSONString ) ; JSONArray ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Ustal format",
+          "calculate": "Let ( [ ~a = JSONGetElement ( {steps.read} ; \"format\" ) ; ~b = JSONGetElement ( {steps.model} ; \"format\" ) ] ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~b ) ; ~b ; not IsEmpty ( FilterValues ( ~a ; {steps.formats} ) ) ; ~a ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.note"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Znalezione błędy",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędach",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura nie jest jeszcze kompletna:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.note"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.Correction\" ; Rechnungen::PDF ; \"GS-2027-0001\" ; Get ( CurrentDate ) )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "9094fe612caaf4146b89977c3a27b0fbc43370f79be8e91b0269199b3ffa3bd1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-withattachments",
+      "name": "Custom.EInvoice.WithAttachments",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-faktura z załącznikami",
+      "description": "Osadza w e-fakturze pliki, np. karty czasu pracy lub dowody dostawy. Dozwolone są PDF, PNG, JPEG, CSV, XLSX i ODS.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Dane faktury jako JSON (model gFM Core) albo gotowa e-faktura jako XML, PDF lub ścieżka"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "description": "Ścieżki załączników, jedna w wierszu"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format, np. xrechnung-cii lub zugferd-en16931; puste: z danych faktury, w przeciwnym razie zugferd-en16931"
+        },
+        {
+          "name": "maxMB",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "Limit dla wszystkich załączników łącznie w MB"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Odczytaj e-fakturę, jeśli to XML lub PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.invoice"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "not": {
+              "op": "startsWith",
+              "left": {
+                "ref": "params.invoice"
+              },
+              "right": "{"
+            }
+          }
+        },
+        {
+          "id": "model",
+          "title": "Przygotuj dane faktury",
+          "calculate": "If ( IsEmpty ( {steps.read} ) ; {params.invoice} ; JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( JSONDeleteElement ( {steps.read} ; \"format\" ) ; \"syntax\" ) ; \"specificationId\" ) ; \"businessProcess\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "sizes",
+          "title": "Sprawdź załączniki",
+          "forEach": {
+            "ref": "params.files"
+          },
+          "steps": [
+            {
+              "id": "there",
+              "title": "Plik istnieje?",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Exists",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "file"
+                ]
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Przerwij, gdy brak pliku",
+              "fail": {
+                "code": "FILE_MISSING",
+                "message": {
+                  "template": "Plik {loop.item} nie istnieje."
+                }
+              },
+              "when": {
+                "not": {
+                  "op": "eq",
+                  "left": {
+                    "ref": "steps.there"
+                  },
+                  "right": 1
+                }
+              }
+            },
+            {
+              "id": "kind",
+              "title": "Typ pliku",
+              "calculate": "Let ( ~e = Lower ( Right ( {loop.item} ; Length ( {loop.item} ) - Position ( {loop.item} ; \".\" ; Length ( {loop.item} ) ; -1 ) ) ) ; Case ( ~e = \"pdf\" ; \"application/pdf\" ; ~e = \"png\" ; \"image/png\" ; ~e = \"jpg\" or ~e = \"jpeg\" ; \"image/jpeg\" ; ~e = \"csv\" ; \"text/csv\" ; ~e = \"xlsx\" ; \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" ; ~e = \"ods\" ; \"application/vnd.oasis.opendocument.spreadsheet\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "wrongtype",
+              "title": "Przerwij przy niedozwolonym typie pliku",
+              "fail": {
+                "code": "FILE_TYPE",
+                "message": {
+                  "template": "Plik {loop.item} jest niedozwolony w e-fakturze. Dozwolone są PDF, PNG, JPEG, CSV, XLSX i ODS."
+                }
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.kind"
+                }
+              }
+            },
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number"
+            }
+          ],
+          "collect": {
+            "ref": "steps.size"
+          },
+          "type": "list"
+        },
+        {
+          "id": "total",
+          "title": "Zsumuj rozmiary",
+          "calculate": "While ( [ ~i = 0 ; ~n = ValueCount ( {steps.sizes} ) ; ~s = 0 ] ; ~i < ~n ; [ ~i = ~i + 1 ; ~s = ~s + GetAsNumber ( GetValue ( {steps.sizes} ; ~i ) ) ] ; Round ( ~s / 1048576 ; 1 ) )",
+          "type": "number"
+        },
+        {
+          "id": "toobig",
+          "title": "Przerwij, gdy załączniki są za duże",
+          "fail": {
+            "code": "FILES_TOO_BIG",
+            "message": {
+              "template": "Załączniki mają łącznie {steps.total} MB, dozwolone jest {params.maxMB} MB."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.total"
+            },
+            "right": {
+              "ref": "params.maxMB"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Wczytaj załączniki",
+          "forEach": {
+            "ref": "params.files"
+          },
+          "steps": [
+            {
+              "id": "name",
+              "title": "Nazwa pliku",
+              "calculate": "Let ( [ ~p = Substitute ( {loop.item} ; \"\\\\\" ; \"/\" ) ; ~n = Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ] ; ~n )",
+              "type": "text"
+            },
+            {
+              "id": "mime",
+              "title": "Typ pliku",
+              "calculate": "Let ( ~e = Lower ( Right ( {loop.item} ; Length ( {loop.item} ) - Position ( {loop.item} ; \".\" ; Length ( {loop.item} ) ; -1 ) ) ) ; Case ( ~e = \"pdf\" ; \"application/pdf\" ; ~e = \"png\" ; \"image/png\" ; ~e = \"jpg\" or ~e = \"jpeg\" ; \"image/jpeg\" ; ~e = \"csv\" ; \"text/csv\" ; ~e = \"xlsx\" ; \"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" ; ~e = \"ods\" ; \"application/vnd.oasis.opendocument.spreadsheet\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "content",
+              "title": "Odczytaj zawartość",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Read",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "base64"
+                ]
+              }
+            },
+            {
+              "id": "attachment",
+              "title": "Opisz załącznik",
+              "calculate": "JSONSetElement ( \"{}\" ; [ \"id\" ; {steps.name} ; JSONString ] ; [ \"filename\" ; {steps.name} ; JSONString ] ; [ \"mimeType\" ; {steps.mime} ; JSONString ] ; [ \"content\" ; {steps.content} ; JSONString ] )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.attachment"
+          }
+        },
+        {
+          "id": "ready",
+          "title": "Dołącz załączniki",
+          "calculate": "Let ( [ ~a = JSONGetElement ( {steps.model} ; \"attachments\" ) ; ~n = {steps.attachments} ] ; JSONSetElement ( {steps.model} ; \"attachments\" ; If ( Let ( ~z = ~a ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) = 0 ; ~n ; If ( Let ( ~z = ~n ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) = 0 ; ~a ; Left ( ~a ; Length ( ~a ) - 1 ) & \",\" & Middle ( ~n ; 2 ; Length ( ~n ) ) ) ) ; JSONArray ) )",
+          "type": "json"
+        },
+        {
+          "id": "format",
+          "title": "Ustal format",
+          "calculate": "Let ( ~f = JSONGetElement ( {steps.model} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "report",
+          "title": "Sprawdź fakturę",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.Report",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "problems",
+          "title": "Znalezione błędy",
+          "calculate": "If ( JSONGetElement ( {steps.report} ; \"errors\" ) > 0 ; JSONGetElement ( {steps.report} ; \"text\" ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędach",
+          "fail": {
+            "code": "INVOICE_INVALID",
+            "message": {
+              "template": "Faktura nie jest jeszcze kompletna:\n{steps.problems}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.problems"
+            }
+          }
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz XML",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Create",
+            "arguments": [
+              {
+                "ref": "steps.ready"
+              },
+              {
+                "ref": "steps.format"
+              }
+            ]
+          }
+        }
+      ],
+      "return": {
+        "type": "text",
+        "value": {
+          "ref": "steps.xml"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.WithAttachments\" ; $rechnung ; \"/Users/erika/Stundenzettel.pdf\" ; \"xrechnung-cii\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "21ca7b58e2dc43755f6f1c7bead3c86041dafdbb8debb3d59fc392131b9872cc"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-batch",
+      "name": "Custom.EInvoice.Batch",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wiele e-faktur naraz",
+      "description": "Zapisuje listę faktur jako pliki XML w folderze i prowadzi protokół CSV. Błędna faktura nie zatrzymuje pozostałych, istniejące pliki pozostają bez zmian.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "invoices",
+          "type": "json",
+          "description": "Lista faktur jako tablica JSON (model gFM Core)"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Folder docelowy; powstaje, jeśli go brak"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format, np. xrechnung-cii lub zugferd-en16931; puste: z danych faktury, w przeciwnym razie zugferd-en16931"
+        }
+      ],
+      "steps": [
+        {
+          "id": "mkdir",
+          "title": "Utwórz folder",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "params.folder"
+              }
+            ]
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder z separatorem",
+          "calculate": "Let ( ~s = If ( PatternCount ( {params.folder} ; \"/\" ) = 0 and PatternCount ( {params.folder} ; \"\\\\\" ) ; \"\\\\\" ; \"/\" ) ; {params.folder} & If ( Right ( {params.folder} ; 1 ) = ~s ; \"\" ; ~s ) )",
+          "type": "text"
+        },
+        {
+          "id": "entries",
+          "title": "Każda faktura",
+          "forEach": {
+            "ref": "params.invoices"
+          },
+          "steps": [
+            {
+              "id": "number",
+              "title": "Numer faktury",
+              "calculate": "JSONGetElement ( {loop.item} ; \"number\" )",
+              "type": "text"
+            },
+            {
+              "id": "format",
+              "title": "Ustal format",
+              "calculate": "Let ( ~f = JSONGetElement ( {loop.item} ; \"format\" ) ; Case ( not IsEmpty ( {params.format} ) ; {params.format} ; not IsEmpty ( ~f ) ; ~f ; \"zugferd-en16931\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "report",
+              "title": "Sprawdź fakturę",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.EInvoice.Report",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.format"
+                  }
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "{error.message}"
+                }
+              }
+            },
+            {
+              "id": "file",
+              "title": "Utwórz nazwę pliku",
+              "calculate": "{steps.base} & Substitute ( {steps.number} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) & \".xml\"",
+              "type": "text"
+            },
+            {
+              "id": "exists",
+              "title": "Plik już istnieje?",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Exists",
+                "arguments": [
+                  {
+                    "ref": "steps.file"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "problem",
+              "title": "Przeszkoda",
+              "calculate": "Let ( ~r = {steps.report} ; Case ( Left ( ~r ; 1 ) ≠ \"{\" ; ~r ; JSONGetElement ( ~r ; \"errors\" ) > 0 ; JSONGetElement ( ~r ; \"text\" ) ; {steps.exists} = 1 ; \"Plik już istnieje.\" ; \"\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "written",
+              "title": "Zapisz plik XML",
+              "call": {
+                "provider": "gfm",
+                "function": "EInvoice.Create",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "steps.format"
+                  },
+                  "",
+                  {
+                    "ref": "steps.file"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.problem"
+                }
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": {
+                  "ref": "steps.file"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Wiersz protokołu",
+              "calculate": "Let ( [ ~e = Left ( {steps.written} ; 2 ) = \"! \" ; ~p = If ( ~e ; Middle ( {steps.written} ; 3 ; 999 ) ; {steps.problem} ) ] ; JSONSetElement ( \"{}\" ; [ \"number\" ; {steps.number} ; JSONString ] ; [ \"status\" ; Case ( IsEmpty ( ~p ) ; \"created\" ; {steps.exists} = 1 and not ~e ; \"exists\" ; \"failed\" ) ; JSONString ] ; [ \"file\" ; If ( IsEmpty ( ~p ) or {steps.exists} = 1 ; {steps.file} ; \"\" ) ; JSONString ] ; [ \"message\" ; ~p ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        },
+        {
+          "id": "present",
+          "title": "Istniejące pliki",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.base"
+              },
+              "lines",
+              1
+            ]
+          },
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "log",
+          "title": "Nazwa protokołu",
+          "calculate": "{steps.base} & Let ( [ ~n = Let ( ~t = Get ( CurrentTimestamp ) ; \"Protokół\" & \" \" & Year ( ~t ) & \"-\" & Right ( \"0\" & Month ( ~t ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~t ) ; 2 ) & \" \" & Right ( \"0\" & Hour ( ~t ) ; 2 ) & Right ( \"0\" & Minute ( ~t ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~t ) ) ; 2 ) & \"-\" & Right ( \"00\" & Mod ( Get ( CurrentTimeUTCMilliseconds ) ; 1000 ) ; 3 ) & \".csv\" ) ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.present} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "protocol",
+          "title": "Zapisz protokół",
+          "call": {
+            "provider": "gfm",
+            "function": "CSV.Write",
+            "arguments": [
+              {
+                "ref": "steps.entries"
+              },
+              "{\"columns\":[\"number\",\"status\",\"file\",\"message\"],\"headerNames\":[\"Numer\",\"Status\",\"Plik\",\"Komunikat\"],\"encoding\":\"utf-8-bom\"}",
+              {
+                "ref": "steps.log"
+              }
+            ]
+          },
+          "test": {
+            "result": {
+              "ref": "steps.log"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~e = {steps.entries} ; ~n = Let ( ~z = ~e ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~g = While ( [ ~i = 0 ; ~c = 0 ] ; ~i < ~n ; [ ~c = ~c + ( JSONGetElement ( ~e ; \"[\" & ~i & \"].status\" ) = \"created\" ) ; ~i = ~i + 1 ] ; ~c ) ] ; JSONSetElement ( \"{}\" ; [ \"created\" ; ~g ; JSONNumber ] ; [ \"notCreated\" ; ~n - ~g ; JSONNumber ] ; [ \"protocol\" ; {steps.protocol} ; JSONString ] ; [ \"entries\" ; ~e ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.Batch\" ; $rechnungen ; Get ( DocumentsPath ) & \"E-Rechnungen\" ; \"xrechnung-cii\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "ef8b04ab86c8c87bf9e32bdc6ecb0558913086f67825d3a3a399a8f656ee573d"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-sendbymail",
+      "name": "Custom.EInvoice.SendByMail",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij e-fakturę e-mailem",
+      "description": "Osadza dane faktury w PDF, wypełnia temat i treść z faktury, wysyła wiadomość przez SMTP i na życzenie zapisuje ją w folderze IMAP z wysłanymi.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "mail"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "pdf",
+          "type": "container",
+          "description": "PDF faktury z osadzonymi czcionkami"
+        },
+        {
+          "name": "invoice",
+          "type": "any",
+          "description": "Dane faktury jako JSON (model gFM Core) albo gotowa e-faktura jako XML, PDF lub ścieżka"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Adres e-mail odbiorcy"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "required": false,
+          "default": "{{#if credit}}Korekta{{else}}Faktura{{/if}} {{number}}",
+          "description": "Szablon tematu"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "Dzień dobry,\n\nw załączeniu przesyłamy {{#if credit}}korektę{{else}}fakturę{{/if}} {{number}} z dnia {{date | dd.MM.yyyy}} na kwotę {{total | #,##0.00}} {{currency}}. PDF zawiera dane faktury także w postaci czytelnej maszynowo (e-faktura).\n{{#if due}}\nProsimy o zapłatę do {{due | dd.MM.yyyy}}.\n{{/if}}\nZ poważaniem\n{{seller}}",
+          "description": "Szablon treści; symbole: number, date, due, total, currency, seller, buyer, credit"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konto IMAP do zapisania; puste: nie zapisuj"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "Sent",
+          "description": "Folder IMAP do zapisania"
+        },
+        {
+          "name": "format",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Format ZUGFeRD; puste: zugferd-en16931 lub profil gotowego XML"
+        }
+      ],
+      "steps": [
+        {
+          "id": "address",
+          "title": "Sprawdź odbiorcę",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.to"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "reason",
+          "title": "Błąd adresu",
+          "calculate": "If ( GetAsBoolean ( JSONGetElement ( {steps.address} ; \"valid\" ) ) ; \"\" ; JSONGetElement ( {steps.address} ; \"reason\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Adres e-mail „{params.to}” jest nieprawidłowy: {steps.reason}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.reason"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Utwórz PDF z e-fakturą",
+          "call": {
+            "provider": "workflow",
+            "function": "Custom.EInvoice.HybridPDF",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              {
+                "ref": "params.invoice"
+              },
+              {
+                "ref": "params.format"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "data",
+          "title": "Odczytaj dane faktury",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "steps.file"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "values",
+          "title": "Wartości do szablonów",
+          "calculate": "Let ( ~d = {steps.data} ; JSONSetElement ( \"{}\" ; [ \"number\" ; JSONGetElement ( ~d ; \"number\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~d ; \"issueDate\" ) ; JSONString ] ; [ \"due\" ; JSONGetElement ( ~d ; \"dueDate\" ) ; JSONString ] ; [ \"total\" ; JSONGetElement ( ~d ; \"totals.payable\" ) ; JSONNumber ] ; [ \"currency\" ; JSONGetElement ( ~d ; \"currency\" ) ; JSONString ] ; [ \"seller\" ; JSONGetElement ( ~d ; \"seller.name\" ) ; JSONString ] ; [ \"buyer\" ; JSONGetElement ( ~d ; \"buyer.name\" ) ; JSONString ] ; [ \"credit\" ; JSONGetElement ( ~d ; \"typeCode\" ) = \"381\" ; JSONBoolean ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "subject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\"}"
+            ]
+          }
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\"}"
+            ]
+          }
+        },
+        {
+          "id": "message",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {params.to} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments[0].filename\" ; GetContainerAttribute ( {steps.file} ; \"filename\" ) ; JSONString ] ; [ \"attachments[0].base64\" ; Base64EncodeRFC ( 4648 ; {steps.file} ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              },
+              "{\"returnRaw\":1}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "host",
+          "title": "Zapisać wiadomość?",
+          "calculate": "JSONGetElement ( {params.imap} ; \"host\" )",
+          "type": "text"
+        },
+        {
+          "id": "raw",
+          "title": "Wysłana wiadomość",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.sent} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container",
+          "when": {
+            "and": [
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.host"
+                }
+              },
+              {
+                "op": "contains",
+                "left": {
+                  "ref": "steps.sent"
+                },
+                "right": "\"raw\":\"R"
+              }
+            ]
+          }
+        },
+        {
+          "id": "filed",
+          "title": "Zapisz w skrzynce",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "params.folder"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":\"gelesen\"}"
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.host"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.message}"
+            }
+          },
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( ~f = Left ( {steps.filed} ; 2 ) = \"! \" ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"filename\" ; GetContainerAttribute ( {steps.file} ; \"filename\" ) ; JSONString ] ; [ \"filed\" ; not IsEmpty ( {steps.filed} ) and not ~f ; JSONBoolean ] ; [ \"filingError\" ; If ( ~f ; Middle ( {steps.filed} ; 3 ; 999 ) ; \"\" ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.SendByMail\" ; Rechnungen::PDF ; Rechnungen::E_Rechnung_JSON ; Kunden::EMail ; \"Erika Muster <erika@muster.example>\" ; $smtpKonto )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "409afe90c5f5b1772819fbad9364abb2437b50b257e72a377beadfb325f9fe11"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-customercheck",
+      "name": "Custom.EInvoice.CustomerCheck",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Klient gotowy na e-faktury?",
+      "description": "Sprawdza dane klienta przed pierwszą e-fakturą i podaje, czego brakuje: adresu, e-maila, Leitweg-ID lub numeru VAT UE.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "customer",
+          "type": "json",
+          "description": "Klient jak buyer w modelu faktury oraz buyerReference (Leitweg-ID), email i public (true dla urzędów)",
+          "example": "{ \"name\" : \"Beispiel AG\", \"address\" : { \"postcode\" : \"20095\", \"city\" : \"Hamburg\", \"country\" : \"DE\" }, \"email\" : \"rechnung@example.com\" }"
+        },
+        {
+          "name": "home",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Własny kraj jako kod ISO"
+        }
+      ],
+      "steps": [
+        {
+          "id": "reference",
+          "title": "Znajdź Leitweg-ID",
+          "calculate": "Let ( [ ~k = {params.customer} ; ~a = JSONGetElement ( ~k ; \"electronicAddress.id\" ) ] ; If ( JSONGetElement ( ~k ; \"electronicAddress.scheme\" ) = \"0204\" and not IsEmpty ( ~a ) ; ~a ; JSONGetElement ( ~k ; \"buyerReference\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "route",
+          "title": "Sprawdź Leitweg-ID",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "leitwegId",
+              {
+                "ref": "steps.reference"
+              }
+            ]
+          }
+        },
+        {
+          "id": "public",
+          "title": "Zamawiający publiczny?",
+          "calculate": "{steps.route} = 1 or GetAsBoolean ( JSONGetElement ( {params.customer} ; \"public\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "email",
+          "title": "Adres e-mail",
+          "calculate": "JSONGetElement ( {params.customer} ; \"email\" )",
+          "type": "text"
+        },
+        {
+          "id": "address",
+          "title": "Sprawdź adres e-mail",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "steps.email"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.email"
+            }
+          }
+        },
+        {
+          "id": "list",
+          "title": "Zbierz braki",
+          "calculate": "Let ( [ ~k = {params.customer} ; ~l = Upper ( JSONGetElement ( ~k ; \"address.country\" ) ) ] ; List ( If ( IsEmpty ( JSONGetElement ( ~k ; \"name\" ) ) ; \"Brak nazwy.\" ) ; If ( IsEmpty ( JSONGetElement ( ~k ; \"address.postcode\" ) ) ; \"Brak kodu pocztowego.\" ) ; If ( IsEmpty ( JSONGetElement ( ~k ; \"address.city\" ) ) ; \"Brak miejscowości.\" ) ; If ( IsEmpty ( ~l ) ; \"Brak kraju.\" ) ; If ( {steps.public} and {steps.route} ≠ 1 ; \"Brak Leitweg-ID lub jest błędny.\" ) ; If ( not {steps.public} and IsEmpty ( {steps.email} ) ; \"Brak adresu e-mail.\" ) ; If ( not IsEmpty ( {steps.email} ) and not GetAsBoolean ( JSONGetElement ( {steps.address} ; \"valid\" ) ) ; \"Adres e-mail jest nieprawidłowy.\" ) ; If ( ~l ≠ Upper ( {params.home} ) and not IsEmpty ( FilterValues ( ~l ; \"AT¶BE¶BG¶CY¶CZ¶DE¶DK¶EE¶ES¶FI¶FR¶GR¶HR¶HU¶IE¶IT¶LT¶LU¶LV¶MT¶NL¶PL¶PT¶RO¶SE¶SI¶SK\" ) ) and IsEmpty ( JSONGetElement ( ~k ; \"vatId\" ) ) ; \"Brak numeru VAT UE (klient w innym kraju UE).\" ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Jako lista JSON",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "item",
+              "title": "Wpis",
+              "assign": {
+                "ref": "loop.item"
+              },
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.item"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"complete\" ; IsEmpty ( {steps.list} ) ; JSONBoolean ] ; [ \"public\" ; {steps.public} ; JSONBoolean ] ; [ \"format\" ; If ( {steps.public} ; \"xrechnung-cii\" ; \"zugferd-en16931\" ) ; JSONString ] ; [ \"text\" ; {steps.list} ; JSONString ] ; [ \"missing\" ; {steps.missing} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.EInvoice.CustomerCheck\" ; $kunde ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "407ed50d799ee8178d2670f03c5cb88a43342bb7ea483ac32fa05294f2d733f3"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "einvoice-out-uploadportal",
+      "name": "Custom.EInvoice.UploadPortal",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Prześlij e-fakturę do portalu",
+      "description": "Sprawdza XML ze schematem i przesyła go na serwer przez SFTP lub FTPS. Wymaga bezpłatnego plug-inu BaseElements.",
+      "categories": [
+        "E-faktura"
+      ],
+      "tags": [
+        "einvoice",
+        "sftp",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "xml",
+          "type": "text",
+          "description": "E-faktura jako tekst XML"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder na serwerze, np. sftp://portal.example.com/inbox/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Nazwa użytkownika"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Hasło; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nazwa pliku na serwerze; puste: z numeru faktury"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Odcisk MD5 serwera SFTP, 32 znaki bez dwukropków; puste: nie sprawdzaj"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Zezwól też na nieszyfrowane FTP, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres {params.url} nie zaczyna się od sftp:// ani ftps://. Bez szyfrowania hasło idzie przez sieć otwartym tekstem."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "valid",
+          "title": "Sprawdź XML ze schematem",
+          "call": {
+            "provider": "gfm",
+            "function": "XML.Validate",
+            "arguments": [
+              {
+                "ref": "params.xml"
+              },
+              "auto",
+              "text"
+            ]
+          }
+        },
+        {
+          "id": "invalid",
+          "title": "Przerwij przy błędnym XML",
+          "fail": {
+            "code": "XML_INVALID",
+            "message": {
+              "template": "XML zawiera błędy:\n{steps.valid}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.valid"
+            }
+          }
+        },
+        {
+          "id": "data",
+          "title": "Odczytaj dane faktury",
+          "call": {
+            "provider": "gfm",
+            "function": "EInvoice.Read",
+            "arguments": [
+              {
+                "ref": "params.xml"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "file",
+          "title": "Utwórz nazwę pliku",
+          "calculate": "If ( IsEmpty ( {params.name} ) ; Substitute ( JSONGetElement ( {steps.data} ; \"number\" ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) & \".xml\" ; {params.name} )",
+          "type": "text"
+        },
+        {
+          "id": "target",
+          "title": "Adres docelowy",
+          "calculate": "{params.url} & If ( Right ( {params.url} ; 1 ) = \"/\" ; \"\" ; \"/\" ) & GetAsURLEncoded ( {steps.file} )",
+          "type": "text"
+        },
+        {
+          "id": "path",
+          "title": "Plik tymczasowy",
+          "calculate": "ConvertFromFileMakerPath ( Get ( TemporaryPath ) & \"gfm-\" & Get ( UUID ) & \".xml\" ; If ( Get ( SystemPlatform ) = -2 ; WinPath ; PosixPath ) )",
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Zapisz XML tymczasowo",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              },
+              {
+                "ref": "params.xml"
+              }
+            ]
+          }
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "verify_en",
+              "title": "Sprawdź certyfikat serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_SSL_VERIFYPEER",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "hostkey_en",
+              "title": "Wymagaj odcisku serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_SSH_HOST_PUBLIC_KEY_MD5",
+                  {
+                    "ref": "params.hostKey"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.hostKey"
+                }
+              }
+            },
+            {
+              "id": "upload_en",
+              "title": "Prześlij plik",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_UploadFile",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "verify_de",
+              "title": "Sprawdź certyfikat serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_SSL_VERIFYPEER",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "hostkey_de",
+              "title": "Wymagaj odcisku serwera",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_SSH_HOST_PUBLIC_KEY_MD5",
+                  {
+                    "ref": "params.hostKey"
+                  }
+                ],
+                "effects": [
+                  "none"
+                ]
+              },
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.hostKey"
+                }
+              }
+            },
+            {
+              "id": "upload_de",
+              "title": "Prześlij plik",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_FTP_HochladenDatei",
+                "arguments": [
+                  {
+                    "ref": "steps.target"
+                  },
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read",
+                  "write",
+                  "destructive"
+                ]
+              },
+              "onError": {
+                "value": {
+                  "template": "! {error.message}"
+                }
+              },
+              "test": {
+                "result": ""
+              }
+            }
+          ]
+        },
+        {
+          "id": "failed",
+          "title": "Przesyłanie nieudane?",
+          "calculate": "Left ( {steps.upload_en} & {steps.upload_de} ; 2 ) = \"! \"",
+          "type": "boolean"
+        },
+        {
+          "id": "code_en",
+          "title": "Numer błędu",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_GetLastError",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.failed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "code_de",
+          "title": "Numer błędu",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HoleLetzeFehlerNr",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.failed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "ref": "error.message"
+            }
+          }
+        },
+        {
+          "id": "notsent",
+          "title": "Przerwij, gdy przesyłanie się nie udało",
+          "fail": {
+            "code": "UPLOAD_FAILED",
+            "message": {
+              "template": "Przesyłanie do {steps.target} nie powiodło się (numer błędu curl: {steps.code_en}{steps.code_de})."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.failed"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"url\" ; {steps.target} ; JSONString ] ; [ \"file\" ; {steps.file} ; JSONString ] ; [ \"number\" ; JSONGetElement ( {steps.data} ; \"number\" ) ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "remove",
+          "title": "Usuń plik tymczasowy",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Delete",
+            "arguments": [
+              {
+                "ref": "steps.path"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.path"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "reset_en2",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "reset_de2",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.EInvoice.UploadPortal\" ; $xml ; \"sftp://portal.example.com/eingang/\" ; \"muster\" ; $kennwort )"
+      },
+      "x-pack": {
+        "id": "einvoice-out",
+        "version": "1.0.0",
+        "sha256": "295d9ab4061db992f7493591e716bf0a4a3507276e011dbf749e571fe4e90710"
+      }
+    }
+  ]
+}

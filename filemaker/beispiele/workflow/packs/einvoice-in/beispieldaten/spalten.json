@@ -1,0 +1,32 @@
+[
+  {
+    "title": "Umsatz",
+    "value": "row.gross",
+    "format": "0,00"
+  },
+  {
+    "title": "Konto",
+    "value": "row.account"
+  },
+  {
+    "title": "Gegenkonto",
+    "text": "70000"
+  },
+  {
+    "title": "BU",
+    "value": "row.key"
+  },
+  {
+    "title": "Belegdatum",
+    "value": "issueDate",
+    "format": "ddMM"
+  },
+  {
+    "title": "Belegfeld 1",
+    "value": "number"
+  },
+  {
+    "title": "Buchungstext",
+    "value": "seller.name"
+  }
+]

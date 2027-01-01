@@ -1,0 +1,13 @@
+{
+  "DuplicateCheck": {
+    "id": "ID",
+    "number": "Nummer",
+    "supplier": "USt-IdNr",
+    "date": "Datum",
+    "amount": "Betrag"
+  },
+  "BankDetailsCheck": {
+    "supplier": "USt-IdNr",
+    "iban": "IBAN"
+  }
+}

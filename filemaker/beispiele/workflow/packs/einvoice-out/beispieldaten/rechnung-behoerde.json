@@ -1,0 +1,81 @@
+{
+  "number": "RE-2027-0002",
+  "typeCode": "380",
+  "issueDate": "2027-01-04",
+  "dueDate": "2027-01-18",
+  "currency": "EUR",
+  "seller": {
+    "name": "Muster GmbH",
+    "vatId": "DE123456789",
+    "contact": {
+      "name": "Erika Muster",
+      "phone": "+49 30 123456",
+      "email": "rechnung@muster.example"
+    },
+    "electronicAddress": {
+      "id": "rechnung@muster.example",
+      "scheme": "EM"
+    },
+    "address": {
+      "street": "Hauptstraße 1",
+      "postcode": "10115",
+      "city": "Berlin",
+      "country": "DE"
+    }
+  },
+  "buyer": {
+    "name": "Stadt Musterhausen",
+    "electronicAddress": {
+      "id": "04011000-1234512345-06",
+      "scheme": "0204"
+    },
+    "address": {
+      "street": "Rathausplatz 1",
+      "postcode": "10117",
+      "city": "Berlin",
+      "country": "DE"
+    }
+  },
+  "payment": {
+    "meansCode": "58",
+    "accounts": [
+      {
+        "iban": "DE89370400440532013000",
+        "name": "Muster GmbH"
+      }
+    ]
+  },
+  "paymentTerms": "Zahlbar innerhalb von 14 Tagen ohne Abzug",
+  "delivery": {
+    "date": "2027-01-04"
+  },
+  "lines": [
+    {
+      "id": "1",
+      "name": "Beratung",
+      "quantity": 3,
+      "unit": "HUR",
+      "price": 95.5,
+      "taxCategory": "S",
+      "taxRate": 19
+    },
+    {
+      "id": "2",
+      "name": "Schulung vor Ort",
+      "quantity": 1,
+      "unit": "DAY",
+      "price": 780,
+      "taxCategory": "S",
+      "taxRate": 19
+    },
+    {
+      "id": "3",
+      "name": "Handbuch",
+      "quantity": 2,
+      "unit": "C62",
+      "price": 24.9,
+      "taxCategory": "S",
+      "taxRate": 7
+    }
+  ]
+}

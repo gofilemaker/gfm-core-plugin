@@ -1,0 +1,62 @@
+{
+  "format": "zugferd-en16931",
+  "fixed": {
+    "currency": "EUR",
+    "typeCode": "380",
+    "seller": {
+      "name": "Muster GmbH",
+      "vatId": "DE123456789",
+      "contact": {
+        "name": "Erika Muster",
+        "phone": "+49 30 123456",
+        "email": "rechnung@muster.example"
+      },
+      "electronicAddress": {
+        "id": "rechnung@muster.example",
+        "scheme": "EM"
+      },
+      "address": {
+        "street": "Hauptstraße 1",
+        "postcode": "10115",
+        "city": "Berlin",
+        "country": "DE"
+      }
+    },
+    "payment": {
+      "meansCode": "58",
+      "accounts": [
+        {
+          "iban": "DE89370400440532013000",
+          "name": "Muster GmbH"
+        }
+      ]
+    }
+  },
+  "fields": {
+    "number": "Rechnungen::Nummer",
+    "issueDate": "Rechnungen::Datum",
+    "dueDate": "Rechnungen::Faellig",
+    "buyer.name": "Kunden::Firma",
+    "buyer.address.street": "Kunden::Strasse",
+    "buyer.address.postcode": "Kunden::PLZ",
+    "buyer.address.city": "Kunden::Ort",
+    "buyer.address.country": "Kunden::Land"
+  },
+  "lists": {
+    "lines": {
+      "sql": "SELECT Position, Bezeichnung, Menge, Einheit, Einzelpreis, Steuerkategorie, Steuersatz FROM Positionen WHERE Rechnung_ID = ? ORDER BY Position",
+      "params": [
+        "Rechnungen::ID"
+      ],
+      "columns": [
+        "id",
+        "name",
+        "quantity",
+        "unit",
+        "price",
+        "taxCategory",
+        "taxRate"
+      ]
+    }
+  }
+}

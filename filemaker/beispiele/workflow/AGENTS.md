@@ -26,13 +26,24 @@ Hinweise für KI-Entwicklungsagenten, die Workflows schreiben, das Studio änder
 
 - `GFM ( "Workflow.Schema" )` liefert das JSON-Schema, `GFM ( "Workflow.Functions" ; "filemaker" )` die erlaubten Funktionen eines Anbieters mit Signatur und Wirkung.
 - `GFM ( "Workflow.Plugins" )` sagt, was auf diesem Rechner installiert ist. Nur MBS nennt seine Funktionen selbst; bei allen anderen Plugins kommt der Name aus deren Dokumentation.
+- **BaseElements übersetzt seine Funktionsnamen:** Im deutschen FileMaker heißt `BE_FTP_UploadFile` dort `BE_FTP_HochladenDatei`, der englische Name fehlt (Fehler 1208). Einen Workflow für beide Sprachen baut `packs/einvoice-out` vor: `Custom.EInvoice.UploadPortal` probiert erst den einen, dann den anderen Namen.
 - Einen `call` einer Formel vorziehen, wenn beides geht: Argumente behalten ihren Typ, und die Fehlermeldung nennt den Schritt.
 - `GFM ( "Workflow.ToolSchema" ; "Custom.Text.Initials" ; "mcp" )` beschreibt einen Workflow als Werkzeug. Der Aufruf läuft danach über `GFM ( "Workflow.Execute" ; name ; parameterAlsJSON )`.
+
+## Packs
+
+Ein Pack ist eine gewöhnliche Bibliothek (`gfm-workflow-library`) mit dem eigenen Feld `x-pack`: in der Bibliothek `id`, `version`, `title`, `description`, `language`, in jedem Workflow `id`, `version` und `sha256`. Das ist die Prüfsumme aus `Workflow.Preview` für die Definition ohne `x-pack`. Daran erkennt das Studio beim nächsten Import, ob jemand den Workflow geändert hat, und lässt ihn dann stehen. Wer einen Workflow aus einem Pack ändert, lässt `x-pack` unverändert.
+
+Eine gesicherte Bibliothek kann außerdem `x-folders` enthalten: ein Array aus `{"id", "name", "pack", "workflows": [IDs]}`. Das Studio stellt daraus beim Import die Ordner wieder her. Gibt es `x-folders` nicht, aber `x-pack`, legt es einen Ordner mit dem Titel des Packs an. Beide Felder stehen außerhalb der Workflows und gehen in keine Prüfsumme ein; das Plugin beachtet sie nicht.
 
 ## Aufbau der Datei
 
 **Tabellen:** `Studio` (ein Datensatz, globale Felder für die Bedienung), `gFM_Workflow` (Ablage der Datei, vom Plugin gelesen und geschrieben), `Zeile` (feste Zeilen; ihre Felder lesen aus JSON in globalen Variablen und füllen so alle Listen).
 
 **Zustand:** `$$WFS_DEF` ist die Definition im Editor, `$$WFS_ENTWURF` der Griff des Entwurfs im Plugin. Jede Änderung geht durch `Workflow.AddStep`, `Workflow.UpdateStep` usw., danach lädt „wfs.Editor laden ( felder )“ die Listen neu. Das Studio rechnet nichts selbst nach, was das Plugin schon weiß.
+
+**Bibliothek:** Das Layout „Bibliothek“ besteht aus der Kopfleiste und dem Web Viewer `Seite`. Leiste, Ordner und Liste zeichnet die HTML-Seite aus `$$WFS_SEITE`, die „wfs.Start“ setzt. „wfs.Bibliothek zeigen“ übergibt ihr den Stand mit `zeige(liste, lager, zustand, texte)`; die Seite ruft Scripts über `FileMaker.PerformScript` auf und ändert selbst nichts. Workflow-Texte setzt sie nur als `textContent` ein.
+
+**Ordner:** Sie stehen als JSON im Feld `Studio::Ordner`: `{"ordner": [{"id", "name", "pack", "workflows": [IDs]}], "ohne": [IDs]}`. `pack` ist die Kennung des Packs oder `samples`, `ohne` enthält die Workflows, die der Mensch bewusst ohne Ordner lässt. Nur über die Scripts „wfs.Ordner …“ und „wfs.In Ordner legen ( json )“ ändern.
 
 **Texte:** Layouts zeigen `<<$$WFS_T_…>>`. „wfs.Texte laden“ setzt diese Variablen aus `wfs_Texte_de` usw. gFM Core meldet Fehler auf Deutsch; `wfs_Meldung ( fehler )` übersetzt sie über den Code.

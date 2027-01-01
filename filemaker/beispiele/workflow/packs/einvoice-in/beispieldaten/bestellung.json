@@ -1,0 +1,20 @@
+[
+  {
+    "item": "L-200",
+    "name": "Schreibtischlampe",
+    "quantity": 4,
+    "price": 42
+  },
+  {
+    "item": "P-500",
+    "name": "Druckerpapier",
+    "quantity": 8,
+    "price": 5.5
+  },
+  {
+    "item": "S-100",
+    "name": "Stehsammler",
+    "quantity": 6,
+    "price": 3.2
+  }
+]
