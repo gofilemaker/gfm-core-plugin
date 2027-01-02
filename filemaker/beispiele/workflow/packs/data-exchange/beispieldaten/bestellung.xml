@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Bestellung nr="B-17" xmlns:z="urn:zusatz">
+  <Kunde><Name>Muster &amp; Söhne</Name><Ort>Köln</Ort></Kunde>
+  <Zeile><Artikel>A-1</Artikel><Menge>3</Menge><Preis>45.00</Preis><Text>Lampe "Büro"</Text></Zeile>
+  <Zeile><Artikel>A-2</Artikel><Menge>10</Menge><Preis>5.5</Preis></Zeile>
+  <z:Vermerk>eilig</z:Vermerk>
+</Bestellung>

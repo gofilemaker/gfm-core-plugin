@@ -1,0 +1,4286 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "E-posta gönderme",
+  "x-pack": {
+    "id": "mail-send",
+    "version": "1.0.0",
+    "title": "E-posta gönderme",
+    "description": "E-postalar için on iş akışı: şablondan, toplu, logolu, etkinlik daveti olarak, taslak olarak, “Gönderilmiş” klasöründe saklayarak, büyük dosyaları bağlantı olarak veya korumalı PDF ile. Ayrıca hesap denetimi ve temizlenmiş alıcı listesi.",
+    "language": "tr"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-sendtemplate",
+      "name": "Custom.Mail.SendTemplate",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Şablondan e-posta gönder",
+      "description": "Konuyu ve metni şablondan doldurur, tüm adresleri ve ekleri denetler ve ancak ondan sonra gönderir. Bir yer tutucunun değeri eksikse hiçbir şey gönderilmez.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "template"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Alıcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Metin, {{name}} veya {{offen | #,##0.00}} gibi yer tutucular da içerebilir"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konu ve metindeki yer tutucuların değerleri",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Ekler: yerel yollar, her satırda bir tane"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "kapsayıcı olarak ek bir dosya"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopya alıcısı"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Gizli kopya alıcısı"
+        },
+        {
+          "name": "replyTo",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Yanıt adresi; boş: gönderen"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Tüm dosyalar var mı?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Dosyanın boyutu",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Dosya eksik mi?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Eksik dosyalar",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Ek eksikse durdur",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Şu dosyalar bulunamadı: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Ek\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Konuyu doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "messagebase",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Yanıt adresini ekle",
+          "calculate": "If ( IsEmpty ( {params.replyTo} ) ; {steps.messagebase} ; JSONSetElement ( {steps.messagebase} ; \"replyTo\" ; {params.replyTo} ; JSONString ) )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.SendTemplate\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; Kunden::EMail ; \"Ihre Anfrage {{nummer}}\" ; Vorlagen::Text ; $daten )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "7abe7cc7c3d19d197d7619196c26ebbb90fe5925df992fcddb05fa88dc52bb25"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-sendandarchive",
+      "name": "Custom.Mail.SendAndArchive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Gönder ve sakla",
+      "description": "Hazır bir iletiyi gönderir, tam olarak bu sürümü posta kutusunda “Gönderilmiş” klasörüne koyar ve EML dosyası olarak kaydeder. Doğru klasörü iş akışı kendisi bulur.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "imap",
+        "archive"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "message",
+          "type": "json",
+          "description": "Mail.Send’deki gibi ileti: from, to, subject, text, istenirse cc, bcc, html ve attachments",
+          "example": "{ \"from\" : \"erika@muster.example\", \"to\" : \"max@example.com\", \"subject\" : \"Ihr Angebot\", \"text\" : \"Guten Tag, …\" }"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Saklama için IMAP hesabı; boş: saklama"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Posta kutusundaki klasör; boş: gönderilen iletiler klasörü"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Bu bilgisayarda EML dosyası için klasör; boş: dosya yok"
+        }
+      ],
+      "steps": [
+        {
+          "id": "subject",
+          "title": "Konu",
+          "calculate": "JSONGetElement ( {params.message} ; \"subject\" )",
+          "type": "text"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "params.message"
+              },
+              "{\"returnRaw\":1}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "raw",
+          "title": "Gönderilen ileti",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.sent} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container",
+          "when": {
+            "op": "contains",
+            "left": {
+              "ref": "steps.sent"
+            },
+            "right": "\"raw\":\"R"
+          }
+        },
+        {
+          "id": "real",
+          "title": "Gerçekten gönderildi mi?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {steps.sent} ; \"raw\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "wanted",
+          "title": "İleti saklansın mı?",
+          "calculate": "{steps.real} and not IsEmpty ( JSONGetElement ( {params.imap} ; \"host\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "folders",
+          "title": "Posta kutusunun klasörleri",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.wanted"
+                }
+              },
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.folder"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[]}"
+          }
+        },
+        {
+          "id": "target",
+          "title": "Gönderilen iletiler klasörü",
+          "calculate": "Case ( not IsEmpty ( {params.folder} ) ; {params.folder} ; IsEmpty ( {steps.folders} ) or Left ( {steps.folders} ; 2 ) = \"! \" ; \"\" ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"sent\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Sent¶Gesendet¶Sent Items¶Sent Messages¶Gesendete Elemente¶Gesendete Objekte¶INBOX.Sent¶INBOX/Sent\" ) ; 1 ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "filed",
+          "title": "Posta kutusuna koy",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "steps.target"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":\"gelesen\"}"
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.wanted"
+                }
+              },
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.target"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "filingerror",
+          "title": "Saklama hatası",
+          "calculate": "Case ( not {steps.wanted} ; \"\" ; not IsEmpty ( {steps.filed} ) ; If ( Left ( {steps.filed} ; 2 ) = \"! \" ; Middle ( {steps.filed} ; Position ( {steps.filed} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; Left ( {steps.folders} ; 2 ) = \"! \" ; If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; \"Posta kutusunda gönderilen iletiler için klasör yok. Lütfen klasörü belirtin:\" & \" \" & Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "save",
+          "title": "Dosya kaydedilsin mi?",
+          "calculate": "{steps.real} and not IsEmpty ( {params.path} )",
+          "type": "boolean"
+        },
+        {
+          "id": "localbase",
+          "title": "Bu bilgisayardaki klasör",
+          "calculate": "If ( IsEmpty ( {params.path} ) ; \"\" ; Let ( ~p = {params.path} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Klasör oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "have",
+          "title": "Var olan dosyalar",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "taken",
+          "title": "Kullanılan adlar",
+          "calculate": "Let ( [ ~h = {steps.have} ; ~n = Min ( 20000 ; Let ( ~z = ~h ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~h ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Hedef yol",
+          "calculate": "{steps.localbase} & Let ( [ ~n = Let ( ~iso = GetAsDate ( Get ( CurrentDate ) ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \" \" & Left ( Substitute ( Trim ( Substitute ( {steps.subject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; 80 ) & \".eml\" ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.taken} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          }
+        },
+        {
+          "id": "write",
+          "title": "Dosyayı kaydet",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.file"
+              },
+              {
+                "ref": "steps.raw"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~we = If ( Left ( {steps.write} ; 2 ) = \"! \" ; Middle ( {steps.write} ; Position ( {steps.write} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; ~ab = {steps.wanted} and not IsEmpty ( {steps.filed} ) and IsEmpty ( {steps.filingerror} ) ] ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"filed\" ; ~ab ; JSONBoolean ] ; [ \"folder\" ; If ( ~ab ; {steps.target} ; \"\" ) ; JSONString ] ; [ \"filingError\" ; {steps.filingerror} ; JSONString ] ; [ \"path\" ; If ( {steps.save} and IsEmpty ( ~we ) ; {steps.file} ; \"\" ) ; JSONString ] ; [ \"fileError\" ; ~we ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.SendAndArchive\" ; $smtpKonto ; $nachricht ; $imapKonto ; \"\" ; \"/Users/erika/Documents/Postausgang\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "1ef0299e95922a6e5bc0fce5a4fec565615a4935b7375f696dee8279b16d1ec9"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-serial",
+      "name": "Custom.Mail.Serial",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Toplu e-posta",
+      "description": "Her alıcıya aynı şablondan ayrı bir e-posta gönderir ve günlük tutar. Tek tek hatalar diğerlerini durdurmaz; e-postayı zaten almış olanlara ikinci kez gönderilmez.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "bulk",
+        "template"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "recipients",
+          "type": "json",
+          "description": "Alıcılar: email ve yer tutucu değerlerini içeren liste",
+          "example": "[ { \"email\" : \"max@example.com\", \"name\" : \"Max Beispiel\" } ]"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Metin, {{name}} veya {{offen | #,##0.00}} gibi yer tutucular da içerebilir"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Ekler: yerel yollar, her satırda bir tane"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "kapsayıcı olarak ek bir dosya"
+        },
+        {
+          "name": "done",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "E-postayı zaten almış adresler, her satırda bir tane: son sonuçtaki done"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 100,
+          "description": "çağrı başına en çok bu kadar e-posta, 500’e kadar"
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "required": false,
+          "default": 240,
+          "description": "bu kadar saniye sonra dur, 280’e kadar"
+        }
+      ],
+      "steps": [
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Tüm dosyalar var mı?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Dosyanın boyutu",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Dosya eksik mi?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Eksik dosyalar",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Ek eksikse durdur",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Şu dosyalar bulunamadı: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Ek\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "begin",
+          "title": "Başlangıç",
+          "calculate": "Get ( CurrentTimeUTCMilliseconds )",
+          "type": "number"
+        },
+        {
+          "id": "list",
+          "title": "Alıcı listesi",
+          "calculate": "Let ( ~l = {params.recipients} ; If ( Left ( ~l ; 1 ) = \"[\" ; ~l ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "before",
+          "title": "E-postayı zaten almış olanlar",
+          "calculate": "Lower ( ¶ & {params.done} & ¶ )",
+          "type": "text"
+        },
+        {
+          "id": "log_count",
+          "title": "Sayı",
+          "calculate": "Let ( ~z = {steps.list} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "log",
+          "title": "Her alıcı ayrı ayrı",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.log_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "person",
+              "title": "Girdi",
+              "calculate": "JSONGetElement ( {steps.list} ; \"[\" & {loop.index} - 1 & \"]\" )",
+              "type": "json"
+            },
+            {
+              "id": "who",
+              "title": "Adres",
+              "calculate": "Trim ( JSONGetElement ( {steps.person} ; \"email\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "state",
+              "title": "Ne yapılacak?",
+              "calculate": "Case ( not IsEmpty ( {steps.halt} ) ; \"open\" ; IsEmpty ( {steps.who} ) ; \"failed\" ; Position ( {steps.before} & {steps.have} ; ¶ & Lower ( {steps.who} ) & ¶ ; 1 ; 1 ) ; \"skipped\" ; 0 + {steps.sentcount} ≥ Max ( 1 ; Min ( 500 ; {params.limit} ) ) or Get ( CurrentTimeUTCMilliseconds ) - {steps.begin} > 1000 * Max ( 1 ; Min ( 280 ; {params.seconds} ) ) ; \"open\" ; \"send\" )",
+              "type": "text"
+            },
+            {
+              "id": "one",
+              "title": "E-postayı oluştur ve gönder",
+              "if": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.state"
+                },
+                "right": "send"
+              },
+              "then": [
+                {
+                  "id": "rawsubject",
+                  "title": "Konuyu doldur",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Text.Template",
+                    "arguments": [
+                      {
+                        "ref": "params.subject"
+                      },
+                      {
+                        "ref": "steps.person"
+                      },
+                      "{\"language\":\"de\",\"strict\":true}"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  }
+                },
+                {
+                  "id": "body",
+                  "title": "Metni doldur",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Text.Template",
+                    "arguments": [
+                      {
+                        "ref": "params.text"
+                      },
+                      {
+                        "ref": "steps.person"
+                      },
+                      "{\"language\":\"de\",\"strict\":true}"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  }
+                },
+                {
+                  "id": "subject",
+                  "title": "Tek satırda konu",
+                  "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "filled",
+                  "title": "Şablon eksiksiz mi?",
+                  "calculate": "Left ( {steps.rawsubject} ; 2 ) ≠ \"! \" and Left ( {steps.body} ; 2 ) ≠ \"! \"",
+                  "type": "boolean"
+                },
+                {
+                  "id": "message",
+                  "title": "İletiyi oluştur",
+                  "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {steps.who} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] )",
+                  "type": "json"
+                },
+                {
+                  "id": "sent",
+                  "title": "İletiyi gönder",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Mail.Send",
+                    "arguments": [
+                      {
+                        "ref": "params.smtp"
+                      },
+                      {
+                        "ref": "steps.message"
+                      }
+                    ]
+                  },
+                  "type": "text",
+                  "when": {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.filled"
+                    }
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  },
+                  "test": {
+                    "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+                  }
+                },
+                {
+                  "id": "trouble",
+                  "title": "Hata",
+                  "calculate": "Case ( Left ( {steps.rawsubject} ; 2 ) = \"! \" ; {steps.rawsubject} ; Left ( {steps.body} ; 2 ) = \"! \" ; {steps.body} ; Left ( {steps.sent} ; 2 ) = \"! \" ; {steps.sent} ; \"\" )",
+                  "type": "text"
+                },
+                {
+                  "id": "sentcount",
+                  "title": "Sayaç",
+                  "calculate": "0 + {steps.sentcount} + IsEmpty ( {steps.trouble} )",
+                  "type": "number"
+                },
+                {
+                  "id": "have",
+                  "title": "Yeni alıcıları sakla",
+                  "calculate": "If ( IsEmpty ( {steps.trouble} ) ; {steps.have} & Lower ( {steps.who} ) & ¶ ; {steps.have} )",
+                  "type": "text"
+                },
+                {
+                  "id": "halt",
+                  "title": "Sorun sunucunun kendisindeyse durdur",
+                  "calculate": "If ( not IsEmpty ( FilterValues ( If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; 3 ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; List ( \"MAIL_CONNECT\" ; \"MAIL_TLS\" ; \"MAIL_AUTH\" ; \"MAIL_TIMEOUT\" ; \"MAIL_ENGINE\" ) ) ) ; If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; \"\" )",
+                  "type": "text"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "title": "Günlükteki satır",
+              "calculate": "Let ( ~f = Case ( {steps.state} = \"send\" ; If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; {steps.state} = \"failed\" ; \"Adres eksik.\" ; \"\" ) ; JSONSetElement ( \"{}\" ; [ \"email\" ; {steps.who} ; JSONString ] ; [ \"status\" ; Case ( {steps.state} ≠ \"send\" ; {steps.state} ; IsEmpty ( ~f ) ; \"sent\" ; \"failed\" ) ; JSONString ] ; [ \"messageId\" ; If ( {steps.state} = \"send\" and IsEmpty ( ~f ) ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; \"\" ) ; JSONString ] ; [ \"error\" ; ~f ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~l = {steps.log} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & JSONGetElement ( ~l ; \"[\" & ~i & \"].status\" ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~h = {steps.before} & {steps.have} ] ; JSONSetElement ( \"{}\" ; [ \"sent\" ; ValueCount ( FilterValues ( ~k ; \"sent\" ) ) ; JSONNumber ] ; [ \"failed\" ; ValueCount ( FilterValues ( ~k ; \"failed\" ) ) ; JSONNumber ] ; [ \"skipped\" ; ValueCount ( FilterValues ( ~k ; \"skipped\" ) ) ; JSONNumber ] ; [ \"open\" ; ValueCount ( FilterValues ( ~k ; \"open\" ) ) ; JSONNumber ] ; [ \"stopped\" ; {steps.halt} ; JSONString ] ; [ \"done\" ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~h ) ; [ ~r = List ( ~r ; GetValue ( ~h ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) ; JSONString ] ; [ \"log\" ; If ( ~n = 0 ; \"[]\" ; ~l ) ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Serial\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; $empfaenger ; \"Einladung zum Sommerfest\" ; Vorlagen::Text )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "c79bec52d1286eaab466a6dcec10cac077c3e2d608fc9d6aec4c6d5bfe7e7966"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-draft",
+      "name": "Custom.Mail.Draft",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Taslağı posta kutusuna koy",
+      "description": "Hazır bir e-postayı ekleriyle birlikte posta kutusuna taslak olarak koyar. Bir kişi onu alıştığı e-posta programında denetler, gerekirse değiştirir ve oradan gönderir.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "imap",
+        "draft"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "imap",
+          "type": "json",
+          "description": "IMAP hesabı; parola yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Alıcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Metin, {{name}} veya {{offen | #,##0.00}} gibi yer tutucular da içerebilir"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konu ve metindeki yer tutucuların değerleri",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Ekler: yerel yollar, her satırda bir tane"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "kapsayıcı olarak ek bir dosya"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopya alıcısı"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Gizli kopya alıcısı"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Posta kutusundaki klasör; boş: taslaklar klasörü"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Tüm dosyalar var mı?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Dosyanın boyutu",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Dosya eksik mi?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Eksik dosyalar",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Ek eksikse durdur",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Şu dosyalar bulunamadı: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Ek\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Konuyu doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "message",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"keepBcc\" ; 1 ; JSONNumber ] )",
+          "type": "json"
+        },
+        {
+          "id": "folders",
+          "title": "Posta kutusunun klasörleri",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "params.folder"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[{\"name\":\"Drafts\",\"specialUse\":\"drafts\"}]}"
+          }
+        },
+        {
+          "id": "target",
+          "title": "Taslaklar klasörü",
+          "calculate": "If ( IsEmpty ( {params.folder} ) ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"drafts\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Drafts¶Entwürfe¶INBOX.Drafts¶INBOX/Drafts\" ) ; 1 ) ) ) ; {params.folder} )",
+          "type": "text"
+        },
+        {
+          "id": "names",
+          "title": "Klasörlerin adları",
+          "calculate": "If ( IsEmpty ( {params.folder} ) ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Klasör yoksa durdur",
+          "fail": {
+            "code": "NO_FOLDER",
+            "message": {
+              "template": "Posta kutusunda taslaklar için klasör yok. Lütfen klasörü belirtin: {steps.names}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.target"
+            }
+          }
+        },
+        {
+          "id": "built",
+          "title": "İletiyi hazırla",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Build",
+            "arguments": [
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "raw",
+          "title": "Dosya olarak ileti",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.built} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container"
+        },
+        {
+          "id": "filed",
+          "title": "Posta kutusuna koy",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "steps.target"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":[\"entwurf\",\"gelesen\"]}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"folder\" ; {steps.target} ; JSONString ] ; [ \"uid\" ; GetAsNumber ( JSONGetElement ( {steps.filed} ; \"uid\" ) ) ; JSONNumber ] ; [ \"messageId\" ; JSONGetElement ( {steps.built} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"size\" ; JSONGetElement ( {steps.built} ; \"size\" ) ; JSONNumber ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Draft\" ; $imapKonto ; \"erika@muster.example\" ; Kunden::EMail ; \"Ihr Angebot\" ; Vorlagen::Text ; $daten ; \"/Users/erika/Documents/Angebot.pdf\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "783260ac6d97823080ab06292f56c1abeb153e2f896079823f88bed990e377fd"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-invitation",
+      "name": "Custom.Mail.Invitation",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Etkinlik daveti gönder",
+      "description": "Bir etkinliğe davet eder: Outlook, Gmail ve Apple Mail, e-postayı kabul ve ret düğmeleriyle gösterir. Aynı kimlikle etkinlik daha sonra değiştirilebilir veya iptal edilebilir.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "ics",
+        "calendar"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "attendees",
+          "type": "text",
+          "description": "Katılımcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "description": "Başlık"
+        },
+        {
+          "name": "start",
+          "type": "timestamp",
+          "description": "Başlangıç"
+        },
+        {
+          "name": "end",
+          "type": "timestamp",
+          "required": false,
+          "default": "",
+          "description": "Bitiş; boş: bir saat sonra, tüm gün süren etkinliklerde aynı gün"
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Konum"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Açıklama"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "{{#if cancel}}Bu etkinlik iptal edildi{{else}}Davetlisiniz{{/if}}: {{title}}\n\nBaşlangıç: {{start | dd.MM.yyyy HH:mm}}\nBitiş: {{end | dd.MM.yyyy HH:mm}}{{#if location}}\nKonum: {{location}}{{/if}}{{#if description}}\n\n{{description}}{{/if}}",
+          "description": "Metin şablonu; yer tutucular: title, start, end, location, description, cancel"
+        },
+        {
+          "name": "allDay",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "tüm gün"
+        },
+        {
+          "name": "timezone",
+          "type": "text",
+          "required": false,
+          "default": "Europe/Berlin",
+          "description": "Saat dilimi, ör. Europe/Berlin, Europe/London veya UTC; boş: alıcının yerel saati"
+        },
+        {
+          "name": "reminder",
+          "type": "number",
+          "required": false,
+          "default": "",
+          "description": "Bu kadar dakika önce anımsatıcı; boş: yok"
+        },
+        {
+          "name": "uid",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Etkinliğin kimliği; boş: yeni"
+        },
+        {
+          "name": "revision",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Sürüm: her değişiklikte 1 artır"
+        },
+        {
+          "name": "cancel",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Etkinliği iptal et"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.attendees} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "offset",
+          "title": "Saat dilimini belirle",
+          "calculate": "Let ( ~z = {params.timezone} ; Case ( IsEmpty ( ~z ) or ~z = \"UTC\" ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Berlin Europe/Vienna Europe/Zurich Europe/Paris Europe/Rome Europe/Madrid Europe/Amsterdam Europe/Brussels Europe/Luxembourg Europe/Prague Europe/Warsaw Europe/Copenhagen Europe/Oslo Europe/Stockholm Europe/Budapest Europe/Bratislava Europe/Ljubljana Europe/Zagreb Europe/Belgrade Europe/Sarajevo Europe/Skopje Europe/Podgorica Europe/Tirane Europe/Malta Europe/Monaco Europe/Vaduz Europe/San_Marino Europe/Andorra Europe/Vatican Europe/Gibraltar Europe/Busingen\" ; \" \" ; ¶ ) ) ) ; 1 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/London Europe/Dublin Europe/Lisbon Atlantic/Canary Atlantic/Faroe Atlantic/Madeira\" ; \" \" ; ¶ ) ) ) ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Athens Europe/Helsinki Europe/Bucharest Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius Europe/Kyiv Europe/Mariehamn Asia/Nicosia\" ; \" \" ; ¶ ) ) ) ; 2 ; ~z = \"Europe/Istanbul\" ; 3 ; \"\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "zone",
+          "title": "Saat dilimi bilinmiyorsa durdur",
+          "fail": {
+            "code": "TIMEZONE",
+            "message": {
+              "template": "İş akışı bu saat dilimini tanımıyor: {params.timezone}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.offset"
+            }
+          }
+        },
+        {
+          "id": "until",
+          "title": "Etkinliğin bitişi",
+          "calculate": "If ( not IsEmpty ( {params.end} ) ; {params.end} ; {params.start} + If ( {params.allDay} ; 0 ; 3600 ) )",
+          "type": "timestamp"
+        },
+        {
+          "id": "order",
+          "title": "Bitiş başlangıçtan önceyse durdur",
+          "fail": {
+            "code": "ORDER",
+            "message": {
+              "template": "Bitiş başlangıçtan önce."
+            }
+          },
+          "when": {
+            "op": "lt",
+            "left": {
+              "ref": "steps.until"
+            },
+            "right": {
+              "ref": "params.start"
+            }
+          }
+        },
+        {
+          "id": "nouid",
+          "title": "Durdur: kimlik olmadan iptal",
+          "fail": {
+            "code": "UID_MISSING",
+            "message": {
+              "template": "İptal için davetin sonucundaki kimlik (uid) gerekir."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "params.cancel"
+                }
+              },
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.uid"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "uid",
+          "title": "Etkinliğin kimliği",
+          "calculate": "If ( IsEmpty ( {params.uid} ) ; Lower ( Get ( UUID ) ) ; Trim ( Substitute ( {params.uid} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "organizer",
+          "title": "Göndereni denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.from"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "badorganizer",
+          "title": "Gönderen yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Gönderen geçerli bir e-posta adresi değil: {params.from}"
+            }
+          },
+          "when": {
+            "op": "contains",
+            "left": {
+              "ref": "steps.organizer"
+            },
+            "right": "\"valid\":false"
+          }
+        },
+        {
+          "id": "guests",
+          "title": "Takvim için katılımcılar",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "guest",
+              "title": "Adresi oku",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "guestline",
+              "title": "Katılımcının satırı",
+              "calculate": "Let ( [ ~n = Substitute ( JSONGetElement ( {steps.guest} ; \"name\" ) ; \"\\\"\" ; \"'\" ) ; ~a = JSONGetElement ( {steps.guest} ; \"address\" ) ] ; \"ATTENDEE;CN=\\\"\" & If ( IsEmpty ( ~n ) ; ~a ; ~n ) & \"\\\";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:\" & ~a )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.guestline"
+          },
+          "type": "list"
+        },
+        {
+          "id": "text",
+          "title": "Dosyanın satırları",
+          "calculate": "Let ( [ ~z = {params.timezone} ; ~a = {params.start} ; ~e = {steps.until} ; ~o = {steps.offset} ; ~fest = IsEmpty ( ~z ) or ~z = \"UTC\" ; ~utc = GetAsTimestamp ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) ) ; ~p = Case ( {params.allDay} ; \";VALUE=DATE:\" ; ~fest ; \":\" ; \";TZID=\" & ~z & \":\" ) ; ~q = If ( not {params.allDay} and ~z = \"UTC\" ; \"Z\" ; \"\" ) ; ~on = Substitute ( JSONGetElement ( {steps.organizer} ; \"name\" ) ; \"\\\"\" ; \"'\" ) ; ~oa = JSONGetElement ( {steps.organizer} ; \"address\" ) ; ~std = \"+0\" & ~o & \"00\" ; ~dst = \"+0\" & ( ~o + 1 ) & \"00\" ; ~zone = Case ( ~fest or {params.allDay} ; \"\" ; ~o = 3 ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:STANDARD\" ; \"DTSTART:19700101T000000\" ; \"TZOFFSETFROM:+0300\" ; \"TZOFFSETTO:+0300\" ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:DAYLIGHT\" ; \"DTSTART:19700329T0\" & ( ~o + 1 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~std ; \"TZOFFSETTO:\" & ~dst ; \"END:DAYLIGHT\" ; \"BEGIN:STANDARD\" ; \"DTSTART:19701025T0\" & ( ~o + 2 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~dst ; \"TZOFFSETTO:\" & ~std ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) )  ] ; List ( \"BEGIN:VCALENDAR\" ; \"VERSION:2.0\" ; \"PRODID:-//M.Schall IT-Services//gFM Core//EN\" ; \"CALSCALE:GREGORIAN\" ; \"METHOD:\" & If ( {params.cancel} ; \"CANCEL\" ; \"REQUEST\" ) ; ~zone ; \"BEGIN:VEVENT\" ; \"UID:\" & Substitute ( {steps.uid} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; \"SEQUENCE:\" & Max ( 0 ; Int ( {params.revision} ) ) ; \"STATUS:\" & If ( {params.cancel} ; \"CANCELLED\" ; \"CONFIRMED\" ) ; \"DTSTAMP:\" & Let ( ~kz = ~utc ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & \"Z\" ; \"DTSTART\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~a ) ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~a ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; \"DTEND\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~e ) + 1 ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~e ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; \"ORGANIZER;CN=\\\"\" & If ( IsEmpty ( ~on ) ; ~oa ; ~on ) & \"\\\":mailto:\" & ~oa ; {steps.guests} ; \"SUMMARY:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; If ( IsEmpty ( {params.location} ) ; \"\" ; \"LOCATION:\" & Substitute ( {params.location} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( IsEmpty ( {params.description} ) ; \"\" ; \"DESCRIPTION:\" & Substitute ( {params.description} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( {params.allDay} ; \"TRANSP:TRANSPARENT\" ; \"\" ) ; If ( IsEmpty ( {params.reminder} ) or {params.cancel} ; \"\" ; List ( \"BEGIN:VALARM\" ; \"ACTION:DISPLAY\" ; \"DESCRIPTION:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; \"TRIGGER:-PT\" & Max ( 0 ; Int ( {params.reminder} ) ) & \"M\" ; \"END:VALARM\" ) ) ; \"END:VEVENT\" ; \"END:VCALENDAR\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "folded",
+          "title": "Uzun satırları böl",
+          "calculate": "Let ( [ ~l = {steps.text} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~k = While ( [ ~x = \"\" ; ~y = ~z ; ~v = \"\" ] ; not IsEmpty ( ~y ) ; [ ~c = Left ( ~y ; 73 ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 36 ) ; ~c ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 18 ) ; ~c ) ; ~x = ~x & ~v & ~c ; ~v = ¶ & \" \" ; ~y = Middle ( ~y ; Length ( ~c ) + 1 ; 999999 ) ] ; ~x ) ; ~r = ~r & ~k & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "values",
+          "title": "Şablon değerleri",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; {params.title} ; JSONString ] ; [ \"start\" ; Let ( [ ~isz = Int ( GetAsNumber ( {params.start} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"end\" ; Let ( [ ~isz = Int ( GetAsNumber ( {steps.until} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"location\" ; {params.location} ; JSONString ] ; [ \"description\" ; {params.description} ; JSONString ] ; [ \"cancel\" ; {params.cancel} ; JSONBoolean ] )",
+          "type": "json"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "If ( {params.cancel} ; \"İptal edildi:\" ; \"Davet:\" ) & \" \" & Trim ( Substitute ( {params.title} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "attachments",
+          "title": "İletinin takvim bölümü",
+          "calculate": "JSONSetElement ( \"[]\" ; [ \"[0].filename\" ; \"invite.ics\" ; JSONString ] ; [ \"[0].contentType\" ; \"text/calendar; method=\" & If ( {params.cancel} ; \"CANCEL\" ; \"REQUEST\" ) & \"; charset=UTF-8\" ; JSONString ] ; [ \"[0].base64\" ; Base64EncodeRFC ( 4648 ; TextEncode ( {steps.folded} ; \"utf-8\" ; 4 ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {steps.addresses} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] )",
+          "type": "json"
+        },
+        {
+          "id": "built",
+          "title": "İletiyi hazırla",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Build",
+            "arguments": [
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "raw",
+          "title": "Metnin ikinci sürümü olarak takvim bölümü",
+          "calculate": "Let ( [ ~t = Substitute ( Base64Decode ( JSONGetElement ( {steps.built} ; \"raw\" ) ) ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~t = Substitute ( ~t ; [ \"Content-Type: multipart/mixed;\" ; \"Content-Type: multipart/alternative;\" ] ; [ \"Content-Disposition: attachment; filename=\" & Char ( 34 ) & \"invite.ics\" & Char ( 34 ) & ¶ ; \"\" ] ) ] ; Base64Decode ( Base64Encode ( TextEncode ( ~t ; \"utf-8\" ; 4 ) ) ; \"mail.eml\" ) )",
+          "type": "container"
+        },
+        {
+          "id": "envelope",
+          "title": "Zarf",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"envelope.from\" ; JSONGetElement ( {steps.organizer} ; \"address\" ) ; JSONString ] ; [ \"envelope.to\" ; JSONGetElement ( {steps.built} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              {
+                "ref": "steps.envelope"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"uid\" ; {steps.uid} ; JSONString ] ; [ \"revision\" ; Max ( 0 ; Int ( {params.revision} ) ) ; JSONNumber ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Invitation\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; \"max@example.com\" ; \"Projektbesprechung\" ; Termine::Beginn ; Termine::Ende ; \"Besprechungsraum 2\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "3cb08514e654d5a9f21306ce6de772644c7aef65dbecf9e3f33ce15e3616392c"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-cleanrecipients",
+      "name": "Custom.Mail.CleanRecipients",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Alıcı listesini temizle",
+      "description": "Herhangi bir biçimde yazılmış listeyi tek tek adreslere ayırır, yinelenen ve engellenen adresleri çıkarır ve her geçersiz adres için nedenini belirtir.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "address",
+        "duplicates"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "recipients",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Satır sonu, noktalı virgül veya virgülle ayrılmış adresler; “Max Beispiel <max@example.com>” de olabilir"
+        },
+        {
+          "name": "blocked",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "engellenen adresler veya @example.com gibi tüm alan adları, her satırda bir tane"
+        }
+      ],
+      "steps": [
+        {
+          "id": "entries",
+          "title": "Tek tek girdiler",
+          "calculate": "Let ( [ ~al = Substitute ( {params.recipients} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "blocked",
+          "title": "Arama için engelleme listesi",
+          "calculate": "Lower ( ¶ & Substitute ( {params.blocked} ; \" \" ; \"\" ) & ¶ )",
+          "type": "text"
+        },
+        {
+          "id": "checked_count",
+          "title": "Sayı",
+          "calculate": "If ( IsEmpty ( {steps.entries} ) ; 0 ; ValueCount ( {steps.entries} ) )",
+          "type": "number"
+        },
+        {
+          "id": "checked",
+          "title": "Her girdiyi denetle",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.checked_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "one",
+              "title": "Girdi",
+              "calculate": "GetValue ( {steps.entries} ; {loop.index} )",
+              "type": "text"
+            },
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "steps.one"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi sınıflandır",
+              "calculate": "Let ( [ ~c = {steps.check} ; ~a = JSONGetElement ( ~c ; \"display\" ) ; ~k = Lower ( ~a ) ; ~d = Middle ( ~k ; Position ( ~k ; \"@\" ; Length ( ~k ) ; -1 ) ; 999 ) ; ~art = Case ( not JSONGetElement ( ~c ; \"valid\" ) ; \"invalid\" ; Position ( {steps.blocked} ; ¶ & ~k & ¶ ; 1 ; 1 ) or Position ( {steps.blocked} ; ¶ & ~d & ¶ ; 1 ; 1 ) ; \"blocked\" ; Position ( ¶ & {steps.seen} ; ¶ & ~k & ¶ ; 1 ; 1 ) ; \"duplicate\" ; \"ok\" ) ] ; If ( ~art = \"ok\" ; JSONSetElement ( \"{}\" ; [ \"address\" ; ~a ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~c ; \"name\" ) ; JSONString ] ) ; JSONSetElement ( \"{}\" ; [ \"entry\" ; {steps.one} ; JSONString ] ; [ \"kind\" ; ~art ; JSONString ] ; [ \"reason\" ; Case ( ~art = \"invalid\" ; JSONGetElement ( ~c ; \"reason\" ) ; ~art = \"blocked\" ; \"Adres engelleme listesinde.\" ; \"Adres listede zaten var.\" ) ; JSONString ] ) ) )",
+              "type": "json"
+            },
+            {
+              "id": "seen",
+              "title": "Adresi sakla",
+              "calculate": "{steps.seen} & Lower ( JSONGetElement ( {steps.check} ; \"display\" ) ) & ¶",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~x = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~a = JSONGetElement ( ~e ; \"address\" ) ; ~ok = not IsEmpty ( ~a ) ; ~g = If ( ~ok ; ~g & ~e & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~e & \",\" ) ; ~x = If ( ~ok ; List ( ~x ; ~a ) ; ~x ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"count\" ; ValueCount ( ~x ) ; JSONNumber ] ; [ \"text\" ; ~x ; JSONString ] ; [ \"valid\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ) ) ] ; ~t )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.CleanRecipients\" ; Verteiler::Adressen ; Verteiler::Abgemeldet ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "1acda74e4e2123f09be9f96334f335f2d6d8482fc4e04479f5a9e796b65e618e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-largeattachment",
+      "name": "Custom.Mail.LargeAttachment",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Bağlantı olarak büyük ekler",
+      "description": "Küçük dosyaları ekler, büyükleri SFTP ile web alanınıza yükler. E-postada bunun yerine tahmin edilemeyen bir ada sahip bir bağlantı yer alır. Ücretsiz BaseElements eklentisi gerekir.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "sftp",
+        "link",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Alıcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Metin, yer tutucular da içerebilir; {{links}} bağlantıların yeridir, yoksa sonda yer alırlar"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "description": "Ekler: yerel yollar, her satırda bir tane"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Sunucudaki klasör, ör. sftp://server.example.com/www/dateien/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Kullanıcı adı"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Parola; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "description": "Bu klasörün web adresi, ör. https://www.example.com/dateien/"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "tüm ekler için toplam en çok bu kadar MB"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konu ve metindeki yer tutucuların değerleri",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopya alıcısı"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Gizli kopya alıcısı"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "SFTP sunucusunun MD5 parmak izi, iki nokta olmadan 32 karakter; boş: denetleme"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 240,
+          "description": "aktarım için en çok bu kadar saniye"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "şifrelenmemiş FTP’ye de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres sftp:// veya ftps:// ile başlamıyor. Şifreleme olmadan parola ağda açık gider."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Sunucudaki klasör",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "linkbase",
+          "title": "Eğik çizgili web adresi",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.link} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badlink",
+          "title": "Web adresi yoksa durdur",
+          "fail": {
+            "code": "LINK",
+            "message": {
+              "template": "Web adresi https:// ile başlamalı."
+            }
+          },
+          "when": {
+            "not": {
+              "or": [
+                {
+                  "op": "startsWith",
+                  "left": {
+                    "ref": "steps.linkbase"
+                  },
+                  "right": "https://"
+                },
+                {
+                  "and": [
+                    {
+                      "op": "isTrue",
+                      "left": {
+                        "ref": "params.unencrypted"
+                      }
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.linkbase"
+                      },
+                      "right": "http://"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "plan_count",
+          "title": "Sayı",
+          "calculate": "If ( IsEmpty ( {steps.paths} ) ; 0 ; ValueCount ( {steps.paths} ) )",
+          "type": "number"
+        },
+        {
+          "id": "plan",
+          "title": "Ek mi, bağlantı mı?",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.plan_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "one",
+              "title": "Girdi",
+              "calculate": "GetValue ( {steps.paths} ; {loop.index} )",
+              "type": "text"
+            },
+            {
+              "id": "size",
+              "title": "Dosyanın boyutu",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "steps.one"
+                  }
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "fits",
+              "title": "E-postaya hâlâ sığıyor mu?",
+              "calculate": "0 + {steps.total} + {steps.size} ≤ {params.limit} * 1048576",
+              "type": "boolean"
+            },
+            {
+              "id": "total",
+              "title": "Eklerin toplam boyutu",
+              "calculate": "0 + {steps.total} + If ( {steps.fits} ; {steps.size} ; 0 )",
+              "type": "number"
+            },
+            {
+              "id": "planned",
+              "title": "Girdiyi oluştur",
+              "calculate": "Let ( [ ~n = Let ( [ ~p = Substitute ( {steps.one} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~u = Left ( Lower ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) ; \"SHA256\" ) ) ) ; 24 ) & \"-\" & Substitute ( ~n ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ] ; JSONSetElement ( \"{}\" ; [ \"path\" ; {steps.one} ; JSONString ] ; [ \"filename\" ; ~n ; JSONString ] ; [ \"attached\" ; {steps.fits} ; JSONBoolean ] ; [ \"size\" ; {steps.size} ; JSONNumber ] ; [ \"remote\" ; If ( {steps.fits} ; \"\" ; ~u ) ; JSONString ] ; [ \"url\" ; If ( {steps.fits} ; \"\" ; {steps.linkbase} & GetAsURLEncoded ( ~u ) ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.planned"
+          },
+          "type": "json"
+        },
+        {
+          "id": "split",
+          "title": "Ekleri ve bağlantıları ayır",
+          "calculate": "Let ( [ ~l = {steps.plan} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~x = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~a = JSONGetElement ( ~e ; \"attached\" ) ; ~g = If ( ~a ; ~g & JSONSetElement ( \"{}\" ; [ \"filename\" ; JSONGetElement ( ~e ; \"filename\" ) ; JSONString ] ; [ \"path\" ; JSONGetElement ( ~e ; \"path\" ) ; JSONString ] ) & \",\" ; ~g ) ; ~b = If ( ~a ; ~b ; ~b & ~e & \",\" ) ; ~x = If ( ~a ; ~x ; List ( ~x ; JSONGetElement ( ~e ; \"filename\" ) & \" (\" & Max ( 1 ; Round ( JSONGetElement ( ~e ; \"size\" ) / 1048576 ; 0 ) ) & \" MB)\" ; JSONGetElement ( ~e ; \"url\" ) ) ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"attachments\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"uploads\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"text\" ; ~x ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "JSONGetElement ( {steps.split} ; \"attachments\" )",
+          "type": "json"
+        },
+        {
+          "id": "uploads",
+          "title": "Web alanı için dosyalar",
+          "calculate": "JSONGetElement ( {steps.split} ; \"uploads\" )",
+          "type": "json"
+        },
+        {
+          "id": "linktext",
+          "title": "Bağlantıları içeren metin",
+          "calculate": "Let ( ~t = JSONGetElement ( {steps.split} ; \"text\" ) ; If ( IsEmpty ( ~t ) ; \"\" ; \"Lütfen bu dosyaları buradan indirin:\" & ¶ & ~t ) )",
+          "type": "text"
+        },
+        {
+          "id": "values",
+          "title": "Şablon değerleri",
+          "calculate": "JSONSetElement ( {params.data} ; \"links\" ; {steps.linktext} ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "template",
+          "title": "Bağlantıların yeri",
+          "calculate": "If ( PatternCount ( {params.text} ; \"links}}\" ) or IsEmpty ( {steps.linktext} ) ; {params.text} ; {params.text} & ¶ & ¶ & \"{{\" & \"links}}\" )",
+          "type": "text"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Konuyu doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "steps.template"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; Max ( 5 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "needed",
+          "title": "Sunucuya yüklenecek bir şey var mı?",
+          "calculate": "not IsEmpty ( {steps.linktext} )",
+          "type": "boolean"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.needed"
+            }
+          }
+        },
+        {
+          "id": "transfer",
+          "title": "Büyük dosyaları yükle",
+          "if": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.needed"
+            }
+          },
+          "then": [
+            {
+              "id": "language",
+              "title": "BaseElements işlev adları: İngilizce veya Almanca",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "setoptions_en",
+                  "title": "Aktarımı ayarla",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_en",
+                      "title": "Ayarın değeri",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_en",
+                      "title": "Ayarı uygula",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlSetOption",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "id": "reset_de",
+                  "title": "Aktarım seçeneklerini sıfırla",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                },
+                {
+                  "id": "setoptions_de",
+                  "title": "Aktarımı ayarla",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_de",
+                      "title": "Ayarın değeri",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_de",
+                      "title": "Ayarı uygula",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_OptionSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "uploaded",
+              "title": "Her dosyayı yükle",
+              "forEach": {
+                "ref": "steps.uploads"
+              },
+              "steps": [
+                {
+                  "id": "target",
+                  "title": "Hedef adres",
+                  "calculate": "{steps.base} & GetAsURLEncoded ( JSONGetElement ( {loop.item} ; \"remote\" ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "local",
+                  "title": "Dosya",
+                  "calculate": "JSONGetElement ( {loop.item} ; \"path\" )",
+                  "type": "text"
+                },
+                {
+                  "id": "onefile",
+                  "title": "BaseElements işlev adları: İngilizce veya Almanca",
+                  "if": {
+                    "op": "ne",
+                    "left": {
+                      "ref": "steps.reset"
+                    },
+                    "right": "DE"
+                  },
+                  "then": [
+                    {
+                      "id": "upload_en",
+                      "title": "Dosyayı yükle",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_FTP_UploadFile",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          },
+                          {
+                            "ref": "steps.local"
+                          },
+                          {
+                            "ref": "params.user"
+                          },
+                          {
+                            "ref": "params.password"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read",
+                          "write"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": "TEST"
+                      }
+                    },
+                    {
+                      "id": "curl_en",
+                      "title": "Hata numarası",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_GetLastError",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.upload_en"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    }
+                  ],
+                  "else": [
+                    {
+                      "id": "upload_de",
+                      "title": "Dosyayı yükle",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_FTP_HochladenDatei",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          },
+                          {
+                            "ref": "steps.local"
+                          },
+                          {
+                            "ref": "params.user"
+                          },
+                          {
+                            "ref": "params.password"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read",
+                          "write"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": "TEST"
+                      }
+                    },
+                    {
+                      "id": "curl_de",
+                      "title": "Hata numarası",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HoleLetzeFehlerNr",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.upload_de"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "code",
+                  "title": "Aktarımın hata numarası",
+                  "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+                  "type": "number"
+                },
+                {
+                  "id": "why",
+                  "title": "Nedenin açıklaması",
+                  "calculate": "If ( {steps.upload_en} & {steps.upload_de} = \"?\" and {steps.code} = 0 ; \"Aktarım başarısız oldu.\" ; Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "notsent",
+                  "title": "Dosyasız bir e-posta gitmeden durdur",
+                  "fail": {
+                    "code": "UPLOAD_FAILED",
+                    "message": {
+                      "template": "{steps.why} ({steps.local})"
+                    }
+                  },
+                  "when": {
+                    "op": "isNotEmpty",
+                    "left": {
+                      "ref": "steps.why"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "message",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"attached\" ; Let ( ~z = {steps.attachments} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"links\" ; {steps.uploads} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.LargeAttachment\" ; $smtpKonto ; \"erika@muster.example\" ; Kunden::EMail ; \"Ihre Druckdaten\" ; Vorlagen::Text ; $dateien ; \"sftp://server.example.com/www/dateien/\" ; \"muster\" ; $kennwort ; \"https://www.example.com/dateien/\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "773460e582eb97e855549540deb182305d1ee9efcfbd1eb84de1c131598353a8"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-branded",
+      "name": "Custom.Mail.Branded",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Logolu HTML e-posta",
+      "description": "Düz metinden logolu, imzalı ve istenirse düğmeli, tasarlanmış bir e-posta oluşturur. Metin sürümü her zaman eklenir, logo da e-postanın içindedir; böylece sonradan hiçbir şey yüklenmez.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "html",
+        "logo"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Alıcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Metin, {{name}} veya {{offen | #,##0.00}} gibi yer tutucular da içerebilir"
+        },
+        {
+          "name": "logo",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "Kapsayıcı veya yol olarak logo, PNG veya JPEG"
+        },
+        {
+          "name": "signature",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "İmza, birden fazla satır olabilir"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konu ve metindeki yer tutucuların değerleri",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "buttonText",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Düğmenin metni; boş: yok"
+        },
+        {
+          "name": "buttonUrl",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Düğmenin web adresi"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "required": false,
+          "default": "#1F4E79",
+          "description": "Çizgi ve düğme rengi"
+        },
+        {
+          "name": "logoWidth",
+          "type": "number",
+          "required": false,
+          "default": 180,
+          "description": "Logonun genişliği, piksel olarak"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Ekler: yerel yollar, her satırda bir tane"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "kapsayıcı olarak ek bir dosya"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopya alıcısı"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Gizli kopya alıcısı"
+        },
+        {
+          "name": "replyTo",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Yanıt adresi; boş: gönderen"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Boş satırlar olmadan yollar",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Tüm dosyalar var mı?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Dosyanın boyutu",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Dosya eksik mi?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Eksik dosyalar",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Ek eksikse durdur",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Şu dosyalar bulunamadı: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Ek\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Konuyu doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "link",
+          "title": "Düğmenin hedefi",
+          "calculate": "If ( IsEmpty ( {params.buttonText} ) ; \"\" ; Trim ( {params.buttonUrl} ) )",
+          "type": "text"
+        },
+        {
+          "id": "badlink",
+          "title": "Web adresi yanlışsa durdur",
+          "fail": {
+            "code": "LINK",
+            "message": {
+              "template": "Web adresi https://, http:// veya mailto: ile başlamalı."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.buttonText"
+                }
+              },
+              {
+                "not": {
+                  "or": [
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "https://"
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "http://"
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "mailto:"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.logo} ; \"storageType\" ) = \"Text\" and not IsEmpty ( {params.logo} )",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Logoyu oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.logo"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "image",
+          "title": "Logoyu hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.logo} )",
+          "type": "container"
+        },
+        {
+          "id": "hasimage",
+          "title": "Logo var mı?",
+          "calculate": "not IsEmpty ( {steps.image} )",
+          "type": "boolean"
+        },
+        {
+          "id": "color",
+          "title": "Rengi denetle",
+          "calculate": "Let ( ~c = Filter ( Upper ( {params.color} ) ; \"0123456789ABCDEF\" ) ; \"#\" & If ( Length ( ~c ) = 6 ; ~c ; \"1F4E79\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "html",
+          "title": "HTML sürümü",
+          "calculate": "Let ( [ ~q = Char ( 34 ) ; ~t = Substitute ( {steps.body} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~t = \"<p style=\" & ~q & \"margin:0 0 16px\" & ~q & \">\" & Substitute ( ~t ; [ ¶ & ¶ & ¶ ; ¶ & ¶ ] ; [ ¶ & ¶ ; \"</p><p style=\" & ~q & \"margin:0 0 16px\" & ~q & \">\" ] ; [ ¶ ; \"<br>\" ] ) & \"</p>\" ; ~s = Substitute ( Substitute ( {params.signature} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ¶ ; \"<br>\" ) ; ~w = Max ( 40 ; Min ( 560 ; Int ( {params.logoWidth} ) ) ) ; ~h = \"<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'></head><body style='margin:0;padding:0;background:#F3F4F6'><table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:#F3F4F6'><tr><td align='center' style='padding:24px 12px'><table role='presentation' width='600' cellpadding='0' cellspacing='0' style='width:100%;max-width:600px;background:#FFFFFF;border-top:4px solid \" & {steps.color} & \"'>\" ; ~h = ~h & If ( {steps.hasimage} ; \"<tr><td style='padding:24px 32px 0'><img src='cid:logo' width='\" & ~w & \"' alt='' style='display:block;width:\" & ~w & \"px;max-width:100%;height:auto;border:0'></td></tr>\" ; \"\" ) & \"<tr><td style='padding:24px 32px 8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1F2937'>\" ; ~b = If ( IsEmpty ( {params.buttonText} ) ; \"\" ; \"<p style=\" & ~q & \"margin:8px 0 24px\" & ~q & \"><a href=\" & ~q & Substitute ( {steps.link} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & ~q & \" style=\" & ~q & \"display:inline-block;padding:12px 24px;background:\" & {steps.color} & \";color:#FFFFFF;text-decoration:none;border-radius:4px\" & ~q & \">\" & Substitute ( {params.buttonText} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & \"</a></p>\" ) ; ~f = If ( IsEmpty ( ~s ) ; \"\" ; \"<tr><td style='padding:16px 32px 24px;border-top:1px solid #E5E7EB;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#6B7280'>\" & ~s & \"</td></tr>\" ) ] ; ~h & ~t & ~b & \"</td></tr>\" & ~f & \"</table></td></tr></table></body></html>\" )",
+          "type": "text"
+        },
+        {
+          "id": "plain",
+          "title": "Metin sürümü",
+          "calculate": "{steps.body} & If ( IsEmpty ( {params.buttonText} ) ; \"\" ; ¶ & ¶ & {params.buttonText} & \": \" & {steps.link} ) & If ( IsEmpty ( {params.signature} ) ; \"\" ; ¶ & ¶ & \"-- \" & ¶ & {params.signature} )",
+          "type": "text"
+        },
+        {
+          "id": "parts",
+          "title": "Logoyu eklere kat",
+          "calculate": "If ( {steps.hasimage} ; Let ( [ ~a = {steps.attachments} ; ~l = JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( {steps.image} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"logo.png\" ; ~n ) ) ; JSONString ] ; [ \"contentId\" ; \"logo\" ; JSONString ] ; [ \"inline\" ; True ; JSONBoolean ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; {steps.image} ) ; JSONString ] ) ] ; \"[\" & ~l & If ( ~a = \"[]\" ; \"\" ; \",\" ) & Middle ( ~a ; 2 ; Length ( ~a ) ) ) ; {steps.attachments} )",
+          "type": "json"
+        },
+        {
+          "id": "messagebase",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.plain} ; JSONString ] ; [ \"attachments\" ; {steps.parts} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"html\" ; {steps.html} ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Yanıt adresini ekle",
+          "calculate": "If ( IsEmpty ( {params.replyTo} ) ; {steps.messagebase} ; JSONSetElement ( {steps.messagebase} ; \"replyTo\" ; {params.replyTo} ; JSONString ) )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Branded\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; Kunden::EMail ; \"Ihr Zugang\" ; Vorlagen::Text ; Firma::Logo ; Firma::Signatur )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "6f7c5297e434b500a9eda7d94bca49cd6be7f7c92ea8a7c5a010d0e962847be9"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-protectedpdf",
+      "name": "Custom.Mail.ProtectedPDF",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Parolalı PDF gönder",
+      "description": "PDF’i AES-256 ile şifreler, gönderir ve parolayı döndürür; böylece parolayı başka bir yoldan, ör. telefonla iletebilirsiniz. Parola e-postada hiçbir zaman yer almaz. DynaPDF Lite’lı MBS gerekir.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "encryption",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Gönderen, ör. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Alıcılar, birden fazlaysa noktalı virgül veya satır sonuyla ayrılmış"
+        },
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak PDF"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Konu, yer tutucular da içerebilir"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "Merhaba,\n\nkorumalı bir belge ektedir. Parolayı size ayrıca bildireceğiz.\n\nSaygılarımızla",
+          "description": "Metin, yer tutucular da içerebilir; parola buraya yazılmamalıdır"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Açma parolası; boş: yeni bir parola"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konu ve metindeki yer tutucuların değerleri",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Sonuç dosyasının adı; boş: kaynak dosyadaki gibi"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopya alıcısı"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Gizli kopya alıcısı"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Tüm alıcılar",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Alıcı yoksa durdur",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Alıcı belirtilmedi."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Her adresi denetle",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Adresi denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Adres hatası",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Geçersiz adresler",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Adres yanlışsa durdur",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Geçersiz e-posta adresleri: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "openpass",
+          "title": "Açma parolası",
+          "calculate": "If ( IsEmpty ( {params.password} ) ; Let ( [ ~h = Upper ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) & \"a\" ; \"SHA256\" ) ) ) ; ~z = \"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789\" ; ~n = Length ( ~z ) ; ~x = \"0123456789ABCDEF\" ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < 14 ; [ ~w = While ( [ ~k = 1 ; ~v = 0 ] ; ~k ≤ 4 ; [ ~v = 16 * ~v + Position ( ~x ; Middle ( ~h ; 4 * ~i + ~k ; 1 ) ; 1 ; 1 ) - 1 ; ~k = ~k + 1 ] ; ~v ) ; ~r = ~r & Middle ( ~z ; Mod ( ~w ; ~n ) + 1 ; 1 ) ; ~i = ~i + 1 ] ; ~r ) ) ; {params.password} )",
+          "type": "text"
+        },
+        {
+          "id": "ownerpass",
+          "title": "Kısıtlamalar için parola",
+          "calculate": "Let ( [ ~h = Upper ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) & \"b\" ; \"SHA256\" ) ) ) ; ~z = \"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789\" ; ~n = Length ( ~z ) ; ~x = \"0123456789ABCDEF\" ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < 14 ; [ ~w = While ( [ ~k = 1 ; ~v = 0 ] ; ~k ≤ 4 ; [ ~v = 16 * ~v + Position ( ~x ; Middle ( ~h ; 4 * ~i + ~k ; 1 ) ; 1 ; 1 ) - 1 ; ~k = ~k + 1 ] ; ~v ) ; ~r = ~r & Middle ( ~z ; Mod ( ~w ; ~n ) + 1 ; 1 ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badpassword",
+          "title": "Parolaları denetle",
+          "calculate": "Let ( ~k = {steps.ownerpass} & {steps.openpass} ; Exact ( {steps.ownerpass} ; {steps.openpass} ) or not Exact ( Filter ( ~k ; \" !#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz|~`\" & Char ( 34 ) & Char ( 39 ) & Char ( 92 ) & Char ( 123 ) & Char ( 125 ) ) ; ~k ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "password",
+          "title": "Parolalar uygun değilse durdur",
+          "fail": {
+            "code": "PASSWORD_INVALID",
+            "message": {
+              "template": "Kısıtlama parolası, açma parolasından farklı olmalıdır. Türkçeye özgü karakterler dışındaki harfler, rakamlar ve yaygın noktalama işaretleri kullanılabilir."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.badpassword"
+            }
+          }
+        },
+        {
+          "id": "rawsubject",
+          "title": "Konuyu doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Tek satırda konu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Metni doldur",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"de\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "leak",
+          "title": "Parola e-postada mı?",
+          "calculate": "PatternCount ( {steps.subject} & ¶ & {steps.body} ; {steps.openpass} ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "inmail",
+          "title": "Parola e-postadaysa durdur",
+          "fail": {
+            "code": "PASSWORD_IN_MAIL",
+            "message": {
+              "template": "Parola konuda veya metinde yer alıyor. Lütfen başka bir yoldan iletin."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.leak"
+            }
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "PDF’i oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "PDF’i hazırla",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Kaynak dosyanın adı",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Belge\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "PDF’i denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Sayfa sayısı",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Sonuç dosyasının adı",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF başlatıldı mı?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "DynaPDF yoksa durdur",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF başlatılmadı. Çözüm, açılışta bir kez yol ve lisansla DynaPDF.Initialize işlevini çağırmalıdır (MBS eklentisi)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "DynaPDF belgesi oluştur",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "PDF’i aç",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Sayfaları aktar",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "flags",
+          "title": "Kısıtlamalar",
+          "calculate": "0",
+          "type": "number"
+        },
+        {
+          "id": "encrypt",
+          "title": "Şifrelemeyi ayarla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EnableEncryption",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.openpass"
+              },
+              {
+                "ref": "steps.ownerpass"
+              },
+              "AES256",
+              {
+                "ref": "steps.flags"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "PDF’i tamamla",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "verify",
+          "title": "PDF şifreli mi?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "onError": {
+            "value": "encrypted"
+          }
+        },
+        {
+          "id": "unprotected",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "PDF şifrelenmedi."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.verify"
+            },
+            "right": "encrypted"
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Ekleri bir araya getir",
+          "calculate": "JSONSetElement ( \"[]\" ; [ \"[0].filename\" ; {steps.file} ; JSONString ] ; [ \"[0].base64\" ; Base64EncodeRFC ( 4648 ; {steps.result} ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "İletiyi oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "İletiyi gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "summary",
+          "title": "Sonucu oluştur",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"password\" ; {steps.openpass} ; JSONString ] ; [ \"filename\" ; {steps.file} ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.summary"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.ProtectedPDF\" ; $smtpKonto ; \"erika@muster.example\" ; Kunden::EMail ; Verträge::PDF ; \"Ihr Vertrag\" ) ; \"password\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "92c303014576a5d5295228ed125353e51c7c94c54917a194852bd5bcfe705f8f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-testaccount",
+      "name": "Custom.Mail.TestAccount",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "E-posta hesabını denetle",
+      "description": "Gönderme ve alma için kimlik bilgilerini denetler, kendi adresinize bir deneme e-postası gönderir ve Gönderilmiş, Taslaklar ve Çöp Kutusu klasörlerini bulur. İş akışı her hatayı bir öneriyle açıklar.",
+      "categories": [
+        "E-posta"
+      ],
+      "tags": [
+        "mail",
+        "diagnostics",
+        "imap"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Mail.Send’deki gibi SMTP hesabı; parola yalnızca burada, iş akışında asla",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "address",
+          "type": "text",
+          "description": "kendi adresiniz; deneme e-postası oraya gider"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "IMAP hesabı; boş: yalnızca göndermeyi denetle"
+        },
+        {
+          "name": "send",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Deneme e-postası gönder"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "Adresi denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.address"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "good",
+          "title": "Adres geçerli mi?",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.check} ; \"valid\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "message",
+          "title": "Deneme e-postası",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.address} ; JSONString ] ; [ \"to\" ; {params.address} ; JSONString ] ; [ \"subject\" ; \"gFM Core deneme e-postası\" ; JSONString ] ; [ \"text\" ; \"Gönderme çalışıyor. Bu iletiyi silebilirsiniz.\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Deneme e-postası gönder",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              },
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "params.send"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "hasimap",
+          "title": "IMAP hesabı belirtildi mi?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {params.imap} ; \"host\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "folders",
+          "title": "Posta kutusunun klasörleri",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.hasimap"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[]}"
+          }
+        },
+        {
+          "id": "imapok",
+          "title": "Posta kutusunda oturum açıldı mı?",
+          "calculate": "{steps.hasimap} and Left ( {steps.folders} ; 2 ) ≠ \"! \"",
+          "type": "boolean"
+        },
+        {
+          "id": "inbox",
+          "title": "Gelen kutusu",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Status",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              "INBOX"
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.imapok"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"exists\":0,\"unseen\":0}"
+          }
+        },
+        {
+          "id": "drafts",
+          "title": "Taslaklar klasörü",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"drafts\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Drafts¶Entwürfe¶INBOX.Drafts¶INBOX/Drafts\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "trash",
+          "title": "Çöp kutusu",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"trash\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Trash¶Papierkorb¶Deleted Items¶Deleted Messages¶Gelöschte Elemente¶INBOX.Trash¶INBOX/Trash\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "sentfolder",
+          "title": "Gönderilen iletiler klasörü",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"sent\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Sent¶Gesendet¶Sent Items¶Sent Messages¶Gesendete Elemente¶Gesendete Objekte¶INBOX.Sent¶INBOX/Sent\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "lines",
+          "title": "Denetimler",
+          "calculate": "Let ( [ ~e = Char ( 9 ) ; ~offen = \"Bağlantı şifreli değil. Parola ağda açık gider.\" ; ~u = JSONGetElement ( {params.smtp} ; \"security\" ) = \"none\" and not IsEmpty ( JSONGetElement ( {params.smtp} ; \"user\" ) ) ; ~v = JSONGetElement ( {params.imap} ; \"security\" ) = \"none\" ] ; List ( \"address\" & ~e & {steps.good} & ~e & If ( {steps.good} ; \"Adres doğru yazılmış.\" ; \"Adres geçersiz:\" & \" \" & JSONGetElement ( {steps.check} ; \"reason\" ) ) ; If ( {params.send} and {steps.good} ; \"smtp\" & ~e & ( Left ( {steps.sent} ; 2 ) ≠ \"! \" ) & ~e & If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Let ( [ ~k = If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Middle ( {steps.sent} ; 3 ; Position ( {steps.sent} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; ~m = If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Middle ( {steps.sent} ; Position ( {steps.sent} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ] ; Case ( IsEmpty ( ~k ) ; \"\" ; ~k = \"MAIL_POLICY\" ; \"gFM Core test modunda veya mail-policy.json ilkesi bu sunucuyu ya da alıcıyı engelliyor.\" ; ~k = \"MAIL_CONNECT\" ; \"Sunucuya erişilemiyor. Lütfen adı ve bağlantı noktasını denetleyin; neden bir güvenlik duvarı da olabilir.\" ; ~k = \"MAIL_TLS\" ; \"Şifreleme uyuşmuyor. Lütfen security değerini denetleyin: 465, 993 ve 995 için tls, 587 ve 143 için starttls.\" ; ~k = \"MAIL_AUTH\" ; \"Oturum açma reddedildi. Lütfen kullanıcı adını ve parolayı denetleyin. Bazı sağlayıcılar uygulama parolası veya OAuth2 ister.\" ; ~k = \"MAIL_TIMEOUT\" ; \"Sunucu yanıt vermiyor. Çoğu zaman bağlantı noktası yanlıştır veya şifreleme çok erken başlıyordur.\" ; ~k = \"MAIL_REJECTED\" ; \"Sunucu göndereni veya alıcıyı kabul etmiyor. Gönderen çoğunlukla hesaba ait olmalıdır.\" ; ~k = \"MAIL_INVALID_REQUEST\" ; \"Hesap bilgileri eksik.\" ; \"Sunucu bir hata bildiriyor.\" ) & If ( IsEmpty ( ~m ) ; \"\" ; \" [\" & ~m & \"]\" ) ) ; \"Deneme e-postası gönderildi.\" ) ; \"\" ) ; If ( ~u ; \"smtpSecurity\" & ~e & 0 & ~e & ~offen ; \"\" ) ; If ( {steps.hasimap} ; \"imap\" & ~e & {steps.imapok} & ~e & If ( {steps.imapok} ; \"Posta kutusunda oturum açma çalışıyor.\" & \" \" & JSONGetElement ( {steps.inbox} ; \"exists\" ) & \" / \" & JSONGetElement ( {steps.inbox} ; \"unseen\" ) & \" \" & \"ileti gelen kutusunda, toplam ve okunmamış\" ; Let ( [ ~k = If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; 3 ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; ~m = If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ] ; Case ( IsEmpty ( ~k ) ; \"\" ; ~k = \"MAIL_POLICY\" ; \"gFM Core test modunda veya mail-policy.json ilkesi bu sunucuyu ya da alıcıyı engelliyor.\" ; ~k = \"MAIL_CONNECT\" ; \"Sunucuya erişilemiyor. Lütfen adı ve bağlantı noktasını denetleyin; neden bir güvenlik duvarı da olabilir.\" ; ~k = \"MAIL_TLS\" ; \"Şifreleme uyuşmuyor. Lütfen security değerini denetleyin: 465, 993 ve 995 için tls, 587 ve 143 için starttls.\" ; ~k = \"MAIL_AUTH\" ; \"Oturum açma reddedildi. Lütfen kullanıcı adını ve parolayı denetleyin. Bazı sağlayıcılar uygulama parolası veya OAuth2 ister.\" ; ~k = \"MAIL_TIMEOUT\" ; \"Sunucu yanıt vermiyor. Çoğu zaman bağlantı noktası yanlıştır veya şifreleme çok erken başlıyordur.\" ; ~k = \"MAIL_REJECTED\" ; \"Sunucu göndereni veya alıcıyı kabul etmiyor. Gönderen çoğunlukla hesaba ait olmalıdır.\" ; ~k = \"MAIL_INVALID_REQUEST\" ; \"Hesap bilgileri eksik.\" ; \"Sunucu bir hata bildiriyor.\" ) & If ( IsEmpty ( ~m ) ; \"\" ; \" [\" & ~m & \"]\" ) ) ) ; \"\" ) ; If ( {steps.hasimap} and ~v ; \"imapSecurity\" & ~e & 0 & ~e & ~offen ; \"\" ) ; If ( {steps.imapok} ; \"sentFolder\" & ~e & not IsEmpty ( {steps.sentfolder} ) & ~e & If ( IsEmpty ( {steps.sentfolder} ) ; \"Gönderilen iletiler için klasör bulunamadı. Var olan klasörler:\" & \" \" & Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) ; \"Gönderilen iletilerin yeri şu klasördür:\" & \" \" & {steps.sentfolder} ) ; \"\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~l = {steps.lines} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~x = \"\" ; ~ok = 1 ; ~t = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~g = GetAsBoolean ( GetValue ( ~z ; 2 ) ) ; ~ok = ~ok and ~g ; ~t = List ( ~t ; If ( ~g ; \"✓ \" ; \"✗ \" ) & GetValue ( ~z ; 3 ) ) ; ~x = ~x & JSONSetElement ( \"{}\" ; [ \"check\" ; GetValue ( ~z ; 1 ) ; JSONString ] ; [ \"ok\" ; ~g ; JSONBoolean ] ; [ \"text\" ; GetValue ( ~z ; 3 ) ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"ok\" ; ~ok ; JSONBoolean ] ; [ \"text\" ; ~t ; JSONString ] ; [ \"checks\" ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ; JSONArray ] ; [ \"folders.sent\" ; {steps.sentfolder} ; JSONString ] ; [ \"folders.drafts\" ; {steps.drafts} ; JSONString ] ; [ \"folders.trash\" ; {steps.trash} ; JSONString ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.TestAccount\" ; $smtpKonto ; \"erika@muster.example\" ; $imapKonto ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "51425c41d9657c82263a6812eacaf6207a6d1d07ad7bc40d370fca892551d764"
+      }
+    }
+  ]
+}

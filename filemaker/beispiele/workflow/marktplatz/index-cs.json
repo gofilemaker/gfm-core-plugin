@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "cs",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "Vystavování e-faktur",
+   "description": "Deset workflow od záznamu po odeslání: kontrola faktury, vystavení jako XML nebo PDF s vloženými daty, odeslání e-mailem a nahrání na portál.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-cs.json",
+   "size": 84747,
+   "sha256": "26705289985c94a7a63e32cd33031ba7861d35be7bc14bbe26af6030fd01c181",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Zkontrolovat fakturu",
+     "description": "Zkontroluje fakturu a popíše každý nedostatek slovy, s pravidlem a řešením. Ostatní workflow balíčku tím kontrolují před vystavením."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "E-faktura ze záznamu",
+     "description": "Načte aktuální záznam podle přiřazení polí, zkontroluje fakturu a vrátí hotové XML. Pokud něco chybí, hlášení uvede každé pole."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "PDF s vloženou e-fakturou",
+     "description": "Z PDF faktury a jejích dat vytvoří PDF ZUGFeRD (PDF/A-3) a pro kontrolu ho znovu načte."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "E-faktura ve formátu příjemce",
+     "description": "Formát zvolí sám: s platným Leitweg-ID vznikne XRechnung, jinak formát přání zákazníka nebo ZUGFeRD. Vrátí formát, důvod a XML."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Dobropis k faktuře",
+     "description": "Vytvoří k faktuře dobropis (typ 381), celý nebo pro jednotlivé položky a množství, s odkazem na původní fakturu."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "E-faktura s přílohami",
+     "description": "Vloží do e-faktury soubory, např. výkazy hodin nebo dodací listy. Povoleny jsou PDF, PNG, JPEG, CSV, XLSX a ODS."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Mnoho e-faktur najednou",
+     "description": "Zapíše seznam faktur jako soubory XML do složky a vede protokol CSV. Chybná faktura nezdrží ostatní, stávající soubory zůstanou beze změny."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "Odeslat e-fakturu e-mailem",
+     "description": "Vloží data faktury do PDF, vyplní předmět a text z faktury, odešle zprávu přes SMTP a na přání ji uloží do složky IMAP s odeslanými."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "Je zákazník připraven na e-faktury?",
+     "description": "Zkontroluje údaje zákazníka před první e-fakturou a uvede, co chybí: adresa, e-mail, Leitweg-ID nebo DIČ."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "Nahrát e-fakturu na portál",
+     "description": "Zkontroluje XML podle schématu a nahraje ho na server přes SFTP nebo FTPS. Vyžaduje bezplatný plug-in BaseElements."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Přijaté faktury",
+   "description": "Deset workflow od doručené pošty po návrh platby: převzetí a zobrazení faktur, kontrola duplicit, bankovního spojení a objednávky a výstup pro účetnictví.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-cs.json",
+   "size": 94305,
+   "sha256": "a8f9bd06ae5fe041f4cfb644aedcb99536d492e4cf903519998a3ddee2db8221",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Přijmout fakturu",
+     "description": "Rozpozná e-fakturu, PDF ZUGFeRD nebo běžné PDF a vždy vrátí stejný JSON: údaje hlavičky, částky, výsledek kontroly a data faktury."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Faktury z poštovní schránky",
+     "description": "Stáhne přílohy nepřečtených e-mailů, uloží e-faktury a soubory PDF do složky a e-maily poté přesune. E-maily bez faktury zůstanou beze změny."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Faktury ze složky",
+     "description": "Převezme nové soubory PDF a XML ze složky, nejstarší jako první, a přesune je do složky pro zpracované soubory."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Rozpoznat duplicitní fakturu",
+     "description": "Porovná dodavatele, číslo, datum a částku s fakturami ve vaší tabulce. Ohlásí jisté duplicity i podobné faktury s odlišným číslem."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Ohlásit změněné bankovní spojení",
+     "description": "Porovná IBAN na faktuře s čísly IBAN dodavatele ve vaší tabulce a upozorní na každou odchylku dříve, než peníze odejdou na cizí účet."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Vytvořit čitelné zobrazení",
+     "description": "Vytvoří z e-faktury stránku HTML s výsledky kontroly pro Web Viewer a na přání ji uloží jako soubor."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Rozbalit přílohy",
+     "description": "Zapíše všechny přílohy e-faktury s bezpečnými názvy souborů do složky. Stávající soubory zůstanou, nové dostanou číslo."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "CSV pro účetnictví",
+     "description": "Zapíše faktury s účty a daňovými klíči jako CSV podle zadaných sloupců, jeden řádek na fakturu a sazbu daně. Nejde o formát DATEV."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Porovnat fakturu s objednávkou",
+     "description": "Porovná množství a ceny jednotlivého zboží s objednávkou a popíše slovy každou odchylku: příliš mnoho, příliš málo, dražší, levnější, neobjednáno."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Návrh platby se skontem",
+     "description": "Načte lhůtu splatnosti a skonto, stanoví datum platby na pracovní den před koncem lhůty a vypočítá částku i úsporu. Dobropisy a inkasa workflow rozpozná."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "Nástroje PDF",
+   "description": "Deset workflow pro PDF: spojování, dělení, archivace, čtení textu, kontrola, razítka, vodoznak, ochrana heslem a vyplňování formulářů. Část využívá BaseElements nebo MBS s DynaPDF.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-cs.json",
+   "size": 116460,
+   "sha256": "d77b4fd23a8d1460ffe8b4dae291b06a373b25d7f34496fc447c4c80bcd29bdc",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "Spojit PDF",
+     "description": "Spojí libovolný počet PDF v zadaném pořadí a ověří počet stránek. Chybějící, poškozené nebo chráněné soubory workflow ohlásí předem."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "Rozdělit PDF",
+     "description": "Rozdělí PDF podle rozsahů stránek nebo po n stránkách do samostatných souborů. Stávající soubory zůstanou, nové dostanou číslo."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Vytvořit sadu dokumentů k faktuře",
+     "description": "Spojí fakturu, dodací list a obchodní podmínky a sadu převede na PDF/A. Vložená e-faktura zůstane zachována, sada je tedy nadále fakturou ZUGFeRD."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "Uložit PDF v archivní podobě",
+     "description": "Převede PDF na PDF/A, zapíše ho do složky a vrátí kontrolní součet. Co už je PDF/A, zůstane beze změny; stávající soubory se nikdy nepřepíšou."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "Načíst text z PDF",
+     "description": "Načte text z PDF a ohlásí, pokud žádný neobsahuje a je třeba rozpoznat text. Vyžaduje FileMaker 22 nebo novější."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "Přehled údajů o PDF",
+     "description": "Shromáždí počet stránek, velikost, verzi, název, stav PDF/A, přílohy, e-fakturu a ochranu heslem do jednoho JSON a do jedné věty."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "Vodoznak „Kopie“ nebo „Koncept“",
+     "description": "Napíše text šikmo a průsvitně přes každou stránku, přizpůsobený orientaci na výšku i na šířku. Vyžaduje MBS s DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Přidat podací razítko",
+     "description": "Umístí datum, číslo dokladu a iniciály v rámečku na pevné místo stránky. Vyžaduje MBS s DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "Vyplnit formulář PDF",
+     "description": "Zapíše hodnoty do textových polí, zaškrtávacích polí a výběrových seznamů a na přání formulář uzamkne proti změnám. Neznámá pole workflow uvede, místo aby je přeskočil. Vyžaduje MBS s DynaPDF Lite, k uzamčení DynaPDF Pro."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "Zabezpečit PDF heslem",
+     "description": "Zašifruje PDF pomocí AES-256. Na přání vyžaduje heslo už otevření; tisk, kopírování a změny lze zakázat. Vyžaduje MBS s DynaPDF Lite."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Platby a banka",
+   "description": "Deset workflow pro platby: načtení bankovních výpisů a jejich přiřazení k otevřeným položkám, zápis převodů a inkas jako soubor SEPA, kontrola bankovních spojení, výhled likvidity, tvorba a čtení GiroCode. Jedno vyžaduje bezplatný plug-in BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-cs.json",
+   "size": 137078,
+   "sha256": "49dd824525d3201522d4460cc6045dc6468ab34d17e731c78935b816053b504b",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Sjednotit bankovní výpis",
+     "description": "Načte bankovní výpisy ve formátech camt a MT940 a vrátí všechny transakce v jednotné struktuře seřazené podle data. Přepočítá zůstatky a každé transakci přidělí identifikátor, podle kterého poznáte už převzaté."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Přiřadit platby k otevřeným položkám",
+     "description": "Hledá čísla faktur a reference v účelu platby, i s mezerami nebo více čísly, a porovná částku. Jisté shody jsou tak označeny, vše ostatní dostane návrh a důvod."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Stáhnout bankovní výpis přes SFTP",
+     "description": "Stáhne nové bankovní výpisy ze složky na serveru vaší banky nebo poskytovatele služeb, uloží je a načte. Známé soubory přeskočí, na serveru nic nezmění."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Výhled likvidity",
+     "description": "Vypočítá dopředu stav účtu týden po týdnu: neuhrazené pohledávky, neuhrazené závazky a pevné náklady, s účtováním jen v pracovní dny. Uvede nejnižší stav a den, kdy se účet dostane do minusu."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Soubor převodů s předběžnou kontrolou",
+     "description": "Zkontroluje každou platbu, chybné vyřadí s odůvodněním a zbytek zapíše jako soubor SEPA pro vaši banku. Datum provedení se posune na bankovní pracovní den, možné dvojí platby se uvedou."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Soubor inkas s kontrolou lhůt",
+     "description": "Zkontroluje identifikátor věřitele, mandáty a čísla IBAN, chyby vyřadí s odůvodněním a zbytek zapíše jako soubor inkas SEPA. Rozpozná první a následná inkasa a dodrží předstih vyžadovaný bankou."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Zkontrolovat uložená bankovní spojení",
+     "description": "Zkontroluje všechna čísla IBAN a BIC v tabulce, uvede každou chybu s důvodem a ukáže čísla IBAN, která jsou u více záznamů. Pokud gFM Core zná kódy bank Bundesbanky, workflow navrhne chybějící BIC."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Převést stará čísla účtů",
+     "description": "Z kódu banky a čísla účtu vytvoří IBAN, zkontroluje každý výsledek a uvede banku, pokud je známá. Co nelze převést, je v seznamu s důvodem."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode pro fakturu",
+     "description": "Vytvoří QR kód, který bankovní aplikace načtou k zaplacení, zkontroluje IBAN a částku a vrátí obrázek v požadované velikosti tisku."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "Načíst GiroCode z fotografie",
+     "description": "Načte QR kód faktury a vrátí zvlášť příjemce, IBAN, částku a účel platby, se zkontrolovaným IBAN. Vyžaduje FileMaker 19.5 nebo novější."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "Odesílání e-mailů",
+   "description": "Deset workflow pro e-maily: ze šablon, hromadně, s logem, jako pozvánka na událost, jako koncept, s uložením do složky „Odeslané“, s velkými soubory jako odkazem nebo se zabezpečeným PDF. K tomu kontrola účtu a vyčištěný seznam příjemců.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-cs.json",
+   "size": 171508,
+   "sha256": "d41dfec65efd258a1bc598da8c3ed172f0ceadff55f5d89e5e94ae66fc3dafdd",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "Odeslat e-mail ze šablony",
+     "description": "Vyplní předmět a text podle šablony, zkontroluje všechny adresy a přílohy a teprve potom e-mail odešle. Chybí-li hodnota některého zástupného symbolu, neodešle se nic."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Odeslat a uchovat",
+     "description": "Odešle hotovou zprávu, přesně tuto verzi uloží ve schránce do složky „Odeslané“ a zapíše ji jako soubor EML. Správnou složku workflow najde samo."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Hromadný e-mail",
+     "description": "Každému příjemci odešle samostatný e-mail ze stejné šablony a vede protokol. Jednotlivé chyby ostatní nezdrží, a kdo už e-mail má, nedostane ho podruhé."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Uložit koncept do schránky",
+     "description": "Uloží hotový e-mail s přílohami do schránky jako koncept. Někdo ho zkontroluje ve svém obvyklém poštovním programu, podle potřeby upraví a odtud odešle."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Odeslat pozvánku na událost",
+     "description": "Pozve na událost: Outlook, Gmail a Apple Mail zobrazí e-mail s tlačítky pro přijetí a odmítnutí. Se stejným identifikátorem lze událost později změnit nebo zrušit."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Vyčistit seznam příjemců",
+     "description": "Rozdělí libovolně zapsaný seznam na jednotlivé adresy, odstraní duplicitní a blokované a u každé neplatné uvede důvod."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Velké přílohy jako odkaz",
+     "description": "Malé soubory připojí a velké nahraje přes SFTP na váš webový prostor. V e-mailu je pak odkaz s názvem, který nelze uhodnout. Vyžaduje bezplatný plug-in BaseElements."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "HTML e-mail s logem",
+     "description": "Vytvoří z prostého textu graficky upravený e-mail s logem, podpisem a na přání s tlačítkem. Textová verze je vždy přiložena a logo je přímo v e-mailu, takže se nic nedonačítá."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "Odeslat PDF s heslem",
+     "description": "Zašifruje PDF pomocí AES-256, odešle ho a vrátí heslo, abyste ho mohli sdělit jinou cestou, např. telefonicky. V e-mailu heslo nikdy není. Vyžaduje MBS s DynaPDF Lite."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "Zkontrolovat e-mailový účet",
+     "description": "Zkontroluje přihlašovací údaje pro odesílání a příjem, pošle zkušební e-mail na vlastní adresu a najde složky Odeslané, Koncepty a Koš. Každou chybu workflow vysvětlí a poradí."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "Import a export",
+   "description": "Deset workflow pro výměnu dat: čtení a zápis CSV a Excel, převzetí JSON do tabulek, tabulky jako JSON, převod a transformace XML, porovnání datových sad a synchronizace MySQL. Dvě vyžadují bezplatný plug-in BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-cs.json",
+   "size": 205735,
+   "sha256": "4c0eec0f7dee729570a000fb8ec26ca1df5a45bd23a3ec917e51a71e377bfcfa",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "Načíst CSV",
+     "description": "Načte soubor CSV jako seznam JSON. Oddělovač a znakovou sadu workflow rozpozná samo, poradí si i s uvozovkami, zalomením řádku v hodnotách a duplicitními nadpisy. Hodnoty zůstanou textem, dokud neuvedete sloupce s čísly a daty."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "Dotaz jako CSV",
+     "description": "Zapíše dotaz nebo seznam JSON jako soubor CSV s řádkem záhlaví. Oddělovač, desetinný oddělovač, formát data a znakovou sadu lze zvolit; s výchozími hodnotami otevře Excel v Německu soubor rovnou správně."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Načíst soubor Excel",
+     "description": "Načte list souboru Excel (.xlsx) jako seznam JSON, s řádkem záhlaví jako názvy. Čísla, data, časy a logické hodnoty se převezmou správně, u vzorců platí uložený výsledek. Nevyžaduje Excel ani další plug-in."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "Seznam jako soubor Excel",
+     "description": "Zapíše seznam JSON nebo dotaz jako soubor Excel. Čísla a data se uloží jako skutečné hodnoty aplikace Excel, PSČ a čísla s úvodní nulou zůstanou textem. Řádek záhlaví je zvýrazněný, při posouvání zůstává na místě a má filtry. Excel nemusí být nainstalován."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "Tabulka jako JSON",
+     "description": "Vrátí vybraná pole tabulky jako seznam JSON se správnými typy, na přání filtrovaný, seřazený a po částech. next uvádí začátek další části."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "Převzít JSON do tabulky",
+     "description": "Převezme seznam JSON do tabulky: pokud klíč už existuje, záznam se změní, jinak se vytvoří. Nezměněné řádky zůstanou nedotčené; hodnoty, které neodpovídají poli, se ohlásí, místo aby se zapsaly. Nikdy se nic nemaže. Až 9000 změn na jedno volání."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "Převést XML podle přiřazení",
+     "description": "Načte hodnoty z XML podle přiřazení názvů a XPath, i opakované oddíly, například řádky faktury, jako seznam. Hodnoty uvedené jako čísla vrátí jako čísla."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "Transformovat a zkontrolovat XML",
+     "description": "Použije na XML šablonu stylů XSLT a na přání zkontroluje výsledek podle schématu XML. Šablony stylů, které chtějí číst nebo zapisovat jiné soubory, workflow odmítne."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "Porovnat dvě datové sady",
+     "description": "Porovná dva seznamy JSON podle klíčového pole a uvede nové, změněné a chybějící položky, u změn každé pole se starou a novou hodnotou."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "Synchronizovat tabulku MySQL",
+     "description": "Načte řádky z databáze MySQL nebo MariaDB a pomocí UpsertJSON je převezme do tabulky: nové se vytvoří, změněné se aktualizují. Databáze se jen čte. Běží v systémech macOS a Linux, ne ve Windows. Až 9000 řádků na jedno volání."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web a API",
+   "description": "Deset workflow pro webové služby a servery: načítání a odesílání JSON, sběr stránek s výsledky, přihlašování, podepisování, přenos souborů přes SFTP, kontrola odkazů, čtení kanálů RSS a zprávy do Teams, Slack a dalších služeb. Vyžaduje bezplatný plug-in BaseElements, jedno workflow MBS.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-cs.json",
+   "size": 194278,
+   "sha256": "af0aac873dcb789be25b72b7ad607a10966d38cd7629c1d0e0ccceb4a8c93cc0",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "Načíst data z REST API",
+     "description": "Načte JSON, zkontroluje certifikát i stav a při výpadku to po krátké pauze zkusí znovu. Chyby hlásí srozumitelným textem, spolu s hlášením serveru."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "Odeslat data do REST API",
+     "description": "Odešle JSON nebo pole formuláře metodou POST, PUT nebo PATCH a vrátí odpověď jako JSON. Chyby hlásí srozumitelným textem, spolu s hlášením serveru. Jen jeden pokus, aby nic nedorazilo dvakrát."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Shromáždit výsledky stránku po stránce",
+     "description": "Načítá API stránku po stránce a spojí všechny výsledky do jednoho seznamu. Řídí se čísly stránek, odkazy na další stránku nebo pokračovacími tokeny."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Získat přístupový token",
+     "description": "Přihlásí se podle OAuth 2.0 pomocí ID klienta a tajného klíče a vrátí token a čas vypršení. Uvedený čas je minutu před skutečným vypršením, abyste token obnovili včas."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "Podepsaný požadavek",
+     "description": "Podepíše JSON pomocí HMAC a odešle ho. Co se podepisuje a ve které hlavičce je podpis, určíte zástupnými symboly podle požadavků platebních služeb a e-shopů."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Odeslat soubor přes SFTP",
+     "description": "Nahraje soubor na server SFTP nebo FTPS, pro kontrolu ho stáhne zpět a porovná kontrolní součet. Stávající soubory zůstanou, dokud nepovolíte jejich nahrazení."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "Stáhnout složku SFTP",
+     "description": "Stáhne nové soubory ze složky na serveru SFTP nebo FTPS. Známé a už existující soubory přeskočí, na serveru nic nezmění. Vyžaduje MBS FileMaker Plugin."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Zkontrolovat webové adresy",
+     "description": "Otevře každou adresu ze seznamu a ohlásí, která je dostupná, přesměrovaná, blokovaná nebo nefunkční. Pokud možno přitom načítá jen hlavičky."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "Načíst kanál RSS",
+     "description": "Načte kanál ve formátu RSS nebo Atom a vrátí nadpis, datum, odkaz a shrnutí každého příspěvku, ve stejném pořadí jako v kanálu."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Zpráva do Teams, Slack nebo Mattermost",
+     "description": "Odešle zprávu s nadpisem, textem a odkazem na příchozí webhook služby Teams, Slack, Mattermost, Rocket.Chat, Google Chat nebo Discord. Službu workflow rozpozná podle adresy."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Termíny a lhůty",
+   "description": "Deset workflow pro práci s datem a časem: přesun lhůt na pracovní dny, potvrzení termínů dodání, tvorba sérií, výpočet dovolené a pracovní doby, hledání konfliktů a zápis souborů kalendáře. Svátky pro Německo, Rakousko a Švýcarsko jsou vestavěné.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-cs.json",
+   "size": 108866,
+   "sha256": "5d65a445afc7e7bca7ef544c26bd1d1c7dd9f91394484f83dab702ecc3f4673a",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Přesunout lhůtu na pracovní den",
+     "description": "Počítá dny, týdny, měsíce, roky nebo pracovní dny od zadaného data a posune konec, který připadne na víkend nebo svátek. Uvede také důvod posunu."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Potvrdit termín dodání",
+     "description": "Počítá od okamžiku objednávky přes uzávěrku příjmu, zpracování a přepravu až po doručení, s ohledem na svátky v místě skladu i u příjemce."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Opakované termíny",
+     "description": "Vytváří termíny jako „každé druhé úterý“, „poslední pátek v měsíci“ nebo „15. den každého čtvrtletí“ a o svátcích a volných dnech je vynechá nebo posune."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "Vypočítat dny dovolené",
+     "description": "Počítá jen dny, kdy by daná osoba podle svého týdenního rozvrhu pracovala. Svátky se nepočítají, půldny se počítají z poloviny a výsledek je rozdělen podle roků."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Roční kalendář",
+     "description": "Vrátí všechny dny roku s číslem týdne, svátkem a pracovním dnem: jako JSON pro vyhodnocení nebo jako stránku HTML na šířku k zobrazení a tisku."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Najít konflikty termínů",
+     "description": "Vyhledá v seznamu překryvy podle osoby nebo místnosti, na přání s minimálním odstupem. Vrátí každou dvojici s dobou, ve které se překrývá."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Pracovní doba s přestávkami",
+     "description": "Spočítá hodiny za den a týden, i přes půlnoc. Pokud chybí předepsaná přestávka, odečte ji, ale nikdy víc, než je nutné. Upozorní na příliš dlouhé dny a příliš krátký odpočinek."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Zapsat soubor kalendáře",
+     "description": "Vytvoří soubor ICS, který otevře Outlook, Kalendář Apple i Kalendář Google: s časovým pásmem, místem, popisem, připomenutím a na přání jako sérii. Stejný identifikátor s vyšší verzí změní událost."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Stáhnout školní prázdniny",
+     "description": "Stáhne školní prázdniny regionu z bezplatné služby OpenHolidays a sdělí, zda do nich termín spadá. Zná spolkové země, kantony a regiony v mnoha zemích Evropy."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Přidat událost do kalendáře na Macu",
+     "description": "Vytvoří událost v aplikaci Kalendář nebo změní stávající. Pozná ji podle identifikátoru z minula nebo podle názvu a začátku, aby nic nevzniklo dvakrát. Jen macOS."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Analýza dokladů a dokumentů",
+   "description": "Deset workflow, která pomocí jazykového modelu vyhodnocují doklady, smlouvy a obrázky a každý výsledek přepočítají nebo ověří podle textu. S Ollama zůstane vše ve vašem počítači.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-cs.json",
+   "size": 191939,
+   "sha256": "334c191f98d3208e71458a0918c7f2825707a93d9f8db729b7a6d3748a873cea",
+   "docs": "https://gofilemaker.de/cs/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Načíst účtenku",
+     "description": "Rozpozná text, zjistí obchodníka, datum, částky a daň a vše přepočítá. Každou nesrovnalost ohlásí, místo aby ji zamlčelo."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Převést papírovou fakturu na data faktury",
+     "description": "Načte fakturu bez XML, znovu ji vypočítá z jednotlivých položek a zkontroluje jako skutečnou e-fakturu. Výsledek lze použít ve workflow z balíčku „Přijaté faktury“."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Rozpoznat druh dokumentu",
+     "description": "Přiřadí dokumentu jeden z vašich druhů a uvede míru jistoty, zdůvodnění a příslušné místo v textu. Pokud žádný druh neodpovídá, workflow to ohlásí."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Navrhnout název souboru",
+     "description": "Vytvoří z obsahu krátký název, např. „2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf“. Datum, odesílatel a číslo se v něm objeví jen tehdy, když jsou skutečně v textu."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Lhůty ze smluv",
+     "description": "Najde začátek, dobu trvání, prodloužení a výpovědní dobu s příslušným místem v textu a vypočítá nejbližší den, do kterého musí být výpověď doručena."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "Získat libovolné údaje",
+     "description": "Načte přesně ta pole, která zadáte, a ohlásí, co chybí nebo se v textu v této podobě nevyskytuje."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Položky z tabulky",
+     "description": "Načte zboží, množství a ceny z nabídky, ceníku nebo objednávky, přepočítá každý řádek a porovná součet s vytištěným."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Popsat obrázek",
+     "description": "Vrátí popis, krátký alternativní text a klíčová slova k obrázku, pro archiv obrázků, e-shop nebo web. Vyžaduje model, který obrázkům rozumí."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Fotodokumentace",
+     "description": "Popíše sérii obrázků, ke každému odpoví na vaše otázky a vše sestaví do stránky HTML s obrázky, k zobrazení, tisku nebo uložení jako PDF."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Navrhnout předkontaci",
+     "description": "Navrhne ke každé položce faktury účet z vašeho účtového rozvrhu včetně zdůvodnění. Daňové klíče a částky pocházejí z účtového rozvrhu a z faktury, nikdy z modelu. Nic se nezaúčtuje."
+    }
+   ]
+  }
+ ]
+}

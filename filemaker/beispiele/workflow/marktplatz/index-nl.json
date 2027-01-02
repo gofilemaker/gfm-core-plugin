@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "nl",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "E-facturen maken",
+   "description": "Tien workflows van record tot verzending: factuur controleren, als XML of als pdf met ingesloten gegevens maken, mailen en naar een portaal uploaden.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-nl.json",
+   "size": 85220,
+   "sha256": "0fb1b0425ad5c71cd392dbbe29fe053fcaf79e3b0acf87f5cbe989bb84820dad",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Factuur controleren",
+     "description": "Controleert een factuur en beschrijft elk gebrek in woorden, met regel en oplossing. De andere workflows van het pakket controleren hiermee vóór het maken."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "E-factuur uit het record",
+     "description": "Leest het huidige record via een toewijzing van uw velden, controleert de factuur en geeft de kant-en-klare XML terug. Ontbreekt er iets, dan noemt de melding elk veld."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "Pdf met ingesloten e-factuur",
+     "description": "Maakt van de pdf van de factuur en de factuurgegevens een ZUGFeRD-pdf (PDF/A-3) en leest die ter controle weer in."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "E-factuur in het formaat van de ontvanger",
+     "description": "Kiest het formaat zelf: met een geldige Leitweg-ID ontstaat een XRechnung, anders het voorkeursformaat van de klant of ZUGFeRD. Geeft formaat, reden en XML terug."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Creditnota bij een factuur",
+     "description": "Maakt bij een factuur de creditnota (type 381), volledig of voor losse regels en aantallen, met verwijzing naar de oorspronkelijke factuur."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "E-factuur met bijlagen",
+     "description": "Sluit bestanden zoals urenstaten of pakbonnen in de e-factuur in. Toegestaan zijn PDF, PNG, JPEG, CSV, XLSX en ODS."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Veel e-facturen tegelijk",
+     "description": "Schrijft een lijst facturen als XML-bestanden naar een map en houdt een CSV-logboek bij. Een foutieve factuur houdt de andere niet op, bestaande bestanden blijven ongemoeid."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "E-factuur per e-mail verzenden",
+     "description": "Sluit de factuurgegevens in de pdf in, vult onderwerp en tekst uit de factuur, verzendt het bericht via SMTP en bewaart het desgewenst in de IMAP-map met verzonden berichten."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "Klant klaar voor e-facturen?",
+     "description": "Controleert de stamgegevens van een klant vóór de eerste e-factuur en noemt wat ontbreekt: adres, e-mailadres, Leitweg-ID of btw-nummer."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "E-factuur naar een portaal uploaden",
+     "description": "Controleert de XML aan de hand van het schema en uploadt die via SFTP of FTPS naar een server. Vereist de gratis plug-in BaseElements."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Inkomende facturen",
+   "description": "Tien workflows van inbox tot betaalvoorstel: facturen ontvangen en bekijken, op dubbele facturen, bankgegevens en bestelling controleren en voor de boekhouding uitvoeren.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-nl.json",
+   "size": 94330,
+   "sha256": "be146be6baa67e2f3ffc1320a45eae7d760e8ce88cdd2983a1c35e27245f8107",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Factuur ontvangen",
+     "description": "Herkent een e-factuur, ZUGFeRD-pdf of gewone pdf en geeft altijd dezelfde JSON terug: kopgegevens, bedragen, controleresultaat en factuurgegevens."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Facturen uit het postvak",
+     "description": "Haalt de bijlagen van ongelezen e-mails op, bewaart e-facturen en pdf’s in een map en verplaatst daarna de e-mails. E-mails zonder factuur blijven zoals ze zijn."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Facturen uit een map",
+     "description": "Neemt nieuwe pdf- en XML-bestanden uit een map op, het oudste eerst, en verplaatst ze naar de map voor verwerkte bestanden."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Dubbele factuur herkennen",
+     "description": "Vergelijkt leverancier, nummer, datum en bedrag met de facturen in uw tabel. Meldt zekere dubbele facturen en vergelijkbare facturen met een afwijkend nummer."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Gewijzigde bankgegevens melden",
+     "description": "Vergelijkt de IBAN van de factuur met de IBAN’s van de leverancier in uw tabel en waarschuwt voor elke afwijking, voordat er geld naar een vreemde rekening gaat."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Leesbare weergave maken",
+     "description": "Maakt van een e-factuur een HTML-pagina met controleopmerkingen voor de webviewer en bewaart die desgewenst als bestand."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Bijlagen uitpakken",
+     "description": "Schrijft alle bijlagen van een e-factuur met veilige bestandsnamen naar een map. Bestaande bestanden blijven behouden, nieuwe krijgen een nummer."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "CSV voor de boekhouding",
+     "description": "Schrijft facturen met grootboekrekeningen en btw-codes als CSV volgens uw kolomindeling, één regel per factuur en btw-tarief. Dit is geen DATEV-formaat."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Factuur met bestelling vergelijken",
+     "description": "Vergelijkt aantallen en prijzen per artikel met de bestelling en beschrijft elke afwijking in woorden: te veel, te weinig, duurder, goedkoper, niet besteld."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Betaalvoorstel met betalingskorting",
+     "description": "Leest betalingstermijn en betalingskorting, legt de betaaldatum op een werkdag vóór het einde van de termijn en berekent bedrag en besparing. De workflow herkent creditnota’s en incasso’s."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "Pdf-tools",
+   "description": "Tien workflows voor pdf’s: samenvoegen, splitsen, archiveren, tekst lezen, controleren, stempelen, van een watermerk of wachtwoord voorzien en formulieren invullen. Een deel gebruikt BaseElements of MBS met DynaPDF.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-nl.json",
+   "size": 116492,
+   "sha256": "c2a9f76ad2d99cc73b45d3b4eed76f97f9bc7803c96d1122cf5141be7ede430c",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "Pdf’s samenvoegen",
+     "description": "Voegt een willekeurig aantal pdf’s in de opgegeven volgorde samen en telt de pagina’s na. Ontbrekende, beschadigde of beveiligde bestanden meldt de workflow vooraf."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "Pdf splitsen",
+     "description": "Splitst een pdf op paginabereiken of om de n pagina’s in afzonderlijke bestanden. Bestaande bestanden blijven behouden, nieuwe krijgen een nummer."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Factuurbundel vormen",
+     "description": "Voegt factuur, pakbon en algemene voorwaarden samen en zet de bundel om in PDF/A. Een ingesloten e-factuur blijft behouden, de bundel is dus nog steeds een ZUGFeRD-factuur."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "Pdf in archiefformaat bewaren",
+     "description": "Zet een pdf om in PDF/A, schrijft die naar de map en geeft de controlesom terug. Wat al PDF/A is, blijft ongewijzigd; bestaande bestanden worden nooit overschreven."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "Tekst uit pdf lezen",
+     "description": "Leest de tekst van een pdf en meldt als die geen tekst bevat en tekstherkenning (OCR) nodig heeft. Vereist FileMaker 22 of nieuwer."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "Pdf in één oogopslag",
+     "description": "Verzamelt pagina’s, grootte, versie, titel, PDF/A-status, bijlagen, e-factuur en wachtwoordbeveiliging in één JSON en in één zin."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "Watermerk ‘Kopie’ of ‘Concept’",
+     "description": "Schrijft een tekst schuin en doorschijnend over elke pagina, aangepast aan staand en liggend formaat. Vereist MBS met DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Ontvangststempel plaatsen",
+     "description": "Plaatst datum, boekstuknummer en initialen in een kader op een vaste plek op een pagina. Vereist MBS met DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "Pdf-formulier invullen",
+     "description": "Vult waarden in tekstvelden, selectievakjes en keuzelijsten in en maakt het formulier desgewenst onveranderbaar. Onbekende velden noemt de workflow in plaats van ze over te slaan. Vereist MBS met DynaPDF Lite, voor het vastzetten DynaPDF Pro."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "Pdf met wachtwoord beveiligen",
+     "description": "Versleutelt een pdf met AES-256. Desgewenst is al voor het openen een wachtwoord nodig; afdrukken, kopiëren en wijzigen kunnen worden geblokkeerd. Vereist MBS met DynaPDF Lite."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Betalingen en bank",
+   "description": "Tien workflows voor betalingen: bankafschriften inlezen en aan openstaande posten koppelen, overboekingen en incasso’s als SEPA-bestand schrijven, bankgegevens controleren, liquiditeit vooruitberekenen, GiroCodes maken en lezen. Eén workflow vereist de gratis plug-in BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-nl.json",
+   "size": 137483,
+   "sha256": "91d2f90483d1334259b69fd515b2d4f2ae24dc76a3151d6090703d5142792920",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Bankafschrift uniform maken",
+     "description": "Leest bankafschriften in camt en MT940 en geeft alle transacties in één vaste structuur terug, op datum gesorteerd. Rekent de saldi na en geeft elke transactie een ID waaraan u al overgenomen transacties herkent."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Betalingen aan openstaande posten koppelen",
+     "description": "Zoekt factuurnummers en referenties in de omschrijving, ook met spaties of meerdere nummers, en vergelijkt het bedrag. Zekere treffers zijn als zodanig gemarkeerd, al het andere krijgt een voorstel en een reden."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Bankafschrift via SFTP ophalen",
+     "description": "Downloadt nieuwe bankafschriften uit een map op de server van uw bank of dienstverlener, slaat ze op en leest ze in. Bekende bestanden worden overgeslagen, op de server verandert niets."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Liquiditeitsprognose",
+     "description": "Berekent het rekeningsaldo week voor week vooruit: openstaande vorderingen, openstaande schulden en vaste kosten, met boekingen alleen op werkdagen. Vermeldt het laagste saldo en de dag waarop de rekening in het rood komt."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Overboekingsbestand met voorcontrole",
+     "description": "Controleert elke betaling, zet foutieve met een reden apart en schrijft de rest als SEPA-bestand voor uw bank. De uitvoeringsdatum schuift naar een bankwerkdag, mogelijke dubbele betalingen worden vermeld."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Incassobestand met termijncontrole",
+     "description": "Controleert incassant-ID, machtigingen en IBAN’s, zet fouten met een reden apart en schrijft de rest als SEPA-incassobestand. Herkent eerste en vervolgincasso’s en houdt de aanlevertermijn van de bank aan."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Opgeslagen bankgegevens controleren",
+     "description": "Controleert alle IBAN’s en BIC’s in een tabel, vermeldt elke fout met de reden en toont IBAN’s die bij meerdere records staan. Als gFM Core de bankcodes van de Bundesbank kent, stelt de workflow ontbrekende BIC’s voor."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Oude rekeningnummers omzetten",
+     "description": "Vormt uit bankcode en rekeningnummer de IBAN, controleert elk resultaat en vermeldt de bank, voor zover bekend. Wat niet kan worden omgezet, staat met de reden in de lijst."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode voor de factuur",
+     "description": "Maakt de QR-code die bankapps lezen om te betalen, controleert IBAN en bedrag en geeft een afbeelding in het gewenste afdrukformaat terug."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode van een foto lezen",
+     "description": "Leest de QR-code van een factuur en geeft begunstigde, IBAN, bedrag en omschrijving afzonderlijk terug, met gecontroleerde IBAN. Vereist FileMaker 19.5 of nieuwer."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "E-mail verzenden",
+   "description": "Tien workflows voor e-mail: op basis van sjablonen, als mailing, met logo, als uitnodiging voor een afspraak, als concept, bewaard onder ‘Verzonden’, met grote bestanden als link of met een beveiligde pdf. Plus een accountcontrole en een opgeschoonde ontvangerslijst.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-nl.json",
+   "size": 171822,
+   "sha256": "3d39474a622dfc492c91408fb759581e77557e76fdbb199bf61a5aba1f84627f",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "E-mail op basis van sjabloon verzenden",
+     "description": "Vult onderwerp en tekst op basis van een sjabloon, controleert alle adressen en bijlagen en verzendt pas daarna. Ontbreekt een waarde voor een plaatsaanduiding, dan wordt er niets verzonden."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Verzenden en bewaren",
+     "description": "Verzendt een kant-en-klaar bericht, bewaart precies deze versie in het postvak onder ‘Verzonden’ en slaat die op als EML-bestand. De workflow vindt zelf de juiste map."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Mailing",
+     "description": "Verzendt naar elke ontvanger een eigen e-mail op basis van hetzelfde sjabloon en houdt een logboek bij. Afzonderlijke fouten houden de rest niet op, en wie de e-mail al heeft, krijgt die geen tweede keer."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Concept in het postvak zetten",
+     "description": "Zet een kant-en-klare e-mail met bijlagen als concept in het postvak. Iemand controleert die in het vertrouwde e-mailprogramma, past die zo nodig aan en verzendt die van daaruit."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Uitnodiging voor een afspraak verzenden",
+     "description": "Nodigt uit voor een afspraak: Outlook, Gmail en Apple Mail tonen de e-mail met knoppen om te accepteren of te weigeren. Met dezelfde ID kan de afspraak later worden gewijzigd of geannuleerd."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Ontvangerslijst opschonen",
+     "description": "Splitst een willekeurig geschreven lijst in afzonderlijke adressen, verwijdert dubbele en geblokkeerde adressen en noemt bij elk ongeldig adres de reden."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Grote bijlagen als link",
+     "description": "Voegt kleine bestanden als bijlage toe en uploadt grote via SFTP naar uw webruimte. In de e-mail staat dan een link met een naam die niet te raden is. Vereist de gratis plug-in BaseElements."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "HTML-e-mail met logo",
+     "description": "Maakt van gewone tekst een vormgegeven e-mail met logo, handtekening en desgewenst een knop. Er zit altijd een tekstversie bij en het logo zit in de e-mail, zodat er niets achteraf wordt geladen."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "Pdf met wachtwoord verzenden",
+     "description": "Versleutelt een pdf met AES-256, verzendt die en geeft het wachtwoord terug, zodat u het langs een andere weg kunt doorgeven, bijv. telefonisch. Het staat nooit in de e-mail. Vereist MBS met DynaPDF Lite."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "E-mailaccount controleren",
+     "description": "Controleert de aanmeldgegevens voor verzending en ontvangst, stuurt een testmail naar het eigen adres en zoekt de mappen voor Verzonden, Concepten en Prullenbak. De workflow legt elke fout uit en geeft advies."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "Import en export",
+   "description": "Tien workflows voor gegevensuitwisseling: CSV en Excel lezen en schrijven, JSON in tabellen overnemen, tabellen als JSON uitvoeren, XML omzetten en transformeren, gegevenssets vergelijken en MySQL synchroniseren. Twee vereisen de gratis plug-in BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-nl.json",
+   "size": 205442,
+   "sha256": "0429b0e1bca87c55dfda8a1b101105398f904dbfcc93794a02ed16c07f9d37f8",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "CSV inlezen",
+     "description": "Leest een CSV-bestand als JSON-lijst. De workflow herkent scheidingsteken en tekenset zelf en verwerkt ook aanhalingstekens, regeleinden in waarden en dubbele koppen. Waarden blijven tekst tot u getal- en datumkolommen opgeeft."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "Query als CSV",
+     "description": "Schrijft een query of een JSON-lijst als CSV-bestand met koprij. Scheidingsteken, decimaalteken, datumnotatie en tekenset zijn instelbaar; met de standaardwaarden opent Excel in Duitsland het bestand meteen goed."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Excel-bestand inlezen",
+     "description": "Leest een werkblad van een Excel-bestand (.xlsx) als JSON-lijst, met de koprij als namen. Getallen, datums, tijden en booleaanse waarden komen goed over; bij formules telt het opgeslagen resultaat. Vereist geen Excel en geen extra plug-in."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "Lijst als Excel-bestand",
+     "description": "Schrijft een JSON-lijst of een query als Excel-bestand. Getallen en datums worden echte Excel-waarden, postcodes en nummers met een voorloopnul blijven tekst. De koprij is gemarkeerd, blijft bij het scrollen staan en heeft filters. Excel hoeft niet geïnstalleerd te zijn."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "Tabel als JSON",
+     "description": "Geeft gekozen velden van een tabel terug als JSON-lijst met de juiste typen, desgewenst gefilterd, gesorteerd en in porties. next geeft het begin van de volgende portie aan."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "JSON in een tabel overnemen",
+     "description": "Neemt een JSON-lijst over in een tabel: bestaat de sleutel al, dan wordt het record gewijzigd, anders gemaakt. Ongewijzigde rijen blijven onaangeroerd; waarden die niet bij het veld passen, worden gemeld in plaats van geschreven. Er wordt nooit iets verwijderd. Maximaal 9.000 wijzigingen per aanroep."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "XML volgens een toewijzing omzetten",
+     "description": "Leest waarden uit XML volgens een toewijzing van namen en XPath, ook herhaalde gedeelten zoals factuurregels als lijst. Als getal opgegeven waarden komen als getal terug."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "XML transformeren en controleren",
+     "description": "Past een XSLT-stylesheet toe op XML en toetst het resultaat desgewenst aan een XML-schema. Stylesheets die andere bestanden willen lezen of schrijven, weigert de workflow."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "Twee gegevenssets vergelijken",
+     "description": "Vergelijkt twee JSON-lijsten via een sleutelveld en meldt nieuwe, gewijzigde en ontbrekende items, bij wijzigingen elk veld met oude en nieuwe waarde."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "MySQL-tabel synchroniseren",
+     "description": "Haalt rijen op uit een MySQL- of MariaDB-database en neemt ze met UpsertJSON over in een tabel: nieuwe worden gemaakt, gewijzigde bijgewerkt. De database wordt alleen gelezen. Werkt op macOS en Linux, niet onder Windows. Maximaal 9.000 rijen per aanroep."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web en API’s",
+   "description": "Tien workflows voor webservices en servers: JSON ophalen en verzenden, pagina’s verzamelen, aanmelden, ondertekenen, bestanden via SFTP overdragen, links controleren, feeds lezen en berichten naar Teams, Slack en andere diensten sturen. Vereist de gratis plug-in BaseElements, één workflow MBS.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-nl.json",
+   "size": 195227,
+   "sha256": "415d906c2e6053c33f17e953d40ed32c9c6cddfb99dd4ab1d239115fb8924010",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "Gegevens van een REST-API ophalen",
+     "description": "Haalt JSON op, controleert certificaat en status en probeert het bij een storing na een korte pauze opnieuw. Fouten worden in gewone taal gemeld, met de melding van de server."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "Gegevens naar een REST-API verzenden",
+     "description": "Verzendt JSON of formuliervelden met POST, PUT of PATCH en geeft het antwoord als JSON terug. Fouten worden in gewone taal gemeld, met de melding van de server. Slechts één poging, zodat niets dubbel aankomt."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Resultaten pagina voor pagina verzamelen",
+     "description": "Vraagt een API pagina voor pagina op en voegt alle resultaten samen tot één lijst. Volgt paginanummers, links naar de volgende pagina of vervolgtokens."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Toegangstoken ophalen",
+     "description": "Meldt zich volgens OAuth 2.0 aan met client-ID en geheim en geeft token en vervaltijd terug. Het opgegeven tijdstip ligt één minuut vóór de werkelijke vervaltijd, zodat u het token op tijd vernieuwt."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "Ondertekend verzoek",
+     "description": "Ondertekent JSON met HMAC en verzendt die. Met plaatsaanduidingen bepaalt u wat wordt ondertekend en in welke header de handtekening staat, passend bij de eisen van betaal- en webshopdiensten."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Bestand via SFTP verzenden",
+     "description": "Uploadt een bestand naar een SFTP- of FTPS-server, haalt het ter controle terug en vergelijkt de controlesom. Bestaande bestanden blijven behouden zolang u niet toestaat dat ze worden vervangen."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "SFTP-map downloaden",
+     "description": "Downloadt nieuwe bestanden uit een map op een SFTP- of FTPS-server. Bekende en al aanwezige bestanden worden overgeslagen, op de server verandert niets. Vereist de MBS FileMaker Plugin."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Webadressen controleren",
+     "description": "Opent elk adres in een lijst en meldt welke bereikbaar, omgeleid, geblokkeerd of dood zijn. Laadt daarbij zo mogelijk alleen de headers."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "RSS-feed lezen",
+     "description": "Haalt een feed in RSS- of Atom-formaat op en geeft per bericht titel, datum, link en samenvatting terug, in dezelfde volgorde als in de feed."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Bericht naar Teams, Slack of Mattermost",
+     "description": "Verzendt een bericht met titel, tekst en link naar een inkomende webhook van Teams, Slack, Mattermost, Rocket.Chat, Google Chat of Discord. De workflow herkent de dienst aan het adres."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Datums en termijnen",
+   "description": "Tien workflows rond datum en tijd: termijnen op werkdagen laten vallen, leverdata toezeggen, reeksen maken, verlof en werktijd berekenen, conflicten vinden en agendabestanden schrijven. Feestdagen voor Duitsland, Oostenrijk en Zwitserland zijn ingebouwd.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-nl.json",
+   "size": 108650,
+   "sha256": "97a88663eb6cf5085788cc49033a4af8540f2815df62185619520d222b39e501",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Termijn op een werkdag laten vallen",
+     "description": "Telt dagen, weken, maanden, jaren of werkdagen vanaf een datum en verschuift een einde dat in het weekend of op een feestdag valt. Vermeldt ook waarom er is verschoven."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Leverdatum toezeggen",
+     "description": "Rekent vanaf het bestelmoment via uiterste besteltijd, verwerking en verzending tot aan de bezorging, met de feestdagen bij het magazijn en bij de ontvanger."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Terugkerende datums",
+     "description": "Maakt datums zoals ‘om de twee weken op dinsdag’, ‘de laatste vrijdag van de maand’ of ‘de 15e van elk kwartaal’ en slaat ze op feestdagen en vrije dagen over of verschuift ze."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "Verlofdagen berekenen",
+     "description": "Telt alleen de dagen waarop iemand volgens het eigen weekrooster zou hebben gewerkt. Feestdagen tellen niet mee, halve dagen voor de helft, en het resultaat is per jaar uitgesplitst."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Jaarkalender",
+     "description": "Geeft alle dagen van een jaar terug met weeknummer, feestdag en werkdag: als JSON voor analyses of als HTML-pagina in liggend formaat om te bekijken en af te drukken."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Agendaconflicten vinden",
+     "description": "Controleert een lijst op overlap per persoon of ruimte, desgewenst met een minimale tussentijd. Geeft elk paar terug met de periode die overlapt."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Werktijd met pauzes",
+     "description": "Berekent de uren per dag en week, ook over middernacht heen. Ontbreekt de voorgeschreven pauze, dan wordt die afgetrokken, maar nooit meer dan nodig. Waarschuwt bij te lange dagen en te korte rusttijden."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Agendabestand schrijven",
+     "description": "Maakt een ICS-bestand dat Outlook, Apple Agenda en Google Agenda kunnen openen: met tijdzone, locatie, beschrijving, herinnering en desgewenst als reeks. Dezelfde ID met een hogere revisie wijzigt een afspraak."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Schoolvakanties ophalen",
+     "description": "Haalt de schoolvakanties van een regio op bij de gratis dienst OpenHolidays en meldt of een datum daarin valt. Kent deelstaten, kantons en regio’s in veel Europese landen."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Afspraak in de Mac-agenda zetten",
+     "description": "Maakt een afspraak in de app Agenda of wijzigt de bestaande. Die wordt herkend aan de ID van de vorige keer of aan titel en begin, zodat er geen dubbele afspraken ontstaan. Alleen macOS."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Bonnen en documenten begrijpen",
+   "description": "Tien workflows die met een taalmodel bonnen, contracten en afbeeldingen analyseren en elk resultaat narekenen of aan de hand van de tekst controleren. Met Ollama blijft alles op uw computer.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-nl.json",
+   "size": 191836,
+   "sha256": "b2ae972db2709b859c02b1745ff689bb4778d75e14f428b2eb4e4b95fb920c3f",
+   "docs": "https://gofilemaker.de/nl/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Kassabon uitlezen",
+     "description": "Herkent de tekst, haalt winkel, datum, bedragen en btw eruit en rekent alles na. Meldt elke afwijking in plaats van die te verzwijgen."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Papieren factuur omzetten in factuurgegevens",
+     "description": "Leest een factuur zonder XML, berekent die opnieuw op basis van de regels en controleert die als een echte e-factuur. Het resultaat is te gebruiken in de workflows van het pakket ‘Inkomende facturen’."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Documenttype herkennen",
+     "description": "Deelt een document in bij een van uw typen en vermeldt de zekerheid, de motivering en de bijbehorende passage. Past geen enkel type, dan meldt de workflow dat."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Bestandsnaam voorstellen",
+     "description": "Maakt uit de inhoud een korte naam zoals ‘2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf’. Datum, afzender en nummer komen er alleen in als ze echt in de tekst staan."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Termijnen uit contracten",
+     "description": "Vindt begin, looptijd, verlenging en opzegtermijn met de vindplaats in de tekst en berekent zelf de eerstvolgende uiterste opzegdatum."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "Gegevens naar keuze uitlezen",
+     "description": "Leest precies de velden die u opgeeft en meldt wat ontbreekt of zo niet in de tekst staat."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Artikelregels uit een tabel",
+     "description": "Leest artikelen, aantallen en prijzen uit een offerte, prijslijst of bestelling, rekent elke regel na en vergelijkt het totaal met het afgedrukte totaal."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Afbeelding beschrijven",
+     "description": "Geeft een beschrijving, een korte alternatieve tekst en trefwoorden bij een afbeelding, voor beeldarchief, webshop of website. Vereist een model dat afbeeldingen begrijpt."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Fotorapport",
+     "description": "Beschrijft een reeks afbeeldingen, beantwoordt bij elke afbeelding uw vragen en bundelt alles in een HTML-pagina met afbeeldingen, om te bekijken, af te drukken of als pdf te bewaren."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Grootboekrekeningen voorstellen",
+     "description": "Stelt bij elke factuurregel een rekening uit uw rekeningschema voor, met motivering. Btw-codes en bedragen komen uit het rekeningschema en de factuur, nooit van het model. Er wordt niets geboekt."
+    }
+   ]
+  }
+ ]
+}

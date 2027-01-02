@@ -34,6 +34,7 @@ Die Datei ist kostenlos, ohne Passwort und in zehn Sprachen bedienbar: Deutsch, 
 |---|---|
 | Bibliothek | suchen, öffnen, freigeben, sichern, importieren, exportieren, löschen; nach Ablage filtern; mehrere Entwürfe zusammen freigeben |
 | Ordner | links in der Bibliothek: eigene Ordner anlegen, umbenennen, umsortieren und einzeln sichern; Workflows mit der Maus hineinziehen |
+| Marktplatz | Workflow-Packs aus dem Internet ansehen, installieren und aktualisieren |
 | Import prüfen | zeigt vor dem Import jeden Workflow mit seinen Schritten, was er ändert, was er braucht und was er darf; danach alle zusammen freigeben oder nur importieren |
 | Editor | Name, Beschreibung, Eingabeparameter, Schritte, Ergebnis; Schritte verschieben und entfernen |
 | Schritt | Funktion aus der Liste wählen oder von Hand eintragen, Argumente mit Parametern und früheren Ergebnissen verbinden, Bedingung, Verhalten bei Fehlern |
@@ -79,7 +80,18 @@ Die Definitionen liegen auch einzeln in [`workflows/`](workflows). Sie lassen si
 
 ## Workflow-Packs
 
-Im Ordner [`packs/`](packs) liegen fertige Sammlungen zum Einspielen. Im Studio auf **Importieren …** klicken, die Datei Ihrer Sprache wählen, prüfen und freigeben.
+Packs sind fertige Sammlungen von Workflows. Am einfachsten installieren Sie sie im Studio:
+
+1. Links **Marktplatz** öffnen. Das Studio lädt dann die Liste der Packs in Ihrer Sprache.
+2. Ein Pack anklicken. Sie sehen die enthaltenen Workflows und was noch fehlt, zum Beispiel ein Plugin.
+3. **Installieren** klicken. Das Studio lädt das Pack, prüft die Prüfsumme und zeigt jeden Workflow mit seinen Schritten.
+4. **Importieren und freigeben** klicken. Vorher wird nichts gespeichert.
+
+![Marktplatz](screenshots/07-marktplatz.jpg)
+
+Gibt es später eine neue Fassung, steht auf der Karte **Aktualisieren**. Das Studio fragt nur nach, wenn Sie den Marktplatz öffnen, und überträgt dabei keine Angaben zu Ihren Workflows.
+
+Ohne Internet geht es mit einer Datei: Die Packs liegen im Ordner [`packs/`](packs). Im Studio auf **Importieren …** klicken, die Datei Ihrer Sprache wählen, prüfen und freigeben.
 
 | Pack | Inhalt |
 |---|---|
@@ -89,6 +101,9 @@ Im Ordner [`packs/`](packs) liegen fertige Sammlungen zum Einspielen. Im Studio 
 | [Web und Schnittstellen](packs/web-api/README.md) | zehn Workflows für Webdienste und Server: JSON abrufen und senden, anmelden, signieren, SFTP, Links prüfen, Feeds lesen, Nachrichten an Teams und Slack; braucht BaseElements, einer MBS |
 | [Termine und Fristen](packs/dates/README.md) | zehn Workflows rund ums Datum: Fristen, Liefertermine, Serien, Urlaub, Arbeitszeit, Jahreskalender, Kalenderdateien; nur die Schulferien brauchen BaseElements |
 | [Belege und Dokumente verstehen](packs/ai-documents/README.md) | zehn Workflows mit einem Sprachmodell auf dem eigenen Rechner: Kassenbons, Papierrechnungen, Verträge, Angebote und Bilder lesen und nachrechnen |
+| [Zahlungen und Bank](packs/sepa-bank/README.md) | zehn Workflows rund ums Konto: Kontoauszüge lesen und zuordnen, SEPA-Überweisungen und -Lastschriften schreiben, Bankverbindungen prüfen, Liquidität vorausrechnen, GiroCodes; nur das Abholen vom Server braucht BaseElements |
+| [E-Mail versenden](packs/mail-send/README.md) | zehn Workflows für ausgehende Mails: Vorlagen, Serienmail, Logo, Termineinladung, Entwurf, Ablage unter „Gesendet“, große Dateien als Link, geschützte PDF; einer braucht BaseElements, einer MBS mit DynaPDF |
+| [Import und Export](packs/data-exchange/README.md) | zehn Workflows für den Datenaustausch: CSV, Excel, JSON, XML und MySQL lesen, schreiben, vergleichen und abgleichen; zwei brauchen BaseElements, zwei gFM Core 0.20.3 |
 
 Jedes Pack kommt in einen eigenen Ordner der Bibliothek. Eine neue Fassung spielen Sie genauso ein. Was Sie selbst geändert haben, bleibt stehen, bis Sie „ersetzen“ oder „als Kopie“ wählen. Das gilt ab Studio 1.1.
 

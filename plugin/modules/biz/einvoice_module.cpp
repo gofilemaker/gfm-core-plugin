@@ -164,11 +164,11 @@ public:
         assign_utf8(*q, sql);
         assign_utf8(*fn, f);
         fmx::RowVectUniquePtr result;
-        const fmx::errcode e = ctx_.env.ExecuteFileSQL(*q, *fn, *values, *result);
+        const fmx::errcode e = file_sql(ctx_.env, *q, *fn, *values, *result);
         if (e != 0) {
             // Meldung der SQL-Engine („FQL0007/…“) holt nur die Textvariante
             fmx::DataUniquePtr msg;
-            (void)ctx_.env.ExecuteFileSQLTextResult(*q, *fn, *values, *msg, 9, 13);
+            (void)file_sql_text(ctx_.env, *q, *fn, *values, *msg, 9, 13);
             const std::string m = to_utf8(msg->GetAsText());
             error = "FileMaker-SQL-Fehler " + std::to_string(e) + (m.empty() || m == "?" ? std::string() : ": " + m);
             return false;

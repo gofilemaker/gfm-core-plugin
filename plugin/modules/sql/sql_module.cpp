@@ -47,6 +47,8 @@ std::string file_or_current(Context& ctx, fmx::uint32 index) {
     return file;
 }
 
+constexpr fmx::errcode kSyntaxError = 8310;
+
 // Führt eine Anweisung aus; params enthält die zu bindenden Werte. Gibt das Ergebnis als Text zurück.
 // Bei einem Fehler steht im Ergebnis von FileMaker meist die Meldung der SQL-Engine
 // ("FQL0007/(1:24): The column named …"); sie geht in message und detail.fmMessage.
@@ -56,7 +58,24 @@ fmx::DataUniquePtr execute(Context& ctx, const std::string& file, const std::str
     assign_utf8(*expr, sqlText);
     assign_utf8(*fileName, file);
     fmx::DataUniquePtr out;
-    const fmx::errcode e = ctx.env.ExecuteFileSQLTextResult(*expr, *fileName, params, *out, colSep, rowSep);
+    const fmx::errcode e = file_sql_text(ctx.env, *expr, *fileName, params, *out, colSep, rowSep);
+    if (const sql::WideLiterals wide = e == kSyntaxError ? sql::bind_wide_literals(sqlText) : sql::WideLiterals{}; !wide.values.empty()) {
+        fmx::DataVectUniquePtr all;
+        fmx::uint32 own = 0;
+        for (size_t i = 0, w = 0; i < params.Size() + wide.values.size(); ++i) {
+            if (w < wide.values.size() && wide.values[w].first == i) {
+                fmx::DataUniquePtr text;
+                set_text(*text, wide.values[w++].second);
+                all->PushBack(*text);
+            } else if (own < params.Size()) {
+                all->PushBack(params.At(own++));
+            }
+        }
+        fmx::TextUniquePtr bound;
+        assign_utf8(*bound, wide.sql);
+        fmx::DataUniquePtr again;
+        if (file_sql_text(ctx.env, *bound, *fileName, *all, *again, colSep, rowSep) == 0) return again;
+    }
     if (e != 0) {
         const std::string engine = to_utf8(out->GetAsText());
         std::vector<std::pair<std::string, std::string>> detail{
@@ -172,7 +191,7 @@ fmx::errcode run_idle_sql(const fmx::ExprEnv& env, const IdleSql& job) {
     assign_utf8(*fileName, job.file);
     fmx::DataVectUniquePtr params;
     fmx::DataUniquePtr out;
-    const fmx::errcode e = env.ExecuteFileSQLTextResult(*expr, *fileName, *params, *out, 9, 13);
+    const fmx::errcode e = file_sql_text(env, *expr, *fileName, *params, *out, 9, 13);
     write_log(e == 0 ? "info" : "error", "SQL.ExecuteOnIdle " + job.file + " Fehler " + std::to_string(e) + ": " + job.sql +
                                              (e == 0 ? "" : " – " + to_utf8(out->GetAsText())));
     return e;

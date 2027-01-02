@@ -106,6 +106,13 @@ size_t pair_argument_count(size_t total, size_t firstPair, bool lastIsEmpty);
 uint64_t parse_count(const std::string& text);
 // Zeichen für Spalten-/Zeilentrenner: leer → Standard, sonst erstes UTF-16-Zeichen.
 uint16_t separator(const std::string& utf8, uint16_t fallback);
+// Textwerte mit Zeichen über U+FFFF (Emojis) durch ? ersetzen: FileMaker bis 20 meldet dafür einen Syntaxfehler, nimmt sie aber
+// als Parameter an (gemessen 02.01.2027). values: Stelle des ? in der neuen Anweisung und der Wert ohne SQL-Anführungszeichen.
+struct WideLiterals {
+    std::string sql;
+    std::vector<std::pair<size_t, std::string>> values;
+};
+WideLiterals bind_wide_literals(const std::string& sql);
 }  // namespace sql
 
 // ---- FileMaker-Zahlen ------------------------------------------------------------------

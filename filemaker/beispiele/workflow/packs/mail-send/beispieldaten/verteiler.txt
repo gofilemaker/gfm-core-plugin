@@ -1,0 +1,6 @@
+Muster, Erika <erika@example.com>
+max@example.com, MAX@example.com; bert@example.org
+"Beispiel, Carla" <carla@example.net>
+kein-at.example.com
+info@müller.example
+alt@gesperrt.example

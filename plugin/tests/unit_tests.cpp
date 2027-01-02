@@ -423,6 +423,14 @@ void test_sql() {
     CHECK_EQ(parse_count("0"), uint64_t(0));
     CHECK_EQ(parse_count(" 12\r"), uint64_t(12));
     CHECK(throws_code([] { parse_count(""); }, "SQL_ERROR"));
+    // Emojis als Parameter: Stelle zählt vorhandene ? mit, ? und Emoji in Namen oder anderen Texten bleiben
+    const auto w = bind_wide_literals("UPDATE \"T😀?\" SET a = 'O''Neill 😀', b = ?, c = 'x?', d = '😀' WHERE e = 'ß€'");
+    CHECK_EQ(w.sql, std::string("UPDATE \"T😀?\" SET a = ?, b = ?, c = 'x?', d = ? WHERE e = 'ß€'"));
+    CHECK_EQ(w.values.size(), size_t(2));
+    CHECK(w.values.size() == 2 && w.values[0] == std::make_pair(size_t(0), std::string("O'Neill 😀")) && w.values[1] == std::make_pair(size_t(2), std::string("😀")));
+    CHECK(bind_wide_literals("SELECT 'ä''x' FROM T").values.empty());
+    CHECK_EQ(bind_wide_literals("SELECT '😀 FROM T").sql, std::string("SELECT '😀 FROM T"));
+    CHECK(bind_wide_literals("SELECT '😀 FROM T").values.empty());
     CHECK(throws_code([] { parse_count("?"); }, "SQL_ERROR"));
     CHECK(throws_code([] { parse_count("1,5"); }, "SQL_ERROR"));
     CHECK_EQ(separator("", u','), uint16_t(','));

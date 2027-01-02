@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "tr",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "E-fatura düzenleme",
+   "description": "Kayıttan gönderime on iş akışı: faturayı denetleme, XML veya gömülü verili PDF olarak düzenleme, e-postayla gönderme ve portala yükleme.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-tr.json",
+   "size": 84587,
+   "sha256": "c36d35976145d65a467bdd642c0cba50ba4f0d4be95e066f7e29b3133ea3488c",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Faturayı denetle",
+     "description": "Bir faturayı denetler ve her eksiği kural ve çözümüyle birlikte açıklar. Paketteki diğer iş akışları düzenlemeden önce bununla denetler."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "Kayıttan e-fatura",
+     "description": "Geçerli kaydı alan eşlemenizle okur, faturayı denetler ve hazır XML’i döndürür. Bir şey eksikse ileti her alanı belirtir."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "Gömülü e-faturalı PDF",
+     "description": "Faturanın PDF’i ile fatura verilerinden ZUGFeRD PDF (PDF/A-3) üretir ve denetim için yeniden okur."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "Alıcının biçiminde e-fatura",
+     "description": "Biçimi kendisi seçer: geçerli bir Leitweg-ID varsa XRechnung, yoksa müşterinin istediği biçim veya ZUGFeRD. Biçim, neden ve XML döndürür."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Bir faturanın iade faturası",
+     "description": "Bir fatura için iade faturasını (tür 381) tümüyle ya da tek tek kalem ve miktarlar için, özgün faturaya gönderme yaparak oluşturur."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "Ekli e-fatura",
+     "description": "Çalışma çizelgesi veya irsaliye gibi dosyaları e-faturaya gömer. PDF, PNG, JPEG, CSV, XLSX ve ODS’ye izin verilir."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Tek seferde birçok e-fatura",
+     "description": "Bir fatura listesini XML dosyaları olarak klasöre yazar ve CSV günlüğü tutar. Hatalı bir fatura diğerlerini durdurmaz, var olan dosyalara dokunulmaz."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "E-faturayı e-postayla gönder",
+     "description": "Fatura verilerini PDF’e gömer, konu ve metni faturadan doldurur, iletiyi SMTP ile gönderir ve istenirse IMAP gönderilenler klasörüne koyar."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "Müşteri e-faturaya hazır mı?",
+     "description": "İlk e-faturadan önce müşterinin ana verilerini denetler ve eksikleri söyler: adres, e-posta, Leitweg-ID veya KDV numarası."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "E-faturayı portala yükle",
+     "description": "XML’i şemasına göre denetler ve SFTP veya FTPS ile sunucuya yükler. Ücretsiz BaseElements eklentisi gerekir."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Gelen faturalar",
+   "description": "Gelen kutusundan ödeme önerisine on iş akışı: faturaları alma ve görüntüleme, yinelenen kayıt, banka bilgileri ve sipariş açısından denetleme, muhasebe için dışa aktarma.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-tr.json",
+   "size": 94497,
+   "sha256": "1ef64c896249a2db0c6e4ba9cb5f24bbb2fe71b5b13ab62f1b1c04f7667277da",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Faturayı al",
+     "description": "E-faturayı, ZUGFeRD PDF’ini veya sıradan bir PDF’i tanır ve her zaman aynı JSON’u döndürür: üst bilgiler, tutarlar, denetim sonucu ve fatura verileri."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Posta kutusundan faturalar",
+     "description": "Okunmamış e-postaların eklerini alır, e-faturaları ve PDF’leri bir klasöre koyar, ardından e-postaları taşır. Fatura içermeyen e-postalar olduğu gibi kalır."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Klasörden faturalar",
+     "description": "Bir klasördeki yeni PDF ve XML dosyalarını en eskisinden başlayarak alır ve işlenen dosyalar klasörüne taşır."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Yinelenen faturayı tespit et",
+     "description": "Tedarikçiyi, numarayı, tarihi ve tutarı tablonuzdaki faturalarla karşılaştırır. Kesin yinelenenleri ve numarası farklı benzer faturaları bildirir."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Değişen banka bilgilerini bildir",
+     "description": "Faturadaki IBAN’ı tablonuzda tedarikçi için kayıtlı IBAN’larla karşılaştırır ve para yabancı bir hesaba gitmeden önce her farkta uyarır."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Okunabilir görünüm oluştur",
+     "description": "E-faturadan Web Viewer için denetim notlarını da içeren bir HTML sayfası oluşturur ve istenirse dosya olarak kaydeder."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Ekleri klasöre çıkar",
+     "description": "Bir e-faturanın tüm eklerini güvenli dosya adlarıyla bir klasöre yazar. Var olan dosyalar kalır, yenilerine numara eklenir."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "Muhasebe için CSV",
+     "description": "Faturaları hesapları ve vergi anahtarlarıyla, belirlediğiniz sütunlara göre CSV olarak yazar; her fatura ve vergi oranı için bir satır. Bu, DATEV biçimi değildir."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Faturayı siparişle karşılaştır",
+     "description": "Her ürünün miktarını ve fiyatını siparişle karşılaştırır ve her farkı açıkça belirtir: fazla, eksik, daha pahalı, daha ucuz, sipariş edilmemiş."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Erken ödeme indirimli ödeme önerisi",
+     "description": "Ödeme süresini ve erken ödeme indirimini okur, ödeme tarihini sürenin bitiminden önceki bir iş gününe koyar, tutarı ve tasarrufu hesaplar. İade faturalarını ve otomatik ödeme talimatlarını iş akışı kendisi tanır."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "PDF araçları",
+   "description": "PDF’ler için on iş akışı: birleştirme, bölme, arşivleme, metin okuma, denetleme, damgalama, filigran veya parola ekleme ve form doldurma. Bir bölümü BaseElements veya DynaPDF’li MBS kullanır.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-tr.json",
+   "size": 116393,
+   "sha256": "87476c53c9e9dc3dcf8458b9e8baf3564ec1d191f66c2fd85a4b2089e0684a9d",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "PDF’leri birleştir",
+     "description": "İstediğiniz sayıda PDF’i verilen sırayla birleştirir ve sayfa sayısını denetler. Eksik, bozuk veya korumalı dosyaları iş akışı önceden bildirir."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "PDF’i böl",
+     "description": "PDF’i sayfa aralıklarına göre veya her n sayfada bir ayrı dosyalara böler. Var olan dosyalar kalır, yenilerine numara eklenir."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Fatura belge setini oluştur",
+     "description": "Faturayı, irsaliyeyi ve genel satış koşullarını birleştirir ve seti PDF/A’ya dönüştürür. Gömülü e-fatura korunur, yani set hâlâ bir ZUGFeRD faturasıdır."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "PDF’i arşive uygun kaydet",
+     "description": "PDF’i PDF/A’ya dönüştürür, klasöre yazar ve sağlama toplamını döndürür. Zaten PDF/A olan dosya değişmez; var olan dosyaların üzerine asla yazılmaz."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "PDF’ten metin oku",
+     "description": "PDF’in metnini okur; PDF metin içermiyorsa ve metin tanıma gerekiyorsa bunu bildirir. FileMaker 22 veya üstü gerekir."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "PDF künyesi",
+     "description": "Sayfa sayısı, boyut, sürüm, başlık, PDF/A durumu, ekler, e-fatura ve parola korumasını tek bir JSON’da ve tek bir cümlede toplar."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "“Kopya” veya “Taslak” filigranı",
+     "description": "Her sayfanın üzerine dikey ve yatay yönlendirmeye uygun, eğik ve yarı saydam bir metin yazar. DynaPDF Lite’lı MBS gerekir."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Gelen evrak damgası ekle",
+     "description": "Tarihi, belge numarasını ve baş harfleri çerçeve içinde sayfanın belirli bir yerine koyar. DynaPDF Lite’lı MBS gerekir."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "PDF formunu doldur",
+     "description": "Değerleri metin alanlarına, onay kutularına ve seçim listelerine girer ve istenirse formu değiştirilemez yapar. Bilinmeyen alanları iş akışı atlamak yerine bildirir. DynaPDF Lite’lı MBS, formu kilitlemek için DynaPDF Pro gerekir."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "PDF’i parolayla koru",
+     "description": "PDF’i AES-256 ile şifreler. İstenirse açmak için bile parola gerekir; yazdırma, kopyalama ve değiştirme engellenebilir. DynaPDF Lite’lı MBS gerekir."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Ödemeler ve banka",
+   "description": "Ödemeler için on iş akışı: hesap özetlerini içe aktarma ve açık kalemlerle eşleştirme, havale ve otomatik ödemeleri SEPA dosyası olarak yazma, banka bilgilerini denetleme, nakit durumunu öngörme, GiroCode oluşturma ve okuma. Biri için ücretsiz BaseElements eklentisi gerekir.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-tr.json",
+   "size": 137407,
+   "sha256": "0517643ec86df54994190497d1e05a7d574469649085b01fa6d665833d693c82",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Hesap özetini tek biçime getir",
+     "description": "camt ve MT940 biçimindeki hesap özetlerini okur ve tüm hareketleri tarihe göre sıralı, sabit bir yapıda döndürür. Bakiyeleri yeniden hesaplar ve her harekete, daha önce aktarılanları tanımanızı sağlayan bir kimlik verir."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Ödemeleri açık kalemlerle eşleştir",
+     "description": "Ödeme açıklamasında, boşluklu veya birden çok numaralı olsa bile, fatura numaralarını ve referansları arar ve tutarı karşılaştırır. Kesin eşleşmeler işaretlenir, geri kalan her şey için bir öneri ve bir neden verilir."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Hesap özetini SFTP ile al",
+     "description": "Bankanızın veya hizmet sağlayıcınızın sunucusundaki bir klasörden yeni hesap özetlerini indirir, kaydeder ve içe aktarır. Bilinen dosyaları atlar, sunucuda hiçbir şeyi değiştirmez."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Nakit öngörüsü",
+     "description": "Hesap bakiyesini hafta hafta ileriye doğru hesaplar: açık alacaklar, açık borçlar ve sabit giderler, kayıtlar yalnızca iş günlerinde. En düşük bakiyeyi ve hesabın eksiye düştüğü günü belirtir."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Ön denetimli havale dosyası",
+     "description": "Her ödemeyi denetler, hatalı olanları nedeniyle birlikte ayırır ve kalanını bankanız için SEPA dosyası olarak yazar. Yürütme tarihi bir banka iş gününe kaydırılır, olası çift ödemeler belirtilir."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Süre denetimli otomatik ödeme dosyası",
+     "description": "Alacaklı kimliğini, talimatları ve IBAN’ları denetler, hataları nedeniyle birlikte ayırır ve kalanını SEPA otomatik ödeme dosyası olarak yazar. İlk ve yinelenen tahsilatları tanır ve bankanın ibraz süresine uyar."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Kayıtlı banka bilgilerini denetle",
+     "description": "Bir tablodaki tüm IBAN ve BIC’leri denetler, her hatayı nedeniyle belirtir ve birden çok kayıtta geçen IBAN’ları gösterir. gFM Core, Bundesbank’ın banka kodlarını biliyorsa iş akışı eksik BIC’leri önerir."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Eski hesap numaralarını dönüştür",
+     "description": "Banka kodu ve hesap numarasından IBAN oluşturur, her sonucu denetler ve biliniyorsa bankayı belirtir. Dönüştürülemeyenler nedeniyle birlikte listede yer alır."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "Fatura için GiroCode",
+     "description": "Bankacılık uygulamalarının ödeme için okuduğu QR kodunu oluşturur, IBAN’ı ve tutarı denetler ve istenen baskı boyutunda bir görsel döndürür."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "Fotoğraftan GiroCode oku",
+     "description": "Bir faturanın QR kodunu okur; alıcıyı, IBAN’ı, tutarı ve ödeme açıklamasını ayrı ayrı, IBAN denetlenmiş olarak döndürür. FileMaker 19.5 veya üstü gerekir."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "E-posta gönderme",
+   "description": "E-postalar için on iş akışı: şablondan, toplu, logolu, etkinlik daveti olarak, taslak olarak, “Gönderilmiş” klasöründe saklayarak, büyük dosyaları bağlantı olarak veya korumalı PDF ile. Ayrıca hesap denetimi ve temizlenmiş alıcı listesi.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-tr.json",
+   "size": 171378,
+   "sha256": "934c9729e8bd56e917c949740b052ca78538e29e4bf89801ed44163ea2ffabb1",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "Şablondan e-posta gönder",
+     "description": "Konuyu ve metni şablondan doldurur, tüm adresleri ve ekleri denetler ve ancak ondan sonra gönderir. Bir yer tutucunun değeri eksikse hiçbir şey gönderilmez."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Gönder ve sakla",
+     "description": "Hazır bir iletiyi gönderir, tam olarak bu sürümü posta kutusunda “Gönderilmiş” klasörüne koyar ve EML dosyası olarak kaydeder. Doğru klasörü iş akışı kendisi bulur."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Toplu e-posta",
+     "description": "Her alıcıya aynı şablondan ayrı bir e-posta gönderir ve günlük tutar. Tek tek hatalar diğerlerini durdurmaz; e-postayı zaten almış olanlara ikinci kez gönderilmez."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Taslağı posta kutusuna koy",
+     "description": "Hazır bir e-postayı ekleriyle birlikte posta kutusuna taslak olarak koyar. Bir kişi onu alıştığı e-posta programında denetler, gerekirse değiştirir ve oradan gönderir."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Etkinlik daveti gönder",
+     "description": "Bir etkinliğe davet eder: Outlook, Gmail ve Apple Mail, e-postayı kabul ve ret düğmeleriyle gösterir. Aynı kimlikle etkinlik daha sonra değiştirilebilir veya iptal edilebilir."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Alıcı listesini temizle",
+     "description": "Herhangi bir biçimde yazılmış listeyi tek tek adreslere ayırır, yinelenen ve engellenen adresleri çıkarır ve her geçersiz adres için nedenini belirtir."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Bağlantı olarak büyük ekler",
+     "description": "Küçük dosyaları ekler, büyükleri SFTP ile web alanınıza yükler. E-postada bunun yerine tahmin edilemeyen bir ada sahip bir bağlantı yer alır. Ücretsiz BaseElements eklentisi gerekir."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "Logolu HTML e-posta",
+     "description": "Düz metinden logolu, imzalı ve istenirse düğmeli, tasarlanmış bir e-posta oluşturur. Metin sürümü her zaman eklenir, logo da e-postanın içindedir; böylece sonradan hiçbir şey yüklenmez."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "Parolalı PDF gönder",
+     "description": "PDF’i AES-256 ile şifreler, gönderir ve parolayı döndürür; böylece parolayı başka bir yoldan, ör. telefonla iletebilirsiniz. Parola e-postada hiçbir zaman yer almaz. DynaPDF Lite’lı MBS gerekir."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "E-posta hesabını denetle",
+     "description": "Gönderme ve alma için kimlik bilgilerini denetler, kendi adresinize bir deneme e-postası gönderir ve Gönderilmiş, Taslaklar ve Çöp Kutusu klasörlerini bulur. İş akışı her hatayı bir öneriyle açıklar."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "İçe ve dışa aktarma",
+   "description": "Veri alışverişi için on iş akışı: CSV ve Excel okuma ve yazma, JSON’u tablolara aktarma, tabloları JSON olarak verme, XML’i eşlemeyle okuma ve dönüştürme, veri kümelerini karşılaştırma ve MySQL’i eşitleme. İkisi için ücretsiz BaseElements eklentisi gerekir.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-tr.json",
+   "size": 206327,
+   "sha256": "a0f06eed096eaa501f0c00f7dab4d2871d00243a74a3fed9db7613f9b03cec6d",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "CSV oku",
+     "description": "Bir CSV dosyasını JSON listesi olarak okur. İş akışı ayırıcıyı ve karakter kümesini kendisi tanır; tırnak işaretlerini, değerlerdeki satır sonlarını ve yinelenen başlıkları da işler. Siz sayı ve tarih sütunlarını belirtene kadar değerler metin olarak kalır."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "CSV olarak sorgu",
+     "description": "Bir sorguyu veya JSON listesini başlık satırlı bir CSV dosyası olarak yazar. Ayırıcı, ondalık ayırıcı, tarih biçimi ve karakter kümesi seçilebilir; varsayılan değerlerle Almanya’daki Excel dosyayı doğrudan doğru açar."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Excel dosyası oku",
+     "description": "Bir Excel dosyasının (.xlsx) çalışma sayfasını JSON listesi olarak okur; adlar başlık satırından gelir. Sayılar, tarihler, saatler ve mantıksal değerler doğru aktarılır, formüllerde kaydedilmiş sonuç geçerlidir. Excel veya başka bir eklenti gerekmez."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "Excel dosyası olarak liste",
+     "description": "Bir JSON listesini veya sorguyu Excel dosyası olarak yazar. Sayılar ve tarihler gerçek Excel değerleri olarak aktarılır, posta kodları ve sıfırla başlayan numaralar metin olarak kalır. Başlık satırı vurgulanır, kaydırırken yerinde kalır ve filtre içerir. Excel’in kurulu olması gerekmez."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "JSON olarak tablo",
+     "description": "Bir tablonun seçilen alanlarını doğru türlerle JSON listesi olarak döndürür; istenirse filtrelenmiş, sıralanmış ve parça parça. next, sonraki parçanın başlangıcını belirtir."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "JSON’u bir tabloya aktar",
+     "description": "Bir JSON listesini tabloya aktarır: Anahtar zaten varsa kayıt değiştirilir, yoksa oluşturulur. Değişmeyen satırlara dokunulmaz, alana uymayan değerler yazılmak yerine bildirilir. Hiçbir zaman silme yapılmaz. Çağrı başına en çok 9.000 değişiklik."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "XML’i eşlemeye göre dönüştür",
+     "description": "XML’deki değerleri, adlar ve XPath’ten oluşan bir eşlemeye göre okur; fatura satırları gibi yinelenen bölümleri de liste olarak verir. Sayı olarak belirtilen değerler sayı olarak döner."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "XML’i dönüştür ve denetle",
+     "description": "XML’e bir XSLT stil sayfası uygular ve istenirse sonucu bir XML şemasına göre denetler. İş akışı, başka dosyaları okumak veya yazmak isteyen stil sayfalarını reddeder."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "İki veri kümesini karşılaştır",
+     "description": "İki JSON listesini bir anahtar alanı üzerinden karşılaştırır; yeni, değişen ve eksik girdileri, değişikliklerde her alanın eski ve yeni değerini bildirir."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "MySQL tablosunu eşitle",
+     "description": "MySQL veya MariaDB veritabanından satırları alır ve UpsertJSON ile bir tabloya aktarır: yeniler oluşturulur, değişenler güncellenir. Veritabanı yalnızca okunur. macOS ve Linux’ta çalışır, Windows’ta çalışmaz. Çağrı başına en çok 9.000 satır."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web ve API",
+   "description": "Web hizmetleri ve sunucular için on iş akışı: JSON alma ve gönderme, sayfaları toplama, oturum açma, imzalama, SFTP ile dosya aktarma, bağlantıları denetleme, RSS akışlarını okuma, Teams, Slack ve diğer hizmetlere ileti gönderme. Ücretsiz BaseElements eklentisi, bir iş akışı için MBS gerekir.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-tr.json",
+   "size": 195053,
+   "sha256": "1cbbbf47add07dc249c70091a9af7b97f65eac10c360521094f625a478dd90c5",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "REST API’den veri al",
+     "description": "JSON alır, sertifikayı ve durumu denetler, geçici bir sorunda kısa bir aradan sonra yeniden dener. Hatalar açık metinle, sunucunun iletisiyle birlikte bildirilir."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "REST API’ye veri gönder",
+     "description": "JSON’u veya form alanlarını POST, PUT veya PATCH ile gönderir ve yanıtı JSON olarak döndürür. Hatalar açık metinle, sunucunun iletisiyle birlikte bildirilir. Hiçbir şey iki kez ulaşmasın diye tek deneme yapılır."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Sonuçları sayfa sayfa topla",
+     "description": "Bir API’yi sayfa sayfa sorgular ve tüm sonuçları tek bir listede birleştirir. Sayfa numaralarını, sonraki sayfanın bağlantısını veya devam belirteçlerini izler."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Erişim belirteci al",
+     "description": "OAuth 2.0’a göre istemci kimliği ve gizli anahtarla oturum açar, belirteci ve geçerlilik bitişini döndürür. Belirtilen zaman, zamanında yenileyebilmeniz için gerçek bitişten bir dakika öncedir."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "İmzalı istek",
+     "description": "JSON’u HMAC ile imzalar ve gönderir. Neyin imzalanacağını ve imzanın hangi üst bilgide yer alacağını, ödeme ve mağaza hizmetlerinin gereklerine göre yer tutucularla siz belirlersiniz."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Dosyayı SFTP ile gönder",
+     "description": "Bir dosyayı SFTP veya FTPS sunucusuna yükler, denetim için geri indirir ve sağlama toplamını karşılaştırır. Değiştirilmelerine izin vermediğiniz sürece var olan dosyalar kalır."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "SFTP klasörünü indir",
+     "description": "SFTP veya FTPS sunucusundaki bir klasörden yeni dosyaları indirir. Bilinen ve zaten var olan dosyaları atlar, sunucuda hiçbir şeyi değiştirmez. MBS FileMaker Plugin gerekir."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Web adreslerini denetle",
+     "description": "Listedeki her adresi açar ve hangisinin erişilebilir, yönlendirilmiş, engellenmiş veya geçersiz olduğunu bildirir. Mümkünse yalnızca üst bilgileri yükler."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "RSS akışını oku",
+     "description": "RSS veya Atom biçimindeki bir akışı alır ve her öğenin başlığını, tarihini, bağlantısını ve özetini akıştaki sırayla döndürür."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Teams, Slack veya Mattermost’a ileti",
+     "description": "Başlık, metin ve bağlantı içeren bir iletiyi Teams, Slack, Mattermost, Rocket.Chat, Google Chat veya Discord’un gelen webhook’una gönderir. İş akışı, hizmeti adresinden tanır."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Tarihler ve süreler",
+   "description": "Tarih ve saatle ilgili on iş akışı: süreleri iş günlerine denk getirme, teslim tarihi verme, yinelenen tarihler oluşturma, izin ve çalışma süresi hesaplama, çakışmaları bulma, takvim dosyaları yazma. Almanya, Avusturya ve İsviçre’nin resmî tatilleri hazır gelir.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-tr.json",
+   "size": 109060,
+   "sha256": "bc01e8665b9e10ef57ffc20ba730302f2f8585919da84e762224410b2e51b78f",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Süre sonunu iş gününe denk getir",
+     "description": "Bir tarihten itibaren gün, hafta, ay, yıl veya iş günü sayar; süre sonu hafta sonuna veya resmî tatile rastlarsa kaydırır. Neden kaydırıldığını da belirtir."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Teslim tarihi ver",
+     "description": "Sipariş anından başlayarak son kabul saati, hazırlık ve nakliye üzerinden teslimata kadar hesaplar; deponun ve alıcının bulunduğu yerdeki resmî tatilleri dikkate alır."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Yinelenen tarihler",
+     "description": "“İki haftada bir salı”, “ayın son cuması” veya “her çeyreğin 15’i” gibi tarihler oluşturur; resmî tatillere ve çalışılmayan günlere rastlayanları atlar veya kaydırır."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "İzin günlerini hesapla",
+     "description": "Yalnızca kişinin haftalık çalışma düzenine göre çalışacağı günleri sayar. Resmî tatiller sayılmaz, yarım günler yarım sayılır ve sonuç yıllara göre ayrılır."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Yıllık takvim",
+     "description": "Bir yılın tüm günlerini hafta numarası, resmî tatil ve iş günü bilgisiyle döndürür: değerlendirme için JSON olarak ya da görüntüleme ve yazdırma için yatay bir HTML sayfası olarak."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Randevu çakışmalarını bul",
+     "description": "Listede kişi veya oda bazında çakışmaları arar, istenirse en az bir ara süreyle. Her çifti çakıştığı zaman aralığıyla döndürür."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Molalarla çalışma süresi",
+     "description": "Gün ve hafta başına saatleri hesaplar, gece yarısını aşan çalışmalar dâhil. Zorunlu mola eksikse düşer, ama hiçbir zaman gerekenden fazlasını düşmez. Çok uzun günlerde ve çok kısa dinlenme sürelerinde uyarır."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Takvim dosyası yaz",
+     "description": "Outlook, Apple Takvim ve Google Takvim’in açabildiği bir ICS dosyası oluşturur: saat dilimi, konum, açıklama, anımsatıcı ve istenirse yineleme ile. Aynı kimlik daha yüksek bir sürümle kullanılırsa etkinlik değiştirilir."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Okul tatillerini al",
+     "description": "Bir bölgenin okul tatillerini ücretsiz OpenHolidays hizmetinden alır ve bir tarihin bunlara rastlayıp rastlamadığını söyler. Avrupa’nın birçok ülkesindeki eyaletleri, kantonları ve bölgeleri tanır."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Mac takvimine etkinlik ekle",
+     "description": "Takvim uygulamasında bir etkinlik oluşturur veya var olanı değiştirir. Hiçbir şey iki kez oluşmasın diye etkinliği önceki kimliğinden ya da başlığı ile başlangıcından tanır. Yalnızca macOS."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Fişleri ve belgeleri anlama",
+   "description": "Bir dil modeliyle fişleri, sözleşmeleri ve görselleri değerlendiren, her sonucu yeniden hesaplayarak veya metinle karşılaştırarak denetleyen on iş akışı. Ollama ile her şey bilgisayarınızda kalır.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-tr.json",
+   "size": 191424,
+   "sha256": "590ba72b50187d317e2d0335db2f57ad3ce24287e510e1c878cdfaa73e06c7ae",
+   "docs": "https://gofilemaker.de/tr/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Kasa fişini oku",
+     "description": "Metni tanır, satıcıyı, tarihi, tutarları ve vergiyi çıkarır ve hesabı yeniden yapar. Her tutarsızlığı gizlemek yerine bildirir."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Kâğıt faturayı fatura verilerine dönüştür",
+     "description": "XML içermeyen bir faturayı okur, kalemlerden yeniden hesaplar ve gerçek bir e-fatura gibi denetler. Sonuç, “Gelen faturalar” paketindeki iş akışlarında kullanılabilir."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Belge türünü tanı",
+     "description": "Belgeyi türlerinizden birine atar; kesinlik derecesini, gerekçeyi ve ilgili metin bölümünü belirtir. Hiçbir tür uymuyorsa bunu bildirir."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Dosya adı öner",
+     "description": "İçerikten “2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf” gibi kısa bir ad oluşturur. Tarih, gönderen ve numara yalnızca metinde gerçekten geçiyorsa eklenir."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Sözleşmelerdeki süreler",
+     "description": "Başlangıcı, süreyi, uzatmayı ve fesih bildirim süresini metindeki yeriyle birlikte bulur ve fesih bildirimi için bir sonraki son günü hesaplar."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "İstenen bilgileri çıkar",
+     "description": "Yalnızca belirttiğiniz alanları okur; eksik olanları veya metinde bu biçimde geçmeyenleri bildirir."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Tablodaki kalemler",
+     "description": "Teklif, fiyat listesi veya siparişten ürünleri, miktarları ve fiyatları okur, her satırı yeniden hesaplar ve toplamı basılı toplamla karşılaştırır."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Görseli betimle",
+     "description": "Görsel arşivi, mağaza veya web sitesi için bir görselin açıklamasını, kısa alternatif metnini ve anahtar sözcüklerini döndürür. Görselleri anlayan bir model gerekir."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Fotoğraf raporu",
+     "description": "Bir dizi görseli betimler, her görsel için sorularınızı yanıtlar ve görüntülemek, yazdırmak veya PDF olarak kaydetmek üzere hepsini görselli bir HTML sayfasında toplar."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Muhasebe hesabı öner",
+     "description": "Her fatura kalemi için hesap planınızdan gerekçesiyle birlikte bir hesap önerir. Vergi anahtarları ve tutarlar hesap planından ve faturadan gelir, hiçbir zaman modelden gelmez. Muhasebe kaydı yapılmaz."
+    }
+   ]
+  }
+ ]
+}

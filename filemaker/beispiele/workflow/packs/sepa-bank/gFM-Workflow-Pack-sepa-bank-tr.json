@@ -1,0 +1,2768 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Ödemeler ve banka",
+  "x-pack": {
+    "id": "sepa-bank",
+    "version": "1.0.0",
+    "title": "Ödemeler ve banka",
+    "description": "Ödemeler için on iş akışı: hesap özetlerini içe aktarma ve açık kalemlerle eşleştirme, havale ve otomatik ödemeleri SEPA dosyası olarak yazma, banka bilgilerini denetleme, nakit durumunu öngörme, GiroCode oluşturma ve okuma. Biri için ücretsiz BaseElements eklentisi gerekir.",
+    "language": "tr"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-importstatement",
+      "name": "Custom.Bank.ImportStatement",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Hesap özetini tek biçime getir",
+      "description": "camt ve MT940 biçimindeki hesap özetlerini okur ve tüm hareketleri tarihe göre sıralı, sabit bir yapıda döndürür. Bakiyeleri yeniden hesaplar ve her harekete, daha önce aktarılanları tanımanızı sağlayan bir kimlik verir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "camt",
+        "mt940",
+        "statement"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "statement",
+          "type": "any",
+          "description": "Kapsayıcı, yol veya metin olarak hesap özeti"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Hesap özetini oku",
+          "call": {
+            "provider": "gfm",
+            "function": "Bank.ReadStatement",
+            "arguments": [
+              {
+                "ref": "params.statement"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "lines",
+          "title": "Hareketleri tek biçime getir",
+          "calculate": "Let ( [ ~j = {steps.read} ; ~m = Let ( ~z = JSONGetElement ( ~j ; \"statements\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ; ~h = ¶ ] ; ~a < ~m ; [ ~s = \"statements[\" & ~a & \"].\" ; ~k = JSONGetElement ( ~j ; ~s & \"account.iban\" ) ; ~k = If ( IsEmpty ( ~k ) ; JSONGetElement ( ~j ; ~s & \"account.number\" ) ; ~k ) ; ~c = JSONGetElement ( ~j ; ~s & \"account.currency\" ) ; ~n = Let ( ~z = JSONGetElement ( ~j ; ~s & \"entries\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = \"\" ; ~y = ~h ] ; ~i < ~n ; [ ~e = ~s & \"entries[\" & ~i & \"].\" ; ~d = Left ( JSONGetElement ( ~j ; ~e & \"bookingDate\" ) ; 10 ) ; ~v = Left ( JSONGetElement ( ~j ; ~e & \"valueDate\" ) ; 10 ) ; ~d = If ( IsEmpty ( ~d ) ; ~v ; ~d ) ; ~b = JSONGetElement ( ~j ; ~e & \"amount\" ) ; ~w = JSONGetElement ( ~j ; ~e & \"currency\" ) ; ~u = ~k & \"|\" & ~d & \"|\" & ~v & \"|\" & Round ( 100 * GetAsNumber ( ~b ) ; 0 ) & \"|\" & JSONGetElement ( ~j ; ~e & \"counterparty.name\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"counterparty.iban\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"remittance\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"reference\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"endToEndId\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"bankReference\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"batch.index\" ) ; ~q = Left ( Lower ( HexEncode ( CryptDigest ( ~u ; \"SHA256\" ) ) ) ; 32 ) ; ~y = ~y & ~q & ¶ ; ~q = ~q & \"-\" & ValueCount ( FilterValues ( ~y ; ~q ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"key\" ; ~q ; JSONString ] ; [ \"account\" ; ~k ; JSONString ] ; [ \"date\" ; ~d ; JSONString ] ; [ \"serial\" ; GetAsNumber ( Let ( ~td = ~d ; If ( Length ( ~td ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~td ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~td ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~td ; 4 ) ) ) ) ) ) ; JSONNumber ] ; [ \"valueDate\" ; ~v ; JSONString ] ; [ \"amount\" ; ~b ; JSONNumber ] ; [ \"currency\" ; If ( IsEmpty ( ~w ) ; ~c ; ~w ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~j ; ~e & \"counterparty.name\" ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~j ; ~e & \"counterparty.iban\" ) ; JSONString ] ; [ \"bic\" ; JSONGetElement ( ~j ; ~e & \"counterparty.bic\" ) ; JSONString ] ; [ \"remittance\" ; JSONGetElement ( ~j ; ~e & \"remittance\" ) ; JSONString ] ; [ \"reference\" ; JSONGetElement ( ~j ; ~e & \"reference\" ) ; JSONString ] ; [ \"endToEndId\" ; JSONGetElement ( ~j ; ~e & \"endToEndId\" ) ; JSONString ] ; [ \"mandateId\" ; JSONGetElement ( ~j ; ~e & \"mandateId\" ) ; JSONString ] ; [ \"creditorId\" ; JSONGetElement ( ~j ; ~e & \"creditorId\" ) ; JSONString ] ; [ \"text\" ; JSONGetElement ( ~j ; ~e & \"bookingText\" ) ; JSONString ] ; [ \"code\" ; JSONGetElement ( ~j ; ~e & \"transactionCode.gvc\" ) ; JSONString ] ; [ \"status\" ; JSONGetElement ( ~j ; ~e & \"status\" ) ; JSONString ] ; [ \"bankReference\" ; JSONGetElement ( ~j ; ~e & \"bankReference\" ) ; JSONString ] ; [ \"returnReason\" ; JSONGetElement ( ~j ; ~e & \"returnReason\" ) ; JSONString ] ; [ \"batch\" ; not IsEmpty ( JSONGetElement ( ~j ; ~e & \"batch.count\" ) ) ; JSONBoolean ] ) ; ~x = ~x & \"{\" & Char ( 34 ) & \"order\" & Char ( 34 ) & \":\" & Char ( 34 ) & Substitute ( ~d ; \"-\" ; \"\" ) & Right ( \"000\" & ~a ; 3 ) & Right ( \"00000\" & ~i ; 5 ) & Char ( 34 ) & \",\" & Middle ( ~o ; 2 ; 99999 ) & ¶ ; ~i = ~i + 1 ] ; ~x & Char ( 9 ) & ~y ) ; ~g = Position ( ~t ; Char ( 9 ) ; 1 ; 1 ) ; ~r = ~r & Left ( ~t ; ~g - 1 ) ; ~h = Middle ( ~t ; ~g + 1 ; 9999999 ) ; ~a = ~a + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "entries",
+          "title": "Hareketleri tarihe göre sırala",
+          "calculate": "Let ( ~l = SortValues ( {steps.lines} ) ; \"[\" & Substitute ( If ( Right ( ~l ; 1 ) = ¶ ; Left ( ~l ; Length ( ~l ) - 1 ) ; ~l ) ; ¶ ; \",\" ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "statements",
+          "title": "Bakiyeleri yeniden hesapla",
+          "calculate": "Let ( [ ~j = {steps.read} ; ~m = Let ( ~z = JSONGetElement ( ~j ; \"statements\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ] ; ~a < ~m ; [ ~s = \"statements[\" & ~a & \"].\" ; ~n = Let ( ~z = JSONGetElement ( ~j ; ~s & \"entries\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = 0 ; ~y = 0 ] ; ~i < ~n ; [ ~e = ~s & \"entries[\" & ~i & \"].\" ; ~b = If ( JSONGetElement ( ~j ; ~e & \"status\" ) = \"PDNG\" ; 0 ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) ) ; ~x = ~x + Max ( ~b ; 0 ) ; ~y = ~y + Min ( ~b ; 0 ) ; ~i = ~i + 1 ] ; ~x & \"|\" & ~y ) ; ~g = Position ( ~t ; \"|\" ; 1 ; 1 ) ; ~in = GetAsNumber ( Left ( ~t ; ~g - 1 ) ) ; ~out = GetAsNumber ( Middle ( ~t ; ~g + 1 ; 99 ) ) ; ~o = JSONGetElement ( ~j ; ~s & \"balances.opening.amount\" ) ; ~c = JSONGetElement ( ~j ; ~s & \"balances.closing.amount\" ) ; ~ok = not IsEmpty ( ~o ) and not IsEmpty ( ~c ) ; ~f = If ( ~ok ; Round ( 100 * GetAsNumber ( ~o ) ; 0 ) + ~in + ~out - Round ( 100 * GetAsNumber ( ~c ) ; 0 ) ; 0 ) ; ~k = JSONGetElement ( ~j ; ~s & \"account.iban\" ) ; ~von = JSONGetElement ( ~j ; ~s & \"from\" ) ; ~bis = JSONGetElement ( ~j ; ~s & \"to\" ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"account\" ; If ( IsEmpty ( ~k ) ; JSONGetElement ( ~j ; ~s & \"account.number\" ) ; ~k ) ; JSONString ] ; [ \"currency\" ; JSONGetElement ( ~j ; ~s & \"account.currency\" ) ; JSONString ] ; [ \"number\" ; JSONGetElement ( ~j ; ~s & \"number\" ) ; JSONString ] ; [ \"from\" ; Left ( If ( IsEmpty ( ~von ) ; JSONGetElement ( ~j ; ~s & \"balances.opening.date\" ) ; ~von ) ; 10 ) ; JSONString ] ; [ \"to\" ; Left ( If ( IsEmpty ( ~bis ) ; JSONGetElement ( ~j ; ~s & \"balances.closing.date\" ) ; ~bis ) ; 10 ) ; JSONString ] ; [ \"opening\" ; If ( IsEmpty ( ~o ) ; \"null\" ; ~o ) ; If ( IsEmpty ( ~o ) ; JSONRaw ; JSONNumber ) ] ; [ \"closing\" ; If ( IsEmpty ( ~c ) ; \"null\" ; ~c ) ; If ( IsEmpty ( ~c ) ; JSONRaw ; JSONNumber ) ] ; [ \"credits\" ; ~in / 100 ; JSONNumber ] ; [ \"debits\" ; ~out / 100 ; JSONNumber ] ; [ \"count\" ; ~n ; JSONNumber ] ; [ \"checked\" ; ~ok ; JSONBoolean ] ; [ \"balanced\" ; ~ok and ~f = 0 ; JSONBoolean ] ; [ \"difference\" ; ~f / 100 ; JSONNumber ] ) & \",\" ; ~a = ~a + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~s = {steps.statements} ; ~m = Let ( ~z = ~s ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~bad = While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~m ; [ ~r = ~r + ( GetAsBoolean ( JSONGetElement ( ~s ; \"[\" & ~i & \"].checked\" ) ) and not GetAsBoolean ( JSONGetElement ( ~s ; \"[\" & ~i & \"].balanced\" ) ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; JSONSetElement ( \"{}\" ; [ \"format\" ; JSONGetElement ( {steps.read} ; \"format\" ) ; JSONString ] ; [ \"account\" ; JSONGetElement ( ~s ; \"[0].account\" ) ; JSONString ] ; [ \"count\" ; Let ( ~z = {steps.entries} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"ok\" ; ~bad = 0 ; JSONBoolean ] ; [ \"text\" ; If ( ~bad = 0 ; \"\" ; \"Açılış bakiyesi ile hareketler kapanış bakiyesini vermiyor. Hesap özeti eksik veya hatalı.\" ) ; JSONString ] ; [ \"statements\" ; ~s ; JSONArray ] ; [ \"entries\" ; {steps.entries} ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.ImportStatement\" ; Kontoauszug::Datei )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "0bdebf6f7e4f6801703f3b9ae49bd89cbebf79e5590249d358de2373f6cfe31d"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-matchinvoices",
+      "name": "Custom.Bank.MatchInvoices",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Ödemeleri açık kalemlerle eşleştir",
+      "description": "Ödeme açıklamasında, boşluklu veya birden çok numaralı olsa bile, fatura numaralarını ve referansları arar ve tutarı karşılaştırır. Kesin eşleşmeler işaretlenir, geri kalan her şey için bir öneri ve bir neden verilir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "matching",
+        "receivables"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "entries",
+          "type": "json",
+          "description": "Hareketler: Custom.Bank.ImportStatement sonucu ya da amount, remittance, name ve iban içeren liste"
+        },
+        {
+          "name": "invoices",
+          "type": "json",
+          "description": "ödenmemiş faturalar: id, number, amount (açık tutar), istenirse name, iban ve reference içeren liste",
+          "example": "[ { \"id\" : \"17\", \"number\" : \"RE-2027-0001\", \"amount\" : 1322.43, \"name\" : \"Beispiel AG\", \"iban\" : \"DE02120300000000202051\" } ]"
+        },
+        {
+          "name": "discount",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "izin verilen erken ödeme indirimi, yüzde olarak"
+        }
+      ],
+      "steps": [
+        {
+          "id": "list",
+          "title": "Hareketlerin listesi",
+          "calculate": "Let ( ~e = {params.entries} ; If ( Left ( ~e ; 1 ) = \"[\" ; ~e ; Let ( ~ar = JSONGetElement ( ~e ; \"entries\" ) ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "open",
+          "title": "Arama için ödenmemiş faturalar",
+          "calculate": "Let ( [ ~j = Let ( ~ar = {params.invoices} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~l = While ( [ ~i = 0 ; ~nr = \"\" ; ~zi = \"\" ; ~rf = \"\" ; ~be = \"\" ; ~ib = \"\" ; ~na = \"\" ; ~id = \"\" ; ~or = \"\" ] ; ~i < ~n ; [ ~e = \"[\" & ~i & \"].\" ; ~o = JSONGetElement ( ~j ; ~e & \"number\" ) ; ~x = Upper ( Substitute ( ~o ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~z = Filter ( ~x ; \"0123456789\" ) ; ~nr = ~nr & ~x & ¶ ; ~zi = ~zi & If ( Length ( ~z ) > 4 and ~z ≠ ~x ; ~z ; \"\" ) & ¶ ; ~rf = ~rf & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"reference\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~be = ~be & Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) & ¶ ; ~ib = ~ib & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"iban\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~na = ~na & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"name\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~id = ~id & Substitute ( JSONGetElement ( ~j ; ~e & \"id\" ) ; ¶ ; \" \" ) & ¶ ; ~or = ~or & Substitute ( ~o ; ¶ ; \" \" ) & ¶ ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"nr\" ; ~nr ; JSONString ] ; [ \"zi\" ; ~zi ; JSONString ] ; [ \"rf\" ; ~rf ; JSONString ] ; [ \"be\" ; ~be ; JSONString ] ; [ \"ib\" ; ~ib ; JSONString ] ; [ \"na\" ; ~na ; JSONString ] ; [ \"id\" ; ~id ; JSONString ] ; [ \"or\" ; ~or ; JSONString ] ) ) ] ; ~l )",
+          "type": "json"
+        },
+        {
+          "id": "words",
+          "title": "Her ödeme açıklamasındaki olası numaralar",
+          "calculate": "Let ( [ ~j = {steps.list} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ] ; ~a < ~n ; [ ~e = \"[\" & ~a & \"].\" ; ~t = If ( JSONGetElement ( ~j ; ~e & \"amount\" ) > 0 ; Upper ( Left ( JSONGetElement ( ~j ; ~e & \"remittance\" ) & \" \" & JSONGetElement ( ~j ; ~e & \"reference\" ) & \" \" & JSONGetElement ( ~j ; ~e & \"endToEndId\" ) ; 400 ) ) ; \"\" ) ; ~m = Length ( ~t ) ; ~w = While ( [ ~i = 1 ; ~x = \"\" ; ~v = 0 ] ; ~i ≤ ~m ; [ ~c = Middle ( ~t ; ~i ; 1 ) ; ~q = Case ( not IsEmpty ( Filter ( ~c ; \"0123456789\" ) ) ; 1 ; not Exact ( ~c ; Lower ( ~c ) ) or ~c = \"ß\" ; 2 ; 0 ) ; ~x = ~x & If ( ~q ≠ ~v ; ¶ ; \"\" ) & If ( ~q ; ~c ; \"\" ) ; ~v = ~q ; ~i = ~i + 1 ] ; ~x ) ; ~w = Substitute ( ~w ; [ ¶ & ¶ ; ¶ ] ; [ ¶ & ¶ ; ¶ ] ) ; ~w = If ( Left ( ~w ; 1 ) = ¶ ; Middle ( ~w ; 2 ; 999 ) ; ~w ) ; ~m = Min ( 120 ; ValueCount ( ~w ) ) ; ~r = ~r & While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~m ; [ ~x = ~x & While ( [ ~k = 0 ; ~y = \"\" ; ~z = \"\" ] ; ~k < 7 and ~i + ~k ≤ ~m ; [ ~y = ~y & GetValue ( ~w ; ~i + ~k ) ; ~z = ~z & ~y & \" \" ; ~k = ~k + 1 ] ; ~z ) ; ~i = ~i + 1 ] ; ~x ) & ¶ ; ~a = ~a + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "matches",
+          "title": "Her ödemeyi karşılaştır",
+          "calculate": "Let ( [ ~j = {steps.list} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~o = {steps.open} ; ~nr = ¶ & JSONGetElement ( ~o ; \"nr\" ) ; ~zi = ¶ & JSONGetElement ( ~o ; \"zi\" ) ; ~rf = ¶ & JSONGetElement ( ~o ; \"rf\" ) ; ~be = ¶ & JSONGetElement ( ~o ; \"be\" ) ; ~ib = ¶ & JSONGetElement ( ~o ; \"ib\" ) ; ~na = ¶ & JSONGetElement ( ~o ; \"na\" ) ; ~id = ¶ & JSONGetElement ( ~o ; \"id\" ) ; ~or = ¶ & JSONGetElement ( ~o ; \"or\" ) ; ~worte = {steps.words} ; ~sk = Max ( 0 ; Min ( 50 ; {params.discount} + 0 ) ) ] ; While ( [ ~a = 0 ; ~used = ¶ ; ~r = \"\" ] ; ~a < ~n ; [ ~e = \"[\" & ~a & \"].\" ; ~b = Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) ; ~w = Substitute ( GetValue ( ~worte ; ~a + 1 ) ; \" \" ; ¶ ) ; ~hit = If ( ~b > 0 ; List ( FilterValues ( ~nr ; ~w ) ; FilterValues ( ~rf ; ~w ) ; FilterValues ( ~zi ; ~w ) ) ; \"\" ) ; ~h = Min ( 200 ; ValueCount ( ~hit ) ) ; ~f = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~h ; [ ~v = ¶ & GetValue ( ~hit ; ~i ) & ¶ ; ~q = Case ( Position ( ~nr ; ~v ; 1 ; 1 ) ; Left ( ~nr ; Position ( ~nr ; ~v ; 1 ; 1 ) ) ; Position ( ~rf ; ~v ; 1 ; 1 ) ; Left ( ~rf ; Position ( ~rf ; ~v ; 1 ; 1 ) ) ; Left ( ~zi ; Position ( ~zi ; ~v ; 1 ; 1 ) ) ) ; ~q = PatternCount ( ~q ; ¶ ) ; ~x = If ( IsEmpty ( FilterValues ( ~q ; ~x ) ) ; List ( ~x ; ~q ) ; ~x ) ; ~i = ~i + 1 ] ; ~x ) ; ~alt = not IsEmpty ( ~f ) ; ~f = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ValueCount ( ~f ) ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = If ( Position ( ~used ; ¶ & ~v & ¶ ; 1 ; 1 ) ; ~x ; List ( ~x ; ~v ) ) ; ~i = ~i + 1 ] ; ~x ) ; ~z = ValueCount ( ~f ) ; ~s = While ( [ ~i = 1 ; ~x = 0 ] ; ~i ≤ ~z ; [ ~x = ~x + GetValue ( ~be ; GetValue ( ~f ; ~i ) + 1 ) ; ~i = ~i + 1 ] ; ~x ) ; ~one = If ( ~z > 1 and ~s ≠ ~b ; While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~z and IsEmpty ( ~x ) ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = If ( GetValue ( ~be ; ~v + 1 ) = ~b ; ~v ; \"\" ) ; ~i = ~i + 1 ] ; ~x ) ; \"\" ) ; ~f = If ( IsEmpty ( ~one ) ; ~f ; ~one ) ; ~s = If ( IsEmpty ( ~one ) ; ~s ; ~b ) ; ~u = Case ( IsEmpty ( ~f ) ; \"\" ; ~s = ~b ; 100 ; ~b < ~s and ~b ≥ Round ( ~s * ( 100 - ~sk ) / 100 ; 0 ) ; 95 ; ~b < ~s ; 60 ; 55 ) ; ~iban = Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"iban\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~name = Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"name\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~best = If ( IsEmpty ( ~u ) and ~b > 0 and not ~alt ; While ( [ ~po = Position ( ~be ; ¶ & ~b & ¶ ; 1 ; 1 ) ; ~k = 0 ; ~x = \"\" ; ~y = 0 ; ~c = 0 ] ; ~po > 0 and ~k < 100 ; [ ~v = PatternCount ( Left ( ~be ; ~po ) ; ¶ ) ; ~g = GetValue ( ~ib ; ~v + 1 ) ; ~m = GetValue ( ~na ; ~v + 1 ) ; ~q = If ( Position ( ~used ; ¶ & ~v & ¶ ; 1 ; 1 ) ; 0 ; 30 + 30 * ( not IsEmpty ( ~g ) and ~g = ~iban ) + 15 * ( Length ( ~m ) > 2 and Length ( ~name ) > 2 and ( PatternCount ( ~name ; ~m ) or PatternCount ( ~m ; ~name ) ) ) ) ; ~c = Case ( ~q > ~y ; 1 ; ~q = ~y and ~q > 0 ; ~c + 1 ; ~c ) ; ~x = If ( ~q > ~y ; ~v ; ~x ) ; ~y = Max ( ~y ; ~q ) ; ~k = ~k + 1 ; ~po = Position ( ~be ; ¶ & ~b & ¶ ; ~po + 1 ; 1 ) ] ; If ( ~y = 0 ; \"\" ; ~x & \"|\" & ~y & \"|\" & ~c ) ) ; \"\" ) ; ~best = Substitute ( ~best ; \"|\" ; ¶ ) ; ~f = If ( IsEmpty ( ~best ) ; ~f ; GetValue ( ~best ; 1 ) ) ; ~s = If ( IsEmpty ( ~best ) ; ~s ; ~b ) ; ~u = If ( IsEmpty ( ~best ) ; ~u ; Max ( 10 ; GetValue ( ~best ; 2 ) - 10 * ( GetValue ( ~best ; 3 ) - 1 ) ) ) ; ~z = ValueCount ( ~f ) ; ~art = Case ( IsEmpty ( ~f ) ; \"none\" ; ~u ≥ 95 ; \"matched\" ; \"check\" ) ; ~used = If ( ~art = \"matched\" ; ~used & ~f & ¶ ; ~used ) ; ~used = Substitute ( ~used ; ¶ & ¶ ; ¶ ) ; ~grund = Case ( ~u = 100 and ~z > 1 ; \"Birden çok fatura numarası var, toplam doğru.\" ; ~u = 100 ; \"Numara ve tutar uyuşuyor.\" ; ~u = 95 ; \"Numara uyuşuyor, tutar erken ödeme indirimi kadar düşük.\" ; IsEmpty ( ~f ) and ~alt ; \"Bu fatura başka bir ödemeyle zaten kapatılmış.\" ; IsEmpty ( ~f ) ; \"Hiçbir fatura eşleşmiyor.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 3 ) > 1 ; \"Yalnızca tutar uyuşuyor ve birden çok faturaya uyuyor.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 2 ) ≥ 60 ; \"Tutar ve IBAN uyuşuyor, fatura numarası eksik.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 2 ) ≥ 45 ; \"Tutar ve ad uyuşuyor, fatura numarası eksik.\" ; not IsEmpty ( ~best ) ; \"Yalnızca tutar uyuşuyor.\" ; ~b < ~s ; \"Numara uyuşuyor, eksik ödeme yapılmış.\" ; \"Numara uyuşuyor, fazla ödeme yapılmış.\" ) ; ~liste = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~z ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = ~x & JSONSetElement ( \"{}\" ; [ \"id\" ; GetValue ( ~id ; ~v + 1 ) ; JSONString ] ; [ \"number\" ; GetValue ( ~or ; ~v + 1 ) ; JSONString ] ; [ \"amount\" ; GetValue ( ~be ; ~v + 1 ) / 100 ; JSONNumber ] ) & \",\" ; ~i = ~i + 1 ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ) ; ~r = ~r & If ( ~b ≤ 0 ; \"\" ; JSONSetElement ( \"{}\" ; [ \"key\" ; JSONGetElement ( ~j ; ~e & \"key\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~j ; ~e & \"date\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~j ; ~e & \"name\" ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~j ; ~e & \"iban\" ) ; JSONString ] ; [ \"remittance\" ; JSONGetElement ( ~j ; ~e & \"remittance\" ) ; JSONString ] ; [ \"amount\" ; ~b / 100 ; JSONNumber ] ; [ \"result\" ; ~art ; JSONString ] ; [ \"score\" ; ~u + 0 ; JSONNumber ] ; [ \"reason\" ; ~grund ; JSONString ] ; [ \"difference\" ; If ( IsEmpty ( ~f ) ; 0 ; ( ~b - ~s ) / 100 ) ; JSONNumber ] ; [ \"invoices\" ; ~liste ; JSONArray ] ) & \",\" ) ; ~a = ~a + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~m = {steps.matches} ; ~n = Let ( ~z = ~m ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & JSONGetElement ( ~m ; \"[\" & ~i & \"].result\" ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~zahl = Let ( ~z = {steps.list} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; JSONSetElement ( \"{}\" ; [ \"matched\" ; ValueCount ( FilterValues ( ~k ; \"matched\" ) ) ; JSONNumber ] ; [ \"check\" ; ValueCount ( FilterValues ( ~k ; \"check\" ) ) ; JSONNumber ] ; [ \"none\" ; ValueCount ( FilterValues ( ~k ; \"none\" ) ) ; JSONNumber ] ; [ \"debits\" ; ~zahl - ~n ; JSONNumber ] ; [ \"payments\" ; ~m ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.MatchInvoices\" ; $umsaetze ; $offenePosten ; 3 )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "8f9319e01a5f225550a02088d10cb2edb4d4210bdd833ab35c5c994aa5abd7fb"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-fetchstatement",
+      "name": "Custom.Bank.FetchStatement",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Hesap özetini SFTP ile al",
+      "description": "Bankanızın veya hizmet sağlayıcınızın sunucusundaki bir klasörden yeni hesap özetlerini indirir, kaydeder ve içe aktarır. Bilinen dosyaları atlar, sunucuda hiçbir şeyi değiştirmez.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "sftp",
+        "download",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Sunucudaki klasör, ör. sftp://server.example.com/auszuege/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Kullanıcı adı"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Parola; yalnızca burada, iş akışında asla"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Hesap özetleri için klasör; gerekirse oluşturulur"
+        },
+        {
+          "name": "known",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "zaten bilinen dosya adları, her satırda bir tane"
+        },
+        {
+          "name": "ending",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "yalnızca bu uzantılı dosyalar, ör. .xml"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "SFTP sunucusunun MD5 parmak izi, iki nokta olmadan 32 karakter; boş: denetleme"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "en çok bu kadar dosya"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Aktarımın durdurulacağı süre, saniye olarak"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "şifrelenmemiş FTP’ye de izin ver, yalnızca test sunucuları için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Bağlantı şifreli mi?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Şifreleme yoksa durdur",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres sftp:// veya ftps:// ile başlamıyor. Şifreleme olmadan parola ağda açık gider."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Sunucudaki klasör",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Aktarım ayarları",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Ayarların adları",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "BaseElements işlev adları: İngilizce veya Almanca",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_en",
+              "title": "Yalnızca adları listele",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_en",
+              "title": "Sunucudaki klasörü oku",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_en",
+              "title": "Yeniden tam dosyalara dön",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Aktarım seçeneklerini sıfırla",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Aktarımı ayarla",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Ayarın değeri",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Ayarı uygula",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_de",
+              "title": "Yalnızca adları listele",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_de",
+              "title": "Sunucudaki klasörü oku",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Hata numarası",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_de",
+              "title": "Yeniden tam dosyalara dön",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "title": "Aktarımın hata numarası",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Klasör okunamıyorsa durdur",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "localbase",
+          "title": "Bu bilgisayardaki klasör",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Klasör oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          }
+        },
+        {
+          "id": "have",
+          "title": "Var olan dosyalar",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "fresh",
+          "title": "Yeni dosyalar",
+          "calculate": "Let ( [ ~l = SortValues ( Substitute ( {steps.names_en} & {steps.names_de} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ) ; ~m = Min ( 20000 ; Let ( ~z = {steps.have} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ; ~b = {params.known} & ¶ & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~e = JSONGetElement ( {steps.have} ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~n = ValueCount ( ~l ) ; ~x = {params.ending} ] ; While ( [ ~i = 1 ; ~k = 0 ; ~r = \"\" ] ; ~i ≤ ~n and ~k < {params.limit} ; [ ~s = Let ( [ ~p = Substitute ( GetValue ( ~l ; ~i ) ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~ok = not IsEmpty ( ~s ) and Left ( ~s ; 1 ) ≠ \".\" and IsEmpty ( FilterValues ( ~s ; ~b ) ) and ( IsEmpty ( ~x ) or Right ( ~s ; Length ( ~x ) ) = ~x ) ; ~r = If ( ~ok ; List ( ~r ; ~s ) ; ~r ) ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "files",
+          "title": "Her yeni hesap özetini indir",
+          "forEach": {
+            "ref": "steps.fresh"
+          },
+          "steps": [
+            {
+              "id": "target",
+              "title": "Dosyanın adresi",
+              "calculate": "{steps.base} & GetAsURLEncoded ( {loop.item} )",
+              "type": "text"
+            },
+            {
+              "id": "transfer",
+              "title": "BaseElements işlev adları: İngilizce veya Almanca",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "load_en",
+                  "title": "Dosyayı indir",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "params.user"
+                      },
+                      {
+                        "ref": "params.password"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "type": "container",
+                  "onError": "continue"
+                },
+                {
+                  "id": "loadcurl_en",
+                  "title": "Hata numarası",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_GetLastError",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "id": "load_de",
+                  "title": "Dosyayı indir",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "params.user"
+                      },
+                      {
+                        "ref": "params.password"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "type": "container",
+                  "onError": "continue"
+                },
+                {
+                  "id": "loadcurl_de",
+                  "title": "Hata numarası",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HoleLetzeFehlerNr",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "data",
+              "title": "İçeriği aktar",
+              "calculate": "If ( {steps.reset} = \"DE\" ; {steps.load_de} ; {steps.load_en} )",
+              "type": "container"
+            },
+            {
+              "id": "size",
+              "title": "Boyut",
+              "calculate": "GetAsNumber ( GetContainerAttribute ( {steps.data} ; \"fileSize\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "good",
+              "title": "İndirildi mi?",
+              "calculate": "{steps.size} > 0",
+              "type": "boolean"
+            },
+            {
+              "id": "path",
+              "title": "Hedef yol",
+              "calculate": "{steps.localbase} & Substitute ( {loop.item} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+              "type": "text"
+            },
+            {
+              "id": "read",
+              "title": "Hesap özetini içe aktar",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Bank.ImportStatement",
+                "arguments": [
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              },
+              "onError": {
+                "value": {
+                  "template": "{{\"error\":\"?\"}}"
+                }
+              }
+            },
+            {
+              "id": "write",
+              "title": "Dosyayı kaydet",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "loadcode",
+              "title": "Aktarımın hata numarası",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.loadcurl_en} & {steps.loadcurl_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "loadwhy",
+              "title": "Nedenin açıklaması",
+              "calculate": "Let ( ~c = {steps.loadcode} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Sunucu bulunamadı.\" ; ~c = 7 ; \"Sunucu bağlantıyı kabul etmiyor.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Klasör veya dosya sunucuda yok.\" ; ~c = 28 ; \"Sunucu zamanında yanıt vermedi.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Sunucunun sertifikası veya parmak izi uyuşmuyor.\" ; ~c = 67 ; \"Kullanıcı adı veya parola yanlış.\" ; \"Aktarım başarısız oldu.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "Let ( [ ~bad = {steps.good} and not IsEmpty ( JSONGetElement ( {steps.read} ; \"error\" ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"file\" ; {loop.item} ; JSONString ] ; [ \"path\" ; If ( {steps.good} ; {steps.path} ; \"\" ) ; JSONString ] ; [ \"error\" ; Case ( ~bad ; \"Dosya okunabilir bir hesap özeti değil.\" ; {steps.good} ; \"\" ; IsEmpty ( {steps.loadwhy} ) ; \"Aktarım başarısız oldu.\" ; {steps.loadwhy} ) ; JSONString ] ) ] ; If ( {steps.good} and not ~bad ; JSONSetElement ( ~o ; \"statement\" ; {steps.read} ; JSONObject ) ; ~o ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Aktarım seçeneklerini sıfırla",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.files"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.FetchStatement\" ; \"sftp://server.example.com/auszuege/\" ; \"muster\" ; $kennwort ; \"/Users/erika/Documents/Auszüge\" ; $bekannt )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "8baa75362fda5d2bc942121b05b188a63cbe89faab78fc478d0ce5b34504db4e"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-cashforecast",
+      "name": "Custom.Bank.CashForecast",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Nakit öngörüsü",
+      "description": "Hesap bakiyesini hafta hafta ileriye doğru hesaplar: açık alacaklar, açık borçlar ve sabit giderler, kayıtlar yalnızca iş günlerinde. En düşük bakiyeyi ve hesabın eksiye düştüğü günü belirtir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "forecast",
+        "liquidity"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "balance",
+          "type": "number",
+          "description": "bugünkü hesap bakiyesi"
+        },
+        {
+          "name": "receivables",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "açık alacaklar: date (vade, YYYY-AA-GG) ve amount içeren liste",
+          "example": "[ { \"date\" : \"2027-01-15\", \"amount\" : 1322.43 } ]"
+        },
+        {
+          "name": "payables",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "açık borçlar: date ve amount içeren liste"
+        },
+        {
+          "name": "recurring",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "sabit gider ve gelirler: day (ayın günü), amount (giderler negatif), istenirse every (her n ayda bir), from ve until içeren liste",
+          "example": "[ { \"day\" : 1, \"amount\" : -850 }, { \"day\" : 15, \"amount\" : -1200, \"every\" : 3, \"from\" : \"2027-02-15\" } ]"
+        },
+        {
+          "name": "weeks",
+          "type": "number",
+          "required": false,
+          "default": 8,
+          "description": "hafta sayısı"
+        },
+        {
+          "name": "delay",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "müşteriler ortalama olarak vadeden bu kadar gün sonra öder"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Pozitif sayı olarak kredi limiti"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Referans tarihi; boş: bugün"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Resmî tatillerin bölgesi, ör. DE-BY, AT veya CH"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Rakamlarla iş günleri; 1 = Pazartesi, 7 = Pazar"
+        }
+      ],
+      "steps": [
+        {
+          "id": "start",
+          "title": "İlk gün",
+          "calculate": "If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} )",
+          "type": "date"
+        },
+        {
+          "id": "last",
+          "title": "Son gün",
+          "calculate": "{steps.start} + 7 * Max ( 1 ; Min ( 104 ; Int ( {params.weeks} ) ) ) - ( Mod ( GetAsNumber ( {steps.start} ) - 1 ; 7 ) + 1 )",
+          "type": "date"
+        },
+        {
+          "id": "unreadable",
+          "title": "Okunabilir tarihi olmayan girdiler",
+          "calculate": "Let ( [ ~u = 0 ] ; While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.receivables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( Left ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 4 ) ) < 1900 or Middle ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 5 ; 1 ) ≠ \"-\" or Length ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ) < 10 ) ; ~i = ~i + 1 ] ; ~x ) + While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.payables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( Left ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 4 ) ) < 1900 or Middle ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 5 ; 1 ) ≠ \"-\" or Length ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ) < 10 ) ; ~i = ~i + 1 ] ; ~x ) + While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.recurring} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].day\" ) ) < 1 or GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].day\" ) ) > 31 ) ; ~i = ~i + 1 ] ; ~x ) )",
+          "type": "number"
+        },
+        {
+          "id": "baddate",
+          "title": "Okunamayan tarih varsa durdur",
+          "fail": {
+            "code": "DATE",
+            "message": {
+              "template": "{steps.unreadable} girdide tarih (YYYY-AA-GG) veya ayın günü eksik."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.unreadable"
+            },
+            "right": 0
+          }
+        },
+        {
+          "id": "years",
+          "title": "İlgili yıllar",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.start} ) ) ; ~b = Year ( GetAsDate ( {steps.last} + 31 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Yıllara göre resmî tatiller",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Resmî tatilleri oku",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Satırlar hâlinde resmî tatiller",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~d = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~r = ~r & If ( ~i = 0 ; \"\" ; ¶ ) & GetAsNumber ( Date ( Middle ( ~d ; 6 ; 2 ) ; Right ( ~d ; 2 ) ; Left ( ~d ; 4 ) ) ) & \"|\" & JSONGetElement ( ~j ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Arama için resmî tatiller",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "items",
+          "title": "Tarihiyle tüm ödemeler",
+          "calculate": "Let ( [ ~a = GetAsNumber ( {steps.start} ) ; ~b = GetAsNumber ( {steps.last} ) ; ~fix = While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.recurring} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~e = \"[\" & ~i & \"].\" ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; ~e & \"amount\" ) ) ; 0 ) ; ~day = GetAsNumber ( JSONGetElement ( ~l ; ~e & \"day\" ) ) ; ~ev = Max ( 1 ; Int ( GetAsNumber ( JSONGetElement ( ~l ; ~e & \"every\" ) ) + 0 ) ) ; ~fr = JSONGetElement ( ~l ; ~e & \"from\" ) ; ~fr = GetAsNumber ( Let ( ~d = ~fr ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~un = JSONGetElement ( ~l ; ~e & \"until\" ) ; ~un = GetAsNumber ( Let ( ~d = ~un ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~anker = If ( IsEmpty ( ~fr ) ; {steps.start} ; GetAsDate ( ~fr ) ) ; ~x = ~x & While ( [ ~k = 0 ; ~y = \"\" ; ~d = 0 ] ; ~d ≤ ~b and ~k < 400 ; [ ~m1 = Date ( Month ( ~anker ) + ~k * ~ev ; 1 ; Year ( ~anker ) ) ; ~d = GetAsNumber ( Min ( ~m1 + ~day - 1 ; Date ( Month ( ~m1 ) + 1 ; 0 ; Year ( ~m1 ) ) ) ) ; ~y = ~y & If ( ~d ≥ ~a and ~d ≤ ~b and ( IsEmpty ( ~fr ) or ~d ≥ ~fr ) and ( IsEmpty ( ~un ) or ~d ≤ ~un ) ; Right ( \"0000000\" & ~d ; 7 ) & \"|\" & ~c & ¶ ; \"\" ) ; ~k = ~k + 1 ] ; ~y ) ; ~i = ~i + 1 ] ; ~x ) ] ; While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.receivables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; ~t = GetAsNumber ( Let ( ~d = ~t ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~x = ~x & Right ( \"0000000\" & Max ( ~a ; ~t + Max ( 0 ; Int ( {params.delay} ) ) ) ; 7 ) & \"|\" & 1 * Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].amount\" ) ) ; 0 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) & While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.payables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; ~t = GetAsNumber ( Let ( ~d = ~t ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~x = ~x & Right ( \"0000000\" & Max ( ~a ; ~t ) ; 7 ) & \"|\" & -1 * Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].amount\" ) ) ; 0 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) & ~fix )",
+          "type": "text"
+        },
+        {
+          "id": "sorted",
+          "title": "İş günlerine denk getir ve sırala",
+          "calculate": "Let ( [ ~l = {steps.items} ; ~n = ValueCount ( ~l ) ; ~f = {steps.free} ; ~w = {params.workdays} ] ; SortValues ( While ( [ ~i = 1 ; ~x = \"\" ; ~alt = \"\" ; ~neu = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~d = Left ( ~z ; 7 ) ; ~neu = If ( ~d = ~alt ; ~neu ; While ( [ ~t = GetAsNumber ( ~d ) ; ~k = 0 ] ; ~k < 30 and ( PatternCount ( ~f ; ¶ & ( ~t ) & \"|\" ) > 0 or PatternCount ( ~w ; Mod ( GetAsNumber ( ~t ) - 1 ; 7 ) + 1 ) = 0 ) ; [ ~t = ~t + 1 ; ~k = ~k + 1 ] ; Right ( \"0000000\" & ~t ; 7 ) ) ) ; ~alt = ~d ; ~x = ~x & ~neu & Middle ( ~z ; 8 ; 99 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Hafta hafta hesapla",
+          "calculate": "Let ( [ ~l = {steps.sorted} ; ~n = ValueCount ( ~l ) ; ~a = GetAsNumber ( {steps.start} ) ; ~b = GetAsNumber ( {steps.last} ) ; ~s0 = Round ( 100 * GetAsNumber ( {params.balance} ) ; 0 ) ; ~lim = - Abs ( Round ( 100 * GetAsNumber ( {params.limit} ) ; 0 ) ) ] ; While ( [ ~i = 1 ; ~von = ~a ; ~bis = ~a + 7 - ( Mod ( GetAsNumber ( ~a ) - 1 ; 7 ) + 1 ) ; ~in = 0 ; ~out = 0 ; ~s = ~s0 ; ~tief = ~s0 ; ~tt = ~a ; ~wt = ~s0 ; ~minus = If ( ~s0 < ~lim ; ~a ; \"\" ) ; ~x = \"\" ; ~ti = 0 ; ~to = 0 ] ; ~von ≤ ~b ; [ ~z = GetValue ( ~l ; ~i ) ; ~d = If ( ~i > ~n ; 9999999 ; GetAsNumber ( Left ( ~z ; 7 ) ) ) ; ~drin = ~d ≤ ~bis ; ~c = If ( ~drin ; GetAsNumber ( Middle ( ~z ; 9 ; 99 ) ) ; 0 ) ; ~next = If ( ~i < ~n ; GetAsNumber ( Left ( GetValue ( ~l ; ~i + 1 ) ; 7 ) ) ; 0 ) ; ~s = ~s + ~c ; ~in = ~in + Max ( ~c ; 0 ) ; ~out = ~out + Min ( ~c ; 0 ) ; ~ende = ~drin and ~next ≠ ~d ; ~tt = If ( ~ende and ~s < ~tief ; ~d ; ~tt ) ; ~tief = If ( ~ende ; Min ( ~tief ; ~s ) ; ~tief ) ; ~wt = If ( ~ende ; Min ( ~wt ; ~s ) ; ~wt ) ; ~minus = If ( IsEmpty ( ~minus ) and ~ende and ~s < ~lim ; ~d ; ~minus ) ; ~x = If ( ~drin ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"week\" ; WeekOfYearFiscal ( GetAsDate ( ~von ) ; 2 ) ; JSONNumber ] ; [ \"from\" ; Let ( ~iso = GetAsDate ( ~von ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"to\" ; Let ( ~iso = GetAsDate ( ~bis ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"in\" ; ~in / 100 ; JSONNumber ] ; [ \"out\" ; ~out / 100 ; JSONNumber ] ; [ \"balance\" ; ~s / 100 ; JSONNumber ] ; [ \"lowest\" ; ~wt / 100 ; JSONNumber ] ) & \",\" ) ; ~ti = If ( ~drin ; ~ti ; ~ti + ~in ) ; ~to = If ( ~drin ; ~to ; ~to + ~out ) ; ~in = If ( ~drin ; ~in ; 0 ) ; ~out = If ( ~drin ; ~out ; 0 ) ; ~wt = If ( ~drin ; ~wt ; ~s ) ; ~von = If ( ~drin ; ~von ; ~bis + 1 ) ; ~bis = If ( ~drin ; ~bis ; ~bis + 7 ) ; ~i = If ( ~drin ; ~i + 1 ; ~i ) ] ; JSONSetElement ( \"{}\" ; [ \"start\" ; ~s0 / 100 ; JSONNumber ] ; [ \"end\" ; ~s / 100 ; JSONNumber ] ; [ \"in\" ; ~ti / 100 ; JSONNumber ] ; [ \"out\" ; ~to / 100 ; JSONNumber ] ; [ \"lowest\" ; ~tief / 100 ; JSONNumber ] ; [ \"lowestOn\" ; Let ( ~iso = GetAsDate ( ~tt ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"overdrawnOn\" ; If ( IsEmpty ( ~minus ) ; \"\" ; Let ( ~iso = GetAsDate ( ~minus ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ) ; JSONString ] ; [ \"later\" ; ~n - ~i + 1 ; JSONNumber ] ; [ \"weeks\" ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.CashForecast\" ; Konto::Saldo ; $forderungen ; $verbindlichkeiten ; $festeKosten ; 12 )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "23bb60d950adecebb7c285d9686584724d8821b2615c7f5168109c370ac47e4f"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-transferrun",
+      "name": "Custom.SEPA.TransferRun",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Ön denetimli havale dosyası",
+      "description": "Her ödemeyi denetler, hatalı olanları nedeniyle birlikte ayırır ve kalanını bankanız için SEPA dosyası olarak yazar. Yürütme tarihi bir banka iş gününe kaydırılır, olası çift ödemeler belirtilir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "pain.001",
+        "credit-transfer"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "payments",
+          "type": "json",
+          "description": "Ödemeler: name, iban, amount, istenirse id, bic, remittance, reference ve endToEndId içeren liste",
+          "example": "[ { \"id\" : \"17\", \"name\" : \"Beispiel AG\", \"iban\" : \"DE02120300000000202051\", \"amount\" : 249.9, \"remittance\" : \"Rechnung 2027-118\" } ]"
+        },
+        {
+          "name": "debtor",
+          "type": "json",
+          "description": "Hesabınız: name, iban, istenirse bic",
+          "example": "{ \"name\" : \"Muster GmbH\", \"iban\" : \"DE89370400440532013000\" }"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Yürütme tarihi; boş: olabildiğince erken"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Dosyanın yolu; boş: XML yalnızca sonuçta"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "var olan dosyayı değiştir"
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": false,
+          "default": "09",
+          "description": "Dosyanın sürümü: 09 ya da eski banka programları için 03"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Referans tarihi; boş: bugün"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ownraw",
+          "title": "Kendi IBAN’ınız",
+          "calculate": "JSONGetElement ( {params.debtor} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "owncheck",
+          "title": "Kendi hesabınızı denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.ownraw"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "own",
+          "title": "Boşluksuz kendi IBAN’ınız",
+          "calculate": "JSONGetElement ( {steps.owncheck} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "ownbad",
+          "title": "Kendi hesabınız hatalı mı?",
+          "calculate": "not JSONGetElement ( {steps.owncheck} ; \"valid\" ) or IsEmpty ( JSONGetElement ( {params.debtor} ; \"name\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "noown",
+          "title": "Kendi hesabınız geçerli değilse durdur",
+          "fail": {
+            "code": "OWN_ACCOUNT",
+            "message": {
+              "template": "Kendi hesabınızın adı veya IBAN’ı eksik ya da yanlış."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ownbad"
+            }
+          }
+        },
+        {
+          "id": "there",
+          "title": "Orada zaten bir dosya var mı?",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.path"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "keep",
+          "title": "Dosya zaten varsa durdur",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Bu yolda zaten bir dosya var: {params.path}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.there"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "wish",
+          "title": "İstenen tarih",
+          "calculate": "Let ( ~h = If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} ) ; Max ( ~h ; If ( IsEmpty ( {params.date} ) ; ~h ; {params.date} ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "years",
+          "title": "İlgili yıllar",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.wish} ) ) ; ~b = Year ( GetAsDate ( {steps.wish} + 14 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Yıllara göre banka tatilleri",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Resmî tatilleri oku",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "DE"
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Satırlar hâlinde banka tatilleri",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~m = Right ( ~t ; 5 ) ; ~x = Date ( Middle ( ~t ; 6 ; 2 ) ; Right ( ~t ; 2 ) ; Left ( ~t ; 4 ) ) ; ~w = Mod ( GetAsNumber ( ~x ) - 1 ; 7 ) + 1 ; ~ok = ~m = \"01-01\" or ~m = \"05-01\" or ~m = \"12-25\" or ~m = \"12-26\" or ( ~w = 5 and ~m > \"03-15\" and ~m < \"04-30\" ) or ( ~w = 1 and ~m > \"03-15\" and ~m < \"04-30\" ) ; ~r = ~r & If ( ~ok ; GetAsNumber ( ~x ) & \"|\" & ¶ ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Arama için banka tatilleri",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "date",
+          "title": "Sonraki banka iş günü",
+          "calculate": "GetAsDate ( While ( [ ~bd = {steps.wish} ; ~bn = 0 ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "list",
+          "title": "Ödemelerin listesi",
+          "calculate": "Let ( ~ar = {params.payments} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "checked",
+          "title": "Her ödemeyi denetle",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "raw",
+              "title": "Alıcının IBAN’ı",
+              "calculate": "JSONGetElement ( {loop.item} ; \"iban\" )",
+              "type": "text"
+            },
+            {
+              "id": "iban",
+              "title": "IBAN’ı denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.raw"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "reason",
+              "title": "Ret nedenleri",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) ; ~i = {steps.iban} ] ; List ( If ( IsEmpty ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ) ; \"Ad eksik.\" ; \"\" ) ; Case ( JSONGetElement ( ~i ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~i ; \"error\" ) = \"EMPTY\" ; \"IBAN eksik.\" ; JSONGetElement ( ~i ; \"error\" ) = \"CHECKSUM\" ; \"IBAN’ın kontrol basamağı yanlış.\" ; JSONGetElement ( ~i ; \"error\" ) = \"LENGTH\" ; \"IBAN’ın uzunluğu yanlış.\" ; JSONGetElement ( ~i ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"IBAN’ın ülkesi bilinmiyor.\" ; \"IBAN hata içeriyor.\" ) ; If ( JSONGetElement ( ~i ; \"valid\" ) and not JSONGetElement ( ~i ; \"sepa\" ) ; \"IBAN’ın ülkesi SEPA bölgesinde değil.\" ; \"\" ) ; If ( JSONGetElement ( ~i ; \"iban\" ) = {steps.own} ; \"Bu, kendi hesabınız.\" ; \"\" ) ; If ( ~c < 1 ; \"Tutar 0’dan büyük olmalı.\" ; \"\" ) ; If ( not IsEmpty ( JSONGetElement ( ~e ; \"bic\" ) ) and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 8 and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 11 ; \"BIC yanlış.\" ; \"\" ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Ödemeyi kabul et veya reddet",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~x = Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~rf = JSONGetElement ( ~e ; \"reference\" ) ; ~ee = Left ( Filter ( JSONGetElement ( ~e ; \"endToEndId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?:().,- \" ) ; 35 ) ; ~o = JSONSetElement ( \"{}\" ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"creditor.name\" ; Left ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ; 70 ) ; JSONString ] ; [ \"creditor.iban\" ; JSONGetElement ( {steps.iban} ; \"iban\" ) ; JSONString ] ) ; ~o = If ( IsEmpty ( ~x ) ; ~o ; JSONSetElement ( ~o ; \"creditor.bic\" ; ~x ; JSONString ) ) ; ~o = If ( IsEmpty ( ~ee ) ; ~o ; JSONSetElement ( ~o ; \"endToEndId\" ; ~ee ; JSONString ) ) ; ~o = Case ( not IsEmpty ( ~rf ) ; JSONSetElement ( ~o ; \"reference\" ; ~rf ; JSONString ) ; IsEmpty ( JSONGetElement ( ~e ; \"remittance\" ) ) ; ~o ; JSONSetElement ( ~o ; \"remittance\" ; Left ( Substitute ( JSONGetElement ( ~e ; \"remittance\" ) ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ; 120 ) ; JSONString ) ) ] ; If ( IsEmpty ( {steps.reason} ) ; JSONSetElement ( \"{}\" ; \"pay\" ; ~o ; JSONObject ) ; JSONSetElement ( \"{}\" ; \"bad\" ; JSONSetElement ( \"{}\" ; [ \"index\" ; {loop.index} ; JSONNumber ] ; [ \"id\" ; JSONGetElement ( ~e ; \"id\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~e ; \"name\" ) ; JSONString ] ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"reason\" ; {steps.reason} ; JSONString ] ) ; JSONObject ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "sets",
+          "title": "Doğru ve hatalı olanları ayır",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~s = 0 ; ~k = 0 ; ~seen = ¶ ; ~dop = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"].pay\" ) ; ~q = JSONGetElement ( ~l ; \"[\" & ~i & \"].bad\" ) ; ~ok = Left ( ~p ; 1 ) = \"{\" ; ~c = If ( ~ok ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~p ; \"amount\" ) ) ; 0 ) ; 0 ) ; ~h = If ( ~ok ; JSONGetElement ( ~p ; \"creditor.iban\" ) & \"|\" & ~c & \"|\" & Substitute ( JSONGetElement ( ~p ; \"remittance\" ) & JSONGetElement ( ~p ; \"reference\" ) ; ¶ ; \" \" ) ; \"\" ) ; ~dop = If ( ~ok and Position ( ~seen ; ¶ & ~h & ¶ ; 1 ; 1 ) ; ~dop & ( ~i + 1 ) & ¶ ; ~dop ) ; ~seen = ~seen & ~h & ¶ ; ~g = If ( ~ok ; ~g & ~p & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~q & \",\" ) ; ~s = ~s + ~c ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"good\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"sum\" ; ~s / 100 ; JSONNumber ] ; [ \"count\" ; ~k ; JSONNumber ] ; [ \"twice\" ; ~dop ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "first",
+          "title": "İlk ret nedeni",
+          "calculate": "Let ( ~s = {steps.sets} ; If ( JSONGetElement ( ~s ; \"count\" ) > 0 ; \"\" ; Let ( ~g = JSONGetElement ( ~s ; \"rejected[0].reason\" ) ; If ( IsEmpty ( ~g ) ; \"Liste boş.\" ; Substitute ( ~g ; ¶ ; \" \" ) ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "nothing",
+          "title": "Geriye bir şey kalmazsa durdur",
+          "fail": {
+            "code": "NOTHING_TO_DO",
+            "message": {
+              "template": "Hiçbir ödeme geçerli değil. İlk neden: {steps.first}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.first"
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Dosyanın kimliği",
+          "calculate": "\"GFM\" & Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( Get ( CurrentTimestamp ) ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; [ \"-\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"T\" ; \"\" ] ) & \"-\" & Left ( Get ( UUID ) ; 8 )",
+          "type": "text"
+        },
+        {
+          "id": "data",
+          "title": "Emri oluştur",
+          "calculate": "Let ( ~d = {params.debtor} ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"debtor\" ; If ( IsEmpty ( JSONGetElement ( ~d ; \"bic\" ) ) ; JSONDeleteElement ( ~d ; \"bic\" ) ; ~d ) ; JSONObject ] ; [ \"debtor.iban\" ; {steps.own} ; JSONString ] ; [ \"executionDate\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"payments\" ; JSONGetElement ( {steps.sets} ; \"good\" ) ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Sürümü belirle",
+          "calculate": "JSONSetElement ( \"{}\" ; \"version\" ; Right ( \"0\" & Filter ( Right ( {params.version} ; 2 ) ; \"0123456789\" ) ; 2 ) ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "xml",
+          "title": "SEPA dosyasını oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "SEPA.CreditTransfer",
+            "arguments": [
+              {
+                "ref": "steps.data"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Dosyayı kaydet",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "params.path"
+              },
+              {
+                "ref": "steps.xml"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~s = {steps.sets} ; ~o = JSONSetElement ( \"{}\" ; [ \"count\" ; JSONGetElement ( ~s ; \"count\" ) ; JSONNumber ] ; [ \"sum\" ; JSONGetElement ( ~s ; \"sum\" ) ; JSONNumber ] ; [ \"date\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"moved\" ; {steps.date} ≠ {steps.wish} ; JSONBoolean ] ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"rejected\" ; JSONGetElement ( ~s ; \"rejected\" ) ; JSONArray ] ; [ \"twice\" ; Substitute ( JSONGetElement ( ~s ; \"twice\" ) ; ¶ ; \" \" ) ; JSONString ] ; [ \"path\" ; {params.path} ; JSONString ] ) ] ; If ( IsEmpty ( {params.path} ) ; JSONSetElement ( ~o ; \"xml\" ; {steps.xml} ; JSONString ) ; ~o ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.TransferRun\" ; $zahlungen ; $meinKonto ; \"\" ; \"/Users/erika/Documents/Überweisungen.xml\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "098dcab142e12a43f299fb70a137afd8c5b75e67df5b95ea667642c2ff6c1425"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-debitrun",
+      "name": "Custom.SEPA.DebitRun",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Süre denetimli otomatik ödeme dosyası",
+      "description": "Alacaklı kimliğini, talimatları ve IBAN’ları denetler, hataları nedeniyle birlikte ayırır ve kalanını SEPA otomatik ödeme dosyası olarak yazar. İlk ve yinelenen tahsilatları tanır ve bankanın ibraz süresine uyar.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "pain.008",
+        "direct-debit"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "debits",
+          "type": "json",
+          "description": "Otomatik ödemeler: name, iban, amount, mandateId, mandateDate (YYYY-AA-GG), istenirse lastUsed (son tahsilat), sequence, id, bic, remittance ve endToEndId içeren liste",
+          "example": "[ { \"id\" : \"17\", \"name\" : \"Erika Mustermann\", \"iban\" : \"AT611904300234573201\", \"amount\" : 49.9, \"mandateId\" : \"M-001\", \"mandateDate\" : \"2025-01-15\", \"lastUsed\" : \"2026-12-01\", \"remittance\" : \"Beitrag Januar\" } ]"
+        },
+        {
+          "name": "creditor",
+          "type": "json",
+          "description": "Hesabınız: name, iban, creditorId (alacaklı kimliği), istenirse bic",
+          "example": "{ \"name\" : \"Muster GmbH\", \"iban\" : \"DE89370400440532013000\", \"creditorId\" : \"DE98ZZZ09999999999\" }"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Tahsilat tarihi; boş: olabildiğince erken"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Dosyanın yolu; boş: XML yalnızca sonuçta"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "var olan dosyayı değiştir"
+        },
+        {
+          "name": "lead",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Bankanızın ibraz süresi, banka iş günü olarak"
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "required": false,
+          "default": "CORE",
+          "description": "Temel otomatik ödemeler için CORE, şirketler arası olanlar için B2B"
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": false,
+          "default": "08",
+          "description": "Dosyanın sürümü: 08 ya da eski banka programları için 02"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Referans tarihi; boş: bugün"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ownraw",
+          "title": "Kendi IBAN’ınız",
+          "calculate": "JSONGetElement ( {params.creditor} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "owncheck",
+          "title": "Kendi hesabınızı denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.ownraw"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "own",
+          "title": "Boşluksuz kendi IBAN’ınız",
+          "calculate": "JSONGetElement ( {steps.owncheck} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "ownbad",
+          "title": "Kendi hesabınız hatalı mı?",
+          "calculate": "not JSONGetElement ( {steps.owncheck} ; \"valid\" ) or IsEmpty ( JSONGetElement ( {params.creditor} ; \"name\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "noown",
+          "title": "Kendi hesabınız geçerli değilse durdur",
+          "fail": {
+            "code": "OWN_ACCOUNT",
+            "message": {
+              "template": "Kendi hesabınızın adı veya IBAN’ı eksik ya da yanlış."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ownbad"
+            }
+          }
+        },
+        {
+          "id": "idraw",
+          "title": "Alacaklı kimliği",
+          "calculate": "JSONGetElement ( {params.creditor} ; \"creditorId\" )",
+          "type": "text"
+        },
+        {
+          "id": "idok",
+          "title": "Alacaklı kimliğini denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "creditorId",
+              {
+                "ref": "steps.idraw"
+              }
+            ]
+          },
+          "type": "boolean"
+        },
+        {
+          "id": "noid",
+          "title": "Geçerli alacaklı kimliği yoksa durdur",
+          "fail": {
+            "code": "CREDITOR_ID",
+            "message": {
+              "template": "Alacaklı kimliği eksik veya yanlış."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.idok"
+              }
+            }
+          }
+        },
+        {
+          "id": "there",
+          "title": "Orada zaten bir dosya var mı?",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.path"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "keep",
+          "title": "Dosya zaten varsa durdur",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Bu yolda zaten bir dosya var: {params.path}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.there"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "today",
+          "title": "Bugün",
+          "calculate": "If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} )",
+          "type": "date"
+        },
+        {
+          "id": "wish",
+          "title": "İstenen tahsilat tarihi",
+          "calculate": "If ( IsEmpty ( {params.date} ) ; {steps.today} ; {params.date} )",
+          "type": "date"
+        },
+        {
+          "id": "years",
+          "title": "İlgili yıllar",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.today} ) ) ; ~b = Year ( GetAsDate ( Max ( {steps.today} ; {steps.wish} ) + 60 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Yıllara göre banka tatilleri",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Resmî tatilleri oku",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "DE"
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Satırlar hâlinde banka tatilleri",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~m = Right ( ~t ; 5 ) ; ~x = Date ( Middle ( ~t ; 6 ; 2 ) ; Right ( ~t ; 2 ) ; Left ( ~t ; 4 ) ) ; ~w = Mod ( GetAsNumber ( ~x ) - 1 ; 7 ) + 1 ; ~ok = ~m = \"01-01\" or ~m = \"05-01\" or ~m = \"12-25\" or ~m = \"12-26\" or ( ~w = 5 and ~m > \"03-15\" and ~m < \"04-30\" ) or ( ~w = 1 and ~m > \"03-15\" and ~m < \"04-30\" ) ; ~r = ~r & If ( ~ok ; GetAsNumber ( ~x ) & \"|\" & ¶ ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Arama için banka tatilleri",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "earliest",
+          "title": "En erken tahsilat tarihi",
+          "calculate": "GetAsDate ( While ( [ ~bd = {steps.today} ; ~bn = Max ( 0 ; Min ( 30 ; Int ( {params.lead} ) ) ) ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "date",
+          "title": "Banka iş gününe denk gelen tahsilat tarihi",
+          "calculate": "GetAsDate ( While ( [ ~bd = Max ( {steps.wish} ; {steps.earliest} ) ; ~bn = 0 ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "list",
+          "title": "Otomatik ödemelerin listesi",
+          "calculate": "Let ( ~ar = {params.debits} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "checked",
+          "title": "Her otomatik ödemeyi denetle",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "raw",
+              "title": "Ödeyenin IBAN’ı",
+              "calculate": "JSONGetElement ( {loop.item} ; \"iban\" )",
+              "type": "text"
+            },
+            {
+              "id": "iban",
+              "title": "IBAN’ı denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.raw"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "signed",
+              "title": "İmza tarihi",
+              "calculate": "Let ( ~d = JSONGetElement ( {loop.item} ; \"mandateDate\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+              "type": "date"
+            },
+            {
+              "id": "used",
+              "title": "Son tahsilat",
+              "calculate": "Let ( ~d = JSONGetElement ( {loop.item} ; \"lastUsed\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+              "type": "date"
+            },
+            {
+              "id": "reason",
+              "title": "Ret nedenleri",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) ; ~i = {steps.iban} ] ; List ( If ( IsEmpty ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ) ; \"Ad eksik.\" ; \"\" ) ; Case ( JSONGetElement ( ~i ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~i ; \"error\" ) = \"EMPTY\" ; \"IBAN eksik.\" ; JSONGetElement ( ~i ; \"error\" ) = \"CHECKSUM\" ; \"IBAN’ın kontrol basamağı yanlış.\" ; JSONGetElement ( ~i ; \"error\" ) = \"LENGTH\" ; \"IBAN’ın uzunluğu yanlış.\" ; JSONGetElement ( ~i ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"IBAN’ın ülkesi bilinmiyor.\" ; \"IBAN hata içeriyor.\" ) ; If ( JSONGetElement ( ~i ; \"valid\" ) and not JSONGetElement ( ~i ; \"sepa\" ) ; \"IBAN’ın ülkesi SEPA bölgesinde değil.\" ; \"\" ) ; If ( JSONGetElement ( ~i ; \"iban\" ) = {steps.own} ; \"Bu, kendi hesabınız.\" ; \"\" ) ; If ( ~c < 1 ; \"Tutar 0’dan büyük olmalı.\" ; \"\" ) ; If ( not IsEmpty ( JSONGetElement ( ~e ; \"bic\" ) ) and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 8 and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 11 ; \"BIC yanlış.\" ; \"\" ); If ( IsEmpty ( JSONGetElement ( ~e ; \"mandateId\" ) ) ; \"Talimat referansı eksik.\" ; If ( not Exact ( Filter ( JSONGetElement ( ~e ; \"mandateId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?/:().,' -\" ) ; JSONGetElement ( ~e ; \"mandateId\" ) ) or Length ( JSONGetElement ( ~e ; \"mandateId\" ) ) > 35 ; \"Talimat referansı çok uzun veya izin verilmeyen karakterler içeriyor.\" ; \"\" ) ) ; If ( IsEmpty ( {steps.signed} ) ; \"İmza tarihi eksik.\" ; If ( {steps.signed} > {steps.today} ; \"İmza tarihi gelecekte.\" ; \"\" ) ) ; If ( not IsEmpty ( {steps.signed} ) and Date ( Month ( Max ( {steps.signed} ; {steps.used} ) ) + 36 ; Day ( Max ( {steps.signed} ; {steps.used} ) ) ; Year ( Max ( {steps.signed} ; {steps.used} ) ) ) < {steps.date} ; \"Talimat geçerliliğini yitirdi: 36 ay boyunca kullanılmadı.\" ; \"\" ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Otomatik ödemeyi kabul et veya reddet",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~x = Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~sq = Upper ( JSONGetElement ( ~e ; \"sequence\" ) ) ; ~ee = Left ( Filter ( JSONGetElement ( ~e ; \"endToEndId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?:().,- \" ) ; 35 ) ; ~o = JSONSetElement ( \"{}\" ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"debtor.name\" ; Left ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ; 70 ) ; JSONString ] ; [ \"debtor.iban\" ; JSONGetElement ( {steps.iban} ; \"iban\" ) ; JSONString ] ; [ \"mandateId\" ; JSONGetElement ( ~e ; \"mandateId\" ) ; JSONString ] ; [ \"mandateDate\" ; JSONGetElement ( ~e ; \"mandateDate\" ) ; JSONString ] ; [ \"sequenceType\" ; Case ( not IsEmpty ( FilterValues ( ~sq ; List ( \"FRST\" ; \"RCUR\" ; \"OOFF\" ; \"FNAL\" ) ) ) ; ~sq ; IsEmpty ( {steps.used} ) ; \"FRST\" ; \"RCUR\" ) ; JSONString ] ) ; ~o = If ( IsEmpty ( ~x ) ; ~o ; JSONSetElement ( ~o ; \"debtor.bic\" ; ~x ; JSONString ) ) ; ~o = If ( IsEmpty ( ~ee ) ; ~o ; JSONSetElement ( ~o ; \"endToEndId\" ; ~ee ; JSONString ) ) ; ~o = If ( IsEmpty ( JSONGetElement ( ~e ; \"remittance\" ) ) ; ~o ; JSONSetElement ( ~o ; \"remittance\" ; Left ( Substitute ( JSONGetElement ( ~e ; \"remittance\" ) ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ; 120 ) ; JSONString ) ) ] ; If ( IsEmpty ( {steps.reason} ) ; JSONSetElement ( \"{}\" ; \"pay\" ; ~o ; JSONObject ) ; JSONSetElement ( \"{}\" ; \"bad\" ; JSONSetElement ( \"{}\" ; [ \"index\" ; {loop.index} ; JSONNumber ] ; [ \"id\" ; JSONGetElement ( ~e ; \"id\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~e ; \"name\" ) ; JSONString ] ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"reason\" ; {steps.reason} ; JSONString ] ) ; JSONObject ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "sets",
+          "title": "Doğru ve hatalı olanları ayır",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~s = 0 ; ~k = 0 ; ~seen = ¶ ; ~dop = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"].pay\" ) ; ~q = JSONGetElement ( ~l ; \"[\" & ~i & \"].bad\" ) ; ~ok = Left ( ~p ; 1 ) = \"{\" ; ~c = If ( ~ok ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~p ; \"amount\" ) ) ; 0 ) ; 0 ) ; ~h = If ( ~ok ; JSONGetElement ( ~p ; \"debtor.iban\" ) & \"|\" & ~c & \"|\" & Substitute ( JSONGetElement ( ~p ; \"remittance\" ) & JSONGetElement ( ~p ; \"reference\" ) ; ¶ ; \" \" ) ; \"\" ) ; ~dop = If ( ~ok and Position ( ~seen ; ¶ & ~h & ¶ ; 1 ; 1 ) ; ~dop & ( ~i + 1 ) & ¶ ; ~dop ) ; ~seen = ~seen & ~h & ¶ ; ~g = If ( ~ok ; ~g & ~p & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~q & \",\" ) ; ~s = ~s + ~c ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"good\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"sum\" ; ~s / 100 ; JSONNumber ] ; [ \"count\" ; ~k ; JSONNumber ] ; [ \"twice\" ; ~dop ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "first",
+          "title": "İlk ret nedeni",
+          "calculate": "Let ( ~s = {steps.sets} ; If ( JSONGetElement ( ~s ; \"count\" ) > 0 ; \"\" ; Let ( ~g = JSONGetElement ( ~s ; \"rejected[0].reason\" ) ; If ( IsEmpty ( ~g ) ; \"Liste boş.\" ; Substitute ( ~g ; ¶ ; \" \" ) ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "nothing",
+          "title": "Geriye bir şey kalmazsa durdur",
+          "fail": {
+            "code": "NOTHING_TO_DO",
+            "message": {
+              "template": "Hiçbir ödeme geçerli değil. İlk neden: {steps.first}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.first"
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Dosyanın kimliği",
+          "calculate": "\"GFM\" & Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( Get ( CurrentTimestamp ) ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; [ \"-\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"T\" ; \"\" ] ) & \"-\" & Left ( Get ( UUID ) ; 8 )",
+          "type": "text"
+        },
+        {
+          "id": "data",
+          "title": "Emri oluştur",
+          "calculate": "Let ( ~d = {params.creditor} ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"creditor\" ; If ( IsEmpty ( JSONGetElement ( ~d ; \"bic\" ) ) ; JSONDeleteElement ( ~d ; \"bic\" ) ; ~d ) ; JSONObject ] ; [ \"creditor.iban\" ; {steps.own} ; JSONString ] ; [ \"collectionDate\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"localInstrument\" ; If ( {params.type} = \"B2B\" ; \"B2B\" ; \"CORE\" ) ; JSONString ] ; [ \"debits\" ; JSONGetElement ( {steps.sets} ; \"good\" ) ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Sürümü belirle",
+          "calculate": "JSONSetElement ( \"{}\" ; \"version\" ; Right ( \"0\" & Filter ( Right ( {params.version} ; 2 ) ; \"0123456789\" ) ; 2 ) ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "xml",
+          "title": "SEPA dosyasını oluştur",
+          "call": {
+            "provider": "gfm",
+            "function": "SEPA.DirectDebit",
+            "arguments": [
+              {
+                "ref": "steps.data"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Dosyayı kaydet",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "params.path"
+              },
+              {
+                "ref": "steps.xml"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~s = {steps.sets} ; ~o = JSONSetElement ( \"{}\" ; [ \"count\" ; JSONGetElement ( ~s ; \"count\" ) ; JSONNumber ] ; [ \"sum\" ; JSONGetElement ( ~s ; \"sum\" ) ; JSONNumber ] ; [ \"date\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"moved\" ; {steps.date} ≠ {steps.wish} ; JSONBoolean ] ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"rejected\" ; JSONGetElement ( ~s ; \"rejected\" ) ; JSONArray ] ; [ \"twice\" ; Substitute ( JSONGetElement ( ~s ; \"twice\" ) ; ¶ ; \" \" ) ; JSONString ] ; [ \"path\" ; {params.path} ; JSONString ] ) ] ; If ( IsEmpty ( {params.path} ) ; JSONSetElement ( ~o ; \"xml\" ; {steps.xml} ; JSONString ) ; ~o ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.DebitRun\" ; $lastschriften ; $meinKonto ; Date ( 2 ; 1 ; 2027 ) ; \"/Users/erika/Documents/Lastschriften.xml\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "9bbc02d2816131e8d1fc324671d0f8f5b05f80aa8b494a40fb7d488ce0cf6288"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-checkmasterdata",
+      "name": "Custom.SEPA.CheckMasterData",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Kayıtlı banka bilgilerini denetle",
+      "description": "Bir tablodaki tüm IBAN ve BIC’leri denetler, her hatayı nedeniyle belirtir ve birden çok kayıtta geçen IBAN’ları gösterir. gFM Core, Bundesbank’ın banka kodlarını biliyorsa iş akışı eksik BIC’leri önerir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "iban",
+        "bic",
+        "master-data"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "table",
+          "type": "text",
+          "description": "Banka bilgilerinin bulunduğu tablo oluşumu"
+        },
+        {
+          "name": "columns",
+          "type": "json",
+          "description": "Alan adlarınız: id, iban ve istenirse bic",
+          "example": "{ \"id\" : \"ID\", \"iban\" : \"IBAN\", \"bic\" : \"BIC\" }"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 2000,
+          "description": "çağrı başına en çok bu kadar kayıt, 4000’e kadar"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "atlanacak kayıt sayısı, sonraki bölüm için"
+        }
+      ],
+      "steps": [
+        {
+          "id": "query",
+          "title": "Sorguyu hazırla",
+          "calculate": "Let ( [ ~c = {params.columns} ; ~b = JSONGetElement ( ~c ; \"bic\" ) ; ~i = \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"iban\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" ; ~k = \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"id\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" ] ; \"SELECT \" & ~k & \", \" & ~i & \", \" & If ( IsEmpty ( ~b ) ; \"''\" ; \"\\\"\" & Substitute ( ~b ; \"\\\"\" ; \"\" ) & \"\\\"\" ) & \" FROM \" & \"\\\"\" & Substitute ( {params.table} ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" ORDER BY \" & ~k & \" OFFSET \" & Max ( 0 ; Int ( {params.offset} ) ) & \" ROWS FETCH FIRST \" & Max ( 1 ; Min ( 4000 ; Int ( {params.limit} ) ) ) & \" ROWS ONLY\" )",
+          "type": "text"
+        },
+        {
+          "id": "rows",
+          "title": "Banka bilgilerini oku",
+          "call": {
+            "provider": "filemaker",
+            "function": "ExecuteSQL",
+            "arguments": [
+              {
+                "ref": "steps.query"
+              },
+              "\t",
+              "\r"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "rows_bad",
+          "title": "Tablo veya alan uymuyorsa durdur",
+          "fail": {
+            "code": "SQL_ERROR",
+            "message": {
+              "template": "Sorgu yapılamıyor. Lütfen tabloyu, alan adlarını ve alan türlerini denetleyin: {steps.query}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.rows"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "ibans",
+          "title": "Her IBAN bir kez",
+          "calculate": "Let ( [ ~l = {steps.rows} ; ~n = If ( IsEmpty ( ~l ) ; 0 ; ValueCount ( ~l ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~x = Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~r = ~r & If ( IsEmpty ( ~x ) ; \"\" ; ~x & ¶ ) ; ~i = ~i + 1 ] ; UniqueValues ( ~r ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "checks",
+          "title": "Her IBAN’ı denetle",
+          "forEach": {
+            "ref": "steps.ibans"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "IBAN’ı denetle",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "line",
+              "title": "Sonucu sakla",
+              "calculate": "{loop.item} & \"|\" & JSONGetElement ( {steps.check} ; \"error\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"formatted\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"bank.bic\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"bank.name\" ) & \"|\" & GetAsBoolean ( JSONGetElement ( {steps.check} ; \"bank.deleted\" ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.line"
+          },
+          "type": "list"
+        },
+        {
+          "id": "result",
+          "title": "Kayıtları karşılaştır",
+          "calculate": "Let ( [ ~l = {steps.rows} ; ~n = If ( IsEmpty ( ~l ) ; 0 ; ValueCount ( ~l ) ) ; ~c = ¶ & {steps.checks} & ¶ ; ~alle = ¶ & While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~r = ~r & Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) & ¶ & ¶ ; ~i = ~i + 1 ] ; ~r ) ] ; While ( [ ~i = 1 ; ~p = \"\" ; ~e = 0 ; ~g = 0 ; ~m = \"\" ; ~b = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~k = GetValue ( ~z ; 1 ) ; ~x = Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~y = Upper ( Substitute ( GetValue ( ~z ; 3 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~po = If ( IsEmpty ( ~x ) ; 0 ; Position ( ~c ; ¶ & ~x & \"|\" ; 1 ; 1 ) ) ; ~q = If ( ~po = 0 ; \"\" ; Substitute ( Middle ( ~c ; ~po + 1 ; Position ( ~c ; ¶ ; ~po + 1 ; 1 ) - ~po - 1 ) ; \"|\" ; ¶ ) ) ; ~f = GetValue ( ~q ; 2 ) ; ~bb = GetValue ( ~q ; 4 ) ; ~bf = not IsEmpty ( ~y ) and ( ( Length ( ~y ) ≠ 8 and Length ( ~y ) ≠ 11 ) or Filter ( Left ( ~y ; 6 ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\" ) ≠ Left ( ~y ; 6 ) ) ; ~grund = Case ( IsEmpty ( ~x ) ; \"\" ; List ( Case ( ~f = \"\" ; \"\" ; ~f = \"EMPTY\" ; \"IBAN eksik.\" ; ~f = \"CHECKSUM\" ; \"IBAN’ın kontrol basamağı yanlış.\" ; ~f = \"LENGTH\" ; \"IBAN’ın uzunluğu yanlış.\" ; ~f = \"COUNTRY_UNKNOWN\" ; \"IBAN’ın ülkesi bilinmiyor.\" ; \"IBAN hata içeriyor.\" ) ; Case ( ~bf ; \"BIC yanlış.\" ; not IsEmpty ( ~y ) and IsEmpty ( ~f ) and Middle ( ~y ; 5 ; 2 ) ≠ Left ( ~x ; 2 ) ; \"BIC ve IBAN farklı ülkelere ait.\" ; \"\" ) ; If ( GetValue ( ~q ; 6 ) = 1 ; \"Banka kodu artık yok.\" ; \"\" ) ) ) ; ~e = ~e + IsEmpty ( ~x ) ; ~g = ~g + ( not IsEmpty ( ~x ) and IsEmpty ( ~grund ) ) ; ~p = ~p & If ( IsEmpty ( ~grund ) ; \"\" ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"iban\" ; ~x ; JSONString ] ; [ \"bic\" ; ~y ; JSONString ] ; [ \"reason\" ; ~grund ; JSONString ] ) & \",\" ) ; ~m = ~m & If ( not IsEmpty ( ~x ) and PatternCount ( ~alle ; ¶ & ~x & ¶ ) > 1 ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"iban\" ; ~x ; JSONString ] ) & \",\" ; \"\" ) ; ~b = ~b & If ( IsEmpty ( ~y ) and not IsEmpty ( ~bb ) ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"bic\" ; ~bb ; JSONString ] ; [ \"bank\" ; GetValue ( ~q ; 5 ) ; JSONString ] ) & \",\" ; \"\" ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"checked\" ; ~n ; JSONNumber ] ; [ \"good\" ; ~g ; JSONNumber ] ; [ \"empty\" ; ~e ; JSONNumber ] ; [ \"next\" ; If ( ~n < Max ( 1 ; Min ( 4000 ; Int ( {params.limit} ) ) ) ; 0 ; Max ( 0 ; Int ( {params.offset} ) ) + ~n ) ; JSONNumber ] ; [ \"problems\" ; \"[\" & Left ( ~p ; Length ( ~p ) - 1 ) & \"]\" ; JSONArray ] ; [ \"shared\" ; \"[\" & Left ( ~m ; Length ( ~m ) - 1 ) & \"]\" ; JSONArray ] ; [ \"missingBics\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.SEPA.CheckMasterData\" ; \"Kunden\" ; $felder ) ; \"problems\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "607f8f89b42a09d943e67fefef20b71182fb2be716760fc4a499016d06878475"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-convertoldaccounts",
+      "name": "Custom.SEPA.ConvertOldAccounts",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Eski hesap numaralarını dönüştür",
+      "description": "Banka kodu ve hesap numarasından IBAN oluşturur, her sonucu denetler ve biliniyorsa bankayı belirtir. Dönüştürülemeyenler nedeniyle birlikte listede yer alır.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "iban",
+        "migration"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "accounts",
+          "type": "json",
+          "description": "Hesaplar: bankCode ve account, istenirse id ve country içeren liste",
+          "example": "[ { \"id\" : \"17\", \"bankCode\" : \"37040044\", \"account\" : \"532013000\" } ]"
+        },
+        {
+          "name": "country",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Girdide belirtilmemişse ülke"
+        }
+      ],
+      "steps": [
+        {
+          "id": "list",
+          "title": "Hesapların listesi",
+          "calculate": "Let ( ~ar = {params.accounts} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "accounts",
+          "title": "Her hesabı dönüştür",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "parts",
+              "title": "Hesap bilgileri",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~l = Upper ( Trim ( JSONGetElement ( ~e ; \"country\" ) ) ) ] ; If ( IsEmpty ( ~l ) ; Upper ( Trim ( {params.country} ) ) ; ~l ) & \"|\" & Upper ( Substitute ( JSONGetElement ( ~e ; \"bankCode\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) & \"|\" & Upper ( Substitute ( JSONGetElement ( ~e ; \"account\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "land",
+              "title": "Ülke",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 1 )",
+              "type": "text"
+            },
+            {
+              "id": "bankcode",
+              "title": "Banka kodu",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 2 )",
+              "type": "text"
+            },
+            {
+              "id": "account",
+              "title": "Hesap numarası",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 3 )",
+              "type": "text"
+            },
+            {
+              "id": "fits",
+              "title": "Uzunluk uygun mu?",
+              "calculate": "Let ( [ ~d = {steps.land} ; ~b = Length ( {steps.bankcode} ) ; ~k = {steps.account} ] ; ~b > 0 and not IsEmpty ( Substitute ( ~k ; \"0\" ; \"\" ) ) and Case ( ~d = \"DE\" ; ~b = 8 and Length ( ~k ) ≤ 10 ; ~d = \"AT\" ; ~b = 5 and Length ( ~k ) ≤ 11 ; ~d = \"CH\" or ~d = \"LI\" ; ~b ≤ 5 and Length ( ~k ) ≤ 12 ; True ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "iban",
+              "title": "IBAN’ı oluştur",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Create",
+                "arguments": [
+                  {
+                    "ref": "steps.land"
+                  },
+                  {
+                    "ref": "steps.bankcode"
+                  },
+                  {
+                    "ref": "steps.account"
+                  }
+                ]
+              },
+              "type": "text",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.fits"
+                }
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "check",
+              "title": "IBAN’ı denetle ve bankayı bul",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.iban"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.iban"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Girdiyi oluştur",
+              "calculate": "Let ( [ ~c = If ( IsEmpty ( {steps.iban} ) ; \"{}\" ; {steps.check} ) ; ~ok = not IsEmpty ( {steps.iban} ) ; ~alt = ~ok and GetAsBoolean ( JSONGetElement ( ~c ; \"bank.deleted\" ) ) ] ; JSONSetElement ( \"{}\" ; [ \"id\" ; JSONGetElement ( {loop.item} ; \"id\" ) ; JSONString ] ; [ \"iban\" ; {steps.iban} ; JSONString ] ; [ \"formatted\" ; JSONGetElement ( ~c ; \"formatted\" ) ; JSONString ] ; [ \"bic\" ; JSONGetElement ( ~c ; \"bank.bic\" ) ; JSONString ] ; [ \"bank\" ; JSONGetElement ( ~c ; \"bank.name\" ) ; JSONString ] ; [ \"ok\" ; ~ok and not ~alt ; JSONBoolean ] ; [ \"reason\" ; Case ( ~alt ; \"Banka kodu artık yok. Lütfen yeni IBAN’ı isteyin.\" ; ~ok ; \"\" ; not {steps.fits} ; \"Banka kodu veya hesap numarası eksik ya da uzunluğu yanlış.\" ; \"Bundan geçerli bir IBAN oluşturulamıyor.\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~l = {steps.accounts} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~n ; [ ~r = ~r + GetAsBoolean ( JSONGetElement ( ~l ; \"[\" & ~i & \"].ok\" ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; JSONSetElement ( \"{}\" ; [ \"converted\" ; ~k ; JSONNumber ] ; [ \"failed\" ; ~n - ~k ; JSONNumber ] ; [ \"accounts\" ; If ( ~n = 0 ; \"[]\" ; ~l ) ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.ConvertOldAccounts\" ; $konten )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "98af7115308470befa472bbd85772addf5cefa8ae54cf30be8cf7b0461ca2591"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-girocode",
+      "name": "Custom.Payment.GiroCode",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fatura için GiroCode",
+      "description": "Bankacılık uygulamalarının ödeme için okuduğu QR kodunu oluşturur, IBAN’ı ve tutarı denetler ve istenen baskı boyutunda bir görsel döndürür.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "girocode",
+        "qr"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Ödeme alıcısı"
+        },
+        {
+          "name": "iban",
+          "type": "text",
+          "description": "Alıcının IBAN’ı"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "description": "Euro olarak tutar"
+        },
+        {
+          "name": "remittance",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ödeme açıklaması veya RF referansı, ör. fatura numarası"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Baskıda kenar uzunluğu, mm olarak, 20 ile 100 arası"
+        },
+        {
+          "name": "dpi",
+          "type": "number",
+          "required": false,
+          "default": 300,
+          "description": "dpi olarak çözünürlük"
+        },
+        {
+          "name": "bic",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "BIC, yalnızca AEA dışındaki hesaplar için gerekli"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "IBAN’ı denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "params.iban"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "why",
+          "title": "Nedenin açıklaması",
+          "calculate": "Let ( [ ~c = {steps.check} ; ~b = Round ( {params.amount} ; 2 ) ] ; Case ( IsEmpty ( Trim ( {params.name} ) ) ; \"Ad eksik.\" ; not JSONGetElement ( ~c ; \"valid\" ) ; Case ( JSONGetElement ( ~c ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~c ; \"error\" ) = \"EMPTY\" ; \"IBAN eksik.\" ; JSONGetElement ( ~c ; \"error\" ) = \"CHECKSUM\" ; \"IBAN’ın kontrol basamağı yanlış.\" ; JSONGetElement ( ~c ; \"error\" ) = \"LENGTH\" ; \"IBAN’ın uzunluğu yanlış.\" ; JSONGetElement ( ~c ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"IBAN’ın ülkesi bilinmiyor.\" ; \"IBAN hata içeriyor.\" ) ; not JSONGetElement ( ~c ; \"sepa\" ) ; \"IBAN’ın ülkesi SEPA bölgesinde değil.\" ; ~b < 1 / 100 ; \"Tutar 0’dan büyük olmalı.\" ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "bad",
+          "title": "Bilgiler hatalıysa durdur",
+          "fail": {
+            "code": "PAYMENT_INVALID",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "payee",
+          "title": "Alıcı, en çok 70 karakter",
+          "calculate": "Left ( Trim ( {params.name} ) ; 70 )",
+          "type": "text"
+        },
+        {
+          "id": "amount",
+          "title": "Sentine kadar kesin tutar",
+          "calculate": "Round ( {params.amount} ; 2 )",
+          "type": "number"
+        },
+        {
+          "id": "purpose",
+          "title": "Tek satırda ödeme açıklaması, en çok 140 karakter",
+          "calculate": "Left ( Trim ( Substitute ( {params.remittance} ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) ; 140 )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Kodun ayarları",
+          "calculate": "Let ( [ ~b = Upper ( Substitute ( {params.bic} ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"scale\" ; 10 ; JSONNumber ] ; [ \"filename\" ; \"girocode.png\" ; JSONString ] ) ] ; If ( IsEmpty ( ~b ) ; ~o ; JSONSetElement ( ~o ; \"bic\" ; ~b ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "code",
+          "title": "QR kodunu çiz",
+          "call": {
+            "provider": "gfm",
+            "function": "Barcode.GiroCode",
+            "arguments": [
+              {
+                "ref": "steps.payee"
+              },
+              {
+                "ref": "params.iban"
+              },
+              {
+                "ref": "steps.amount"
+              },
+              {
+                "ref": "steps.purpose"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "pixels",
+          "title": "Piksel olarak kenar uzunluğu",
+          "calculate": "Let ( ~k = Round ( Max ( 20 ; Min ( 100 ; {params.size} ) ) / 25.4 * Max ( 72 ; Min ( 1200 ; {params.dpi} ) ) ; 0 ) ; ~k & \"x\" & ~k & \"!\" )",
+          "type": "text"
+        },
+        {
+          "id": "scaled",
+          "title": "Baskı boyutuna getir",
+          "call": {
+            "provider": "gfm",
+            "function": "Image.Scale",
+            "arguments": [
+              {
+                "ref": "steps.code"
+              },
+              {
+                "ref": "steps.pixels"
+              },
+              "girocode.png"
+            ]
+          },
+          "type": "container",
+          "onError": "continue"
+        },
+        {
+          "id": "result",
+          "title": "Görseli hazırla",
+          "calculate": "If ( IsEmpty ( {steps.scaled} ) ; {steps.code} ; {steps.scaled} )",
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Payment.GiroCode\" ; \"Muster GmbH\" ; \"DE89370400440532013000\" ; Rechnung::Brutto ; Rechnung::Nummer )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "fadfd2026b074a8a5998e0e4a8f78ef718a5fee7abd4844b22db81a585a4f4d1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-readgirocode",
+      "name": "Custom.Payment.ReadGiroCode",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Fotoğraftan GiroCode oku",
+      "description": "Bir faturanın QR kodunu okur; alıcıyı, IBAN’ı, tutarı ve ödeme açıklamasını ayrı ayrı, IBAN denetlenmiş olarak döndürür. FileMaker 19.5 veya üstü gerekir.",
+      "categories": [
+        "Ödemeler ve banka"
+      ],
+      "tags": [
+        "payment",
+        "girocode",
+        "qr",
+        "scan"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.5"
+      },
+      "parameters": [
+        {
+          "name": "image",
+          "type": "any",
+          "description": "Kapsayıcı veya yol olarak fotoğraf ya da tarama"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Yol mu, kapsayıcı mı?",
+          "calculate": "GetContainerAttribute ( {params.image} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Görseli oku",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.image"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "picture",
+          "title": "Görseli hazırla",
+          "calculate": "Let ( [ ~c = If ( {steps.ispath} ; {steps.read} ; {params.image} ) ; ~n = GetContainerAttribute ( ~c ; \"filename\" ) ] ; Base64Decode ( Base64Encode ( ~c ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"bild.png\" ; ~n ) ) )",
+          "type": "container",
+          "onError": {
+            "value": {
+              "ref": "params.image"
+            }
+          }
+        },
+        {
+          "id": "raw",
+          "title": "QR kodunu oku",
+          "calculate": "ReadQRCode ( {steps.picture} )",
+          "type": "text",
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "text",
+          "title": "Windows’ta Türkçe ve aksanlı harfleri düzelt",
+          "calculate": "Let ( [ ~q = Substitute ( {steps.raw} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~m = Char ( 57344 ) ; ~l = Substitute ( ~q ; [ ¶ ; \"¶\" & ~m & \"¶\" ] ; [ \" \" ; \"¶ ¶\" ] ; [ \"0\" ; \"¶0¶\" ] ; [ \"1\" ; \"¶1¶\" ] ; [ \"2\" ; \"¶2¶\" ] ; [ \"3\" ; \"¶3¶\" ] ; [ \"4\" ; \"¶4¶\" ] ; [ \"5\" ; \"¶5¶\" ] ; [ \"6\" ; \"¶6¶\" ] ; [ \"7\" ; \"¶7¶\" ] ; [ \"8\" ; \"¶8¶\" ] ; [ \"9\" ; \"¶9¶\" ] ; [ \"$\" ; \"¶$¶\" ] ; [ \"%\" ; \"¶%¶\" ] ; [ \"*\" ; \"¶*¶\" ] ; [ \"+\" ; \"¶+¶\" ] ; [ \"-\" ; \"¶-¶\" ] ; [ \".\" ; \"¶.¶\" ] ; [ \"/\" ; \"¶/¶\" ] ; [ \":\" ; \"¶:¶\" ] ) ; ~n = ValueCount ( ~l ) ; ~z = Char ( 160 ) & Char ( 173 ) & \"¡¢£¤¥¦§¨©ª¬®¯°±²³´µ·¸¹º¼½¾¿\" & Char ( 171 ) & Char ( 182 ) & Char ( 187 ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~i = ~i + 1 ; ~w = GetValue ( ~l ; ~i ) ; ~e = Case ( not IsEmpty ( Filter ( ~w ; \"ﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝﾞﾟ窶ｬ\" ) ) ; \"shift_jis\" ; not IsEmpty ( Filter ( ~w ; \"癒瞽瞿瞻瞼礎禮穡穢穠竄竅簫簧簪簞簣簡糧織繕繞繚繡繒繙罈翹翻職聶獺璽瓊瓣疇疆癟癡矇礙禱穫穩簾簿簸簽簷籀繫繭繹繩繪羅繳羶羹羸臘藩纂罌耀臚艦藻藹蘑藺蘆蘋蘇蘊蠔蠕襤覺觸議譬警譯譟譫贏贍躉躁躅躂醴禳籠籟聾聽臟襲襯觼讀贖贗躑躓轡酈鑄鑑鑒霽霾韃韁顫饕驕驍髒鬚鱉鰱峞峚峉峇峊峖峓峔峏峈峆峎峟峸巹帡帢帣帠帤庰庤庢庛庣庥弇弮彖徆怷洁洘洷洃洏浀洇洠洬洈洢洉洐炷炟炾炱炰炡炴炵炩牁牉牊牬牰牳牮狊狤苤苠苺苳苭虷虴虼虳衁衎衧衪衩觓訄訇赲迣迡迮迠郱邽邿郕郅邾郇郋郈恁悢悈悀悒悁悝悃悕悛悗悇悜悎戙扆拲挐捖挬捄捅挶捃揤挹捋捊挼挩捁\" ) ) ; \"big5\" ; not IsEmpty ( Filter ( ~w ; \"ÂÃÄÅ\" ) ) and Length ( Filter ( ~w ; \"ÂÃÄÅ\" ) ) = Length ( Filter ( ~w ; ~z ) ) ; \"iso-8859-1\" ) ; ~s = If ( ~e = \"shift_jis\" ; Substitute ( ~w ; [ \"¥\" ; \"\\\\\" ] ; [ \"‾\" ; \"~\" ] ) ; ~w ) ; ~r = ~r & Case ( Exact ( ~w ; ~m ) ; ¶ ; IsEmpty ( ~e ) ; ~w ; Let ( ~k = TextEncode ( ~s ; ~e ; 1 ) ; If ( Exact ( If ( ~e = \"shift_jis\" ; Substitute ( TextDecode ( ~k ; ~e ) ; [ \"¥\" ; \"\\\\\" ] ; [ \"‾\" ; \"~\" ] ) ; TextDecode ( ~k ; ~e ) ) ; ~s ) ; TextDecode ( ~k ; \"utf-8\" ) ; ~w ) ) ) ] ; ~r ) )",
+          "type": "text",
+          "onError": {
+            "value": {
+              "ref": "steps.raw"
+            }
+          }
+        },
+        {
+          "id": "nocode",
+          "title": "QR kodu yoksa durdur",
+          "fail": {
+            "code": "NO_CODE",
+            "message": {
+              "template": "Görselde QR kodu algılanamıyor. Lütfen düz, net ve gölgesiz bir fotoğraf çekin."
+            }
+          },
+          "when": {
+            "or": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.text"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.text"
+                },
+                "right": "?"
+              }
+            ]
+          }
+        },
+        {
+          "id": "kind",
+          "title": "Kodun türü",
+          "calculate": "Let ( ~z = GetValue ( {steps.text} ; 1 ) ; Case ( ~z = \"BCD\" and GetValue ( {steps.text} ; 4 ) = \"SCT\" ; \"giro\" ; ~z = \"SPC\" ; \"swiss\" ; \"other\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "swiss",
+          "title": "İsviçre QR faturasıysa durdur",
+          "fail": {
+            "code": "SWISS_QR",
+            "message": {
+              "template": "Bu bir İsviçre QR faturası, GiroCode değil. Okumak için: GFM ( SwissQR.Read )."
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.kind"
+            },
+            "right": "swiss"
+          }
+        },
+        {
+          "id": "other",
+          "title": "Başka bir kodsa durdur",
+          "fail": {
+            "code": "NO_GIROCODE",
+            "message": {
+              "template": "QR kodu ödeme verisi içermiyor."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.kind"
+            },
+            "right": "giro"
+          }
+        },
+        {
+          "id": "iban",
+          "title": "Koddaki IBAN",
+          "calculate": "GetValue ( {steps.text} ; 7 )",
+          "type": "text"
+        },
+        {
+          "id": "check",
+          "title": "IBAN’ı denetle",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.iban"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Sonucu oluştur",
+          "calculate": "Let ( [ ~t = {steps.text} ; ~b = GetValue ( ~t ; 8 ) ; ~z = Middle ( ~b ; 4 ; 20 ) ; ~p = Position ( ~z & \".\" ; \".\" ; 1 ; 1 ) ; ~c = 100 * GetAsNumber ( \"0\" & Left ( ~z ; ~p - 1 ) ) + GetAsNumber ( Left ( Middle ( ~z ; ~p + 1 ; 2 ) & \"00\" ; 2 ) ) ] ; JSONSetElement ( \"{}\" ; [ \"name\" ; GetValue ( ~t ; 6 ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( {steps.check} ; \"iban\" ) ; JSONString ] ; [ \"formatted\" ; JSONGetElement ( {steps.check} ; \"formatted\" ) ; JSONString ] ; [ \"bic\" ; GetValue ( ~t ; 5 ) ; JSONString ] ; [ \"bank\" ; JSONGetElement ( {steps.check} ; \"bank.name\" ) ; JSONString ] ; [ \"valid\" ; JSONGetElement ( {steps.check} ; \"valid\" ) ; JSONBoolean ] ; [ \"amount\" ; If ( IsEmpty ( ~b ) ; \"null\" ; ~c / 100 ) ; If ( IsEmpty ( ~b ) ; JSONRaw ; JSONNumber ) ] ; [ \"currency\" ; If ( IsEmpty ( ~b ) ; \"EUR\" ; Left ( ~b ; 3 ) ) ; JSONString ] ; [ \"purpose\" ; GetValue ( ~t ; 9 ) ; JSONString ] ; [ \"reference\" ; GetValue ( ~t ; 10 ) ; JSONString ] ; [ \"remittance\" ; GetValue ( ~t ; 11 ) ; JSONString ] ; [ \"info\" ; GetValue ( ~t ; 12 ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Payment.ReadGiroCode\" ; Eingang::Foto )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "eb3e7d21dd27fe86577de245a1d0aa4c9dfbdb6f02b171123b06fb8c9377762e"
+      }
+    }
+  ]
+}

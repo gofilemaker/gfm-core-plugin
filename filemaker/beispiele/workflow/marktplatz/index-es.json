@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "es",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "Emitir facturas electrónicas",
+   "description": "Diez workflows desde el registro hasta el envío: comprobar la factura, emitirla como XML o PDF con datos incrustados, enviarla por correo y subirla a un portal.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-es.json",
+   "size": 85775,
+   "sha256": "c5cda83106d4f8bc6970c4396bb8a22205941991e707ce2694c6999439a7ba27",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Comprobar la factura",
+     "description": "Comprueba una factura y describe cada defecto con palabras, con regla y solución. Los demás workflows del paquete lo usan antes de emitir."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "Factura electrónica desde el registro",
+     "description": "Lee el registro actual mediante una asignación de sus campos, comprueba la factura y devuelve el XML terminado. Si falta algo, el mensaje nombra cada campo."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "PDF con factura electrónica incrustada",
+     "description": "Convierte el PDF de la factura y sus datos en un PDF ZUGFeRD (PDF/A-3) y lo vuelve a leer como control."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "Factura electrónica en el formato del destinatario",
+     "description": "Elige el formato: con una Leitweg-ID válida, una XRechnung; si no, el formato preferido del cliente o ZUGFeRD. Devuelve formato, motivo y XML."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Abono de una factura",
+     "description": "Crea el abono (tipo 381) de una factura, completo o para líneas y cantidades concretas, con referencia a la factura original."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "Factura electrónica con anexos",
+     "description": "Incrusta en la factura electrónica archivos como partes de horas o albaranes. Se admiten PDF, PNG, JPEG, CSV, XLSX y ODS."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Muchas facturas electrónicas a la vez",
+     "description": "Escribe una lista de facturas como archivos XML en una carpeta y lleva un registro CSV. Una factura errónea no detiene las demás; los archivos existentes no se tocan."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "Enviar la factura electrónica por correo",
+     "description": "Incrusta los datos en el PDF, rellena asunto y texto con la factura, envía el mensaje por SMTP y, si se desea, lo archiva en la carpeta IMAP de enviados."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "¿Cliente listo para facturas electrónicas?",
+     "description": "Comprueba los datos de un cliente antes de la primera factura electrónica y nombra lo que falta: dirección, correo, Leitweg-ID o NIF-IVA."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "Subir la factura electrónica a un portal",
+     "description": "Comprueba el XML con su esquema y lo sube a un servidor por SFTP o FTPS. Requiere el plug-in gratuito BaseElements."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Facturas recibidas",
+   "description": "Diez workflows desde la entrada hasta la propuesta de pago: recibir y ver facturas, comprobar duplicados, datos bancarios y pedido, y prepararlas para la contabilidad.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-es.json",
+   "size": 95112,
+   "sha256": "10b03f23c1ebc1c98420cf3aad004598877bae09ddbbd476db5ffd1542cc307c",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Recibir la factura",
+     "description": "Reconoce factura electrónica, PDF ZUGFeRD o PDF normal y devuelve siempre el mismo JSON: datos de cabecera, importes, resultado de la comprobación y datos de la factura."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Facturas del buzón",
+     "description": "Recoge los adjuntos de los correos no leídos, guarda facturas electrónicas y PDF en una carpeta y después mueve los correos. Los correos sin factura se quedan como están."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Facturas de una carpeta",
+     "description": "Recoge los archivos PDF y XML nuevos de una carpeta, primero el más antiguo, y los mueve a la carpeta de archivos procesados."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Detectar facturas duplicadas",
+     "description": "Compara proveedor, número, fecha e importe con las facturas de su tabla. Avisa de duplicados seguros y de facturas parecidas con otro número."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Avisar de datos bancarios modificados",
+     "description": "Compara el IBAN de la factura con los IBAN del proveedor en su tabla y avisa de cualquier diferencia antes de que el dinero vaya a una cuenta ajena."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Crear una vista legible",
+     "description": "Convierte una factura electrónica en una página HTML con avisos de comprobación para el visualizador Web y, si se desea, la guarda como archivo."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Extraer los anexos",
+     "description": "Escribe en una carpeta todos los anexos de una factura electrónica con nombres de archivo seguros. Los archivos existentes se conservan; los nuevos reciben un número."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "CSV para la contabilidad",
+     "description": "Escribe facturas con cuentas y códigos de impuesto como CSV según las columnas que usted defina, una línea por factura y tipo impositivo. No es un formato DATEV."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Cotejar la factura con el pedido",
+     "description": "Compara cantidades y precios de cada artículo con el pedido y describe cada diferencia con palabras: de más, de menos, más caro, más barato, no pedido."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Propuesta de pago con descuento por pronto pago",
+     "description": "Lee el plazo de pago y el descuento por pronto pago, fija la fecha de pago en un día laborable antes del plazo y calcula importe y ahorro. El workflow reconoce abonos y adeudos directos."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "Herramientas PDF",
+   "description": "Diez workflows para PDF: unir, dividir, archivar, leer el texto, comprobar, sellar, poner marca de agua o contraseña y rellenar formularios. Algunos usan BaseElements o MBS con DynaPDF.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-es.json",
+   "size": 117001,
+   "sha256": "b95e798bac04b59132c940fc26a25249b0ea6aa744d9506096668b4403910e31",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "Unir varios PDF",
+     "description": "Une tantos PDF como se quiera en el orden indicado y comprueba el número de páginas. Antes, el workflow avisa de los archivos que faltan, están dañados o protegidos."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "Dividir un PDF",
+     "description": "Separa un PDF en archivos individuales por intervalos de páginas o cada n páginas. Los archivos existentes se conservan; los nuevos reciben un número."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Formar el dossier de la factura",
+     "description": "Une factura, albarán y condiciones generales y convierte el dossier a PDF/A. Una factura electrónica incrustada se conserva, así que el dossier sigue siendo una factura ZUGFeRD."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "Archivar el PDF a largo plazo",
+     "description": "Convierte un PDF a PDF/A, lo escribe en la carpeta y devuelve la suma de comprobación. Lo que ya es PDF/A no se modifica; los archivos existentes nunca se sobrescriben."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "Leer el texto de un PDF",
+     "description": "Lee el texto de un PDF y avisa si no contiene ninguno y necesita reconocimiento de texto. Requiere FileMaker 22 o posterior."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "Ficha de un PDF",
+     "description": "Reúne páginas, tamaño, versión, título, conformidad PDF/A, adjuntos, factura electrónica y protección por contraseña en un JSON y en una frase."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "Marca de agua «Copia» o «Borrador»",
+     "description": "Escribe un texto en diagonal y semitransparente sobre cada página, adaptado al formato vertical u horizontal. Requiere MBS con DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Poner un sello de entrada",
+     "description": "Pone fecha, número de documento e iniciales en un recuadro en un lugar fijo de una página. Requiere MBS con DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "Rellenar un formulario PDF",
+     "description": "Rellena campos de texto, casillas y listas de selección y, si se desea, hace inalterable el formulario. El workflow nombra los campos desconocidos en lugar de pasarlos por alto. Requiere MBS con DynaPDF Lite; para hacerlo inalterable, DynaPDF Pro."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "Proteger un PDF con contraseña",
+     "description": "Cifra un PDF con AES-256. Si se desea, ya se necesita una contraseña para abrirlo; se puede bloquear la impresión, la copia y la modificación. Requiere MBS con DynaPDF Lite."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Pagos y banco",
+   "description": "Diez workflows para pagos: importar extractos bancarios y asignarlos a partidas abiertas, escribir transferencias y adeudos directos como archivo SEPA, comprobar datos bancarios, prever la tesorería, crear y leer GiroCodes. Uno requiere el plug-in gratuito BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-es.json",
+   "size": 138150,
+   "sha256": "a1e72bf95f9d2e68407b7ba3eed4b6a91509682c579f486635a8d8c485afdbeb",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Unificar el extracto bancario",
+     "description": "Lee extractos bancarios en camt y MT940 y devuelve todos los movimientos con una estructura fija, ordenados por fecha. Recalcula los saldos y da a cada movimiento un identificador con el que reconocer los ya importados."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Asignar pagos a partidas abiertas",
+     "description": "Busca números de factura y referencias en el concepto, también con espacios o varios números, y compara el importe. Las coincidencias seguras se marcan como tales; todo lo demás recibe una propuesta y un motivo."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Obtener un extracto bancario por SFTP",
+     "description": "Descarga los extractos bancarios nuevos de una carpeta en el servidor de su banco o proveedor de servicios, los guarda y los importa. Omite los archivos conocidos y no cambia nada en el servidor."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Previsión de tesorería",
+     "description": "Calcula por adelantado el saldo de la cuenta semana a semana: cobros pendientes, pagos pendientes y gastos fijos, con apuntes solo en días laborables. Indica el saldo más bajo y el día en que la cuenta queda en números rojos."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Archivo de transferencias con comprobación previa",
+     "description": "Comprueba cada pago, aparta los erróneos indicando el motivo y escribe el resto como archivo SEPA para su banco. La fecha de ejecución pasa a un día hábil bancario y se indican los posibles pagos duplicados."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Archivo de adeudos directos con control de plazos",
+     "description": "Comprueba el identificador del acreedor, los mandatos y los IBAN, aparta los errores indicando el motivo y escribe el resto como archivo de adeudos directos SEPA. Reconoce los cobros iniciales y recurrentes y respeta el plazo de presentación del banco."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Comprobar los datos bancarios guardados",
+     "description": "Comprueba todos los IBAN y BIC de una tabla, indica cada error con su motivo y muestra los IBAN que aparecen en varios registros. Si gFM Core conoce los códigos bancarios del Bundesbank, el workflow propone los BIC que faltan."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Convertir números de cuenta antiguos",
+     "description": "Forma el IBAN a partir del código bancario y el número de cuenta, comprueba cada resultado e indica el banco si se conoce. Lo que no se puede convertir figura en la lista con el motivo."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode para la factura",
+     "description": "Crea el código QR que leen las aplicaciones bancarias para pagar, comprueba el IBAN y el importe y devuelve una imagen en el tamaño de impresión deseado."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "Leer un GiroCode de una foto",
+     "description": "Lee el código QR de una factura y devuelve por separado beneficiario, IBAN, importe y concepto, con el IBAN comprobado. Requiere FileMaker 19.5 o posterior."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "Enviar correos",
+   "description": "Diez workflows para correos: a partir de plantillas, como envío masivo, con logotipo, como invitación a un evento, como borrador, archivados en “Enviados”, con archivos grandes como enlace o con un PDF protegido. Además, una comprobación de la cuenta y una lista de destinatarios depurada.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-es.json",
+   "size": 172795,
+   "sha256": "9838f24a682792349250daf6d667a672305e0fc98767d8af43344df577c1729d",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "Enviar un correo a partir de una plantilla",
+     "description": "Rellena asunto y texto a partir de una plantilla, comprueba todas las direcciones y los adjuntos y solo entonces envía el correo. Si falta el valor de un marcador, no se envía nada."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Enviar y conservar",
+     "description": "Envía un mensaje ya preparado, archiva exactamente esa versión en “Enviados” en el buzón y la guarda como archivo EML. El workflow encuentra por sí mismo la carpeta correcta."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Envío masivo personalizado",
+     "description": "Envía a cada destinatario un correo propio a partir de la misma plantilla y lleva un registro. Un error aislado no detiene los demás envíos, y quien ya tiene el correo no lo recibe por segunda vez."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Guardar un borrador en el buzón",
+     "description": "Deja un correo ya preparado con adjuntos como borrador en el buzón. Alguien lo revisa en su programa de correo habitual, lo modifica si hace falta y lo envía desde allí."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Enviar una invitación a un evento",
+     "description": "Invita a un evento: Outlook, Gmail y Apple Mail muestran el correo con botones para aceptar o rechazar. Con el mismo identificador, el evento se puede modificar o cancelar más tarde."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Depurar la lista de destinatarios",
+     "description": "Separa una lista escrita de cualquier forma en direcciones individuales, elimina las duplicadas y las bloqueadas e indica el motivo de cada una que no es válida."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Adjuntos grandes como enlace",
+     "description": "Adjunta los archivos pequeños y sube los grandes por SFTP a su espacio web. El correo contiene entonces un enlace con un nombre imposible de adivinar. Requiere el plug-in gratuito BaseElements."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "Correo HTML con logotipo",
+     "description": "Convierte un texto sencillo en un correo con diseño, logotipo, firma y, si se desea, un botón. Siempre incluye una versión de texto, y el logotipo va dentro del correo, de modo que no se carga nada después."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "Enviar un PDF con contraseña",
+     "description": "Cifra un PDF con AES-256, lo envía y devuelve la contraseña para que la comunique por otra vía, p. ej. por teléfono. Nunca aparece en el correo. Requiere MBS con DynaPDF Lite."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "Comprobar la cuenta de correo",
+     "description": "Comprueba las credenciales de envío y recepción, envía un correo de prueba a la propia dirección y busca las carpetas Enviados, Borradores y Papelera. El workflow explica cada error con un consejo."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "Importación y exportación",
+   "description": "Diez workflows para el intercambio de datos: leer y escribir CSV y Excel, importar JSON en tablas, obtener tablas como JSON, convertir y transformar XML, comparar conjuntos de datos y sincronizar MySQL. Dos requieren el plug-in gratuito BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-es.json",
+   "size": 206563,
+   "sha256": "ad69ebb7ab893ae01eba1f71ebed773671169bb59db1a451afddfcb2622f5099",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "Leer un CSV",
+     "description": "Lee un archivo CSV como lista JSON. El workflow reconoce por sí mismo el separador y el juego de caracteres, y también admite comillas, saltos de línea en los valores y encabezados duplicados. Los valores siguen siendo texto hasta que indique las columnas de números y de fechas."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "Consulta como CSV",
+     "description": "Escribe una consulta o una lista JSON como archivo CSV con fila de encabezado. Se pueden elegir el separador, el separador decimal, el formato de fecha y el juego de caracteres; con los valores predeterminados, Excel en Alemania abre directamente el archivo de forma correcta."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Leer un archivo de Excel",
+     "description": "Lee una hoja de un archivo de Excel (.xlsx) como lista JSON, con la fila de encabezado como nombres. Los números, las fechas, las horas y los valores booleanos llegan correctamente; en las fórmulas cuenta el resultado guardado. No requiere Excel ni otro plug-in."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "Lista como archivo de Excel",
+     "description": "Escribe una lista JSON o una consulta como archivo de Excel. Los números y las fechas llegan como valores reales de Excel; los códigos postales y los números con cero inicial siguen siendo texto. La fila de encabezado está resaltada, permanece fija al desplazarse y tiene filtros. No es necesario tener Excel instalado."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "Tabla como JSON",
+     "description": "Devuelve los campos elegidos de una tabla como lista JSON con los tipos correctos, si se desea filtrada, ordenada y por bloques. next indica el comienzo del bloque siguiente."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "Importar JSON en una tabla",
+     "description": "Importa una lista JSON en una tabla: si la clave ya existe, se modifica el registro; si no, se crea. Las filas sin cambios no se tocan; los valores que no encajan en el campo se notifican en lugar de escribirse. Nunca se elimina nada. Hasta 9000 cambios por llamada."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "Convertir XML según una asignación",
+     "description": "Lee valores de XML según una asignación de nombres y XPath, también secciones repetidas, como las líneas de factura, en forma de lista. Los valores indicados como números se devuelven como números."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "Transformar y comprobar XML",
+     "description": "Aplica una hoja de estilo XSLT a XML y, si se desea, comprueba el resultado con un esquema XML. El workflow rechaza las hojas de estilo que intentan leer o escribir otros archivos."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "Comparar dos conjuntos de datos",
+     "description": "Compara dos listas JSON mediante un campo clave e indica las entradas nuevas, modificadas y ausentes; en los cambios, cada campo con el valor antiguo y el nuevo."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "Sincronizar una tabla MySQL",
+     "description": "Obtiene filas de una base de datos MySQL o MariaDB y las importa en una tabla con UpsertJSON: las nuevas se crean y las modificadas se actualizan. La base de datos solo se lee. Funciona en macOS y Linux, no en Windows. Hasta 9000 filas por llamada."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web y API",
+   "description": "Diez workflows para servicios web y servidores: obtener y enviar JSON, reunir páginas, autenticarse, firmar, transferir archivos por SFTP, comprobar enlaces, leer feeds y enviar mensajes a Teams, Slack y otros. Requiere el plug-in gratuito BaseElements; un workflow requiere MBS.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-es.json",
+   "size": 196549,
+   "sha256": "705085744db247dc52787673f3d46039c8baff28d8ae1a848c82e631fda555d8",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "Obtener datos de una API REST",
+     "description": "Obtiene JSON, comprueba el certificado y el estado y, si hay un fallo, lo vuelve a intentar tras una breve pausa. Los errores se indican en lenguaje claro, con el mensaje del servidor."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "Enviar datos a una API REST",
+     "description": "Envía JSON o campos de formulario con POST, PUT o PATCH y devuelve la respuesta como JSON. Los errores se indican en lenguaje claro, con el mensaje del servidor. Un solo intento, para que nada llegue por duplicado."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Reunir resultados página a página",
+     "description": "Consulta una API página a página y une todos los resultados en una lista. Sigue números de página, enlaces a la página siguiente o tokens de continuación."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Obtener un token de acceso",
+     "description": "Se autentica según OAuth 2.0 con ID de cliente y secreto y devuelve el token y la hora de caducidad. La hora indicada es un minuto anterior a la caducidad real, para que lo renueve a tiempo."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "Solicitud firmada",
+     "description": "Firma JSON con HMAC y lo envía. Con marcadores, usted define qué se firma y en qué cabecera va la firma, según los requisitos de los servicios de pago y de tiendas en línea."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Enviar un archivo por SFTP",
+     "description": "Sube un archivo a un servidor SFTP o FTPS, lo vuelve a descargar para comprobarlo y compara la suma de comprobación. Los archivos existentes se conservan mientras no permita reemplazarlos."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "Descargar una carpeta SFTP",
+     "description": "Descarga los archivos nuevos de una carpeta en un servidor SFTP o FTPS. Omite los archivos conocidos y los ya existentes, y no cambia nada en el servidor. Requiere MBS FileMaker Plugin."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Comprobar direcciones web",
+     "description": "Abre cada dirección de una lista e indica cuáles son accesibles y cuáles están redirigidas, bloqueadas o inactivas. Siempre que es posible, carga solo las cabeceras."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "Leer un feed RSS",
+     "description": "Obtiene un feed en formato RSS o Atom y devuelve título, fecha, enlace y resumen de cada entrada, en el mismo orden que en el feed."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Mensaje a Teams, Slack o Mattermost",
+     "description": "Envía un mensaje con título, texto y enlace a un webhook entrante de Teams, Slack, Mattermost, Rocket.Chat, Google Chat o Discord. El workflow reconoce el servicio por la dirección."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Fechas y plazos",
+   "description": "Diez workflows sobre fechas y horas: ajustar plazos a días laborables, confirmar fechas de entrega, crear series, calcular vacaciones y horas de trabajo, encontrar conflictos y escribir archivos de calendario. Los días festivos de Alemania, Austria y Suiza están incluidos.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-es.json",
+   "size": 109330,
+   "sha256": "01cf2c442ded312c2b748a1e6b55dd5c294f7cdd021b53c65e80445d66665ff6",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Ajustar un plazo a un día laborable",
+     "description": "Cuenta días, semanas, meses, años o días laborables desde una fecha y traslada el final si cae en fin de semana o día festivo. Indica además el motivo del traslado."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Confirmar una fecha de entrega",
+     "description": "Calcula desde la hora del pedido hasta la entrega, con hora límite, preparación y transporte, teniendo en cuenta los días festivos del almacén y del destinatario."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Fechas recurrentes",
+     "description": "Crea fechas como «un martes de cada dos», «el último viernes del mes» o «el día 15 de cada trimestre» y las omite o traslada si caen en días festivos o no laborables."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "Calcular los días de vacaciones",
+     "description": "Cuenta solo los días en los que la persona habría trabajado según su horario semanal. Los días festivos no cuentan, los medios días cuentan la mitad y el resultado se desglosa por años."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Calendario anual",
+     "description": "Devuelve todos los días de un año con número de semana, día festivo y día laborable: como JSON para análisis o como página HTML en formato horizontal para ver e imprimir."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Encontrar conflictos de agenda",
+     "description": "Busca en una lista solapamientos por persona o sala, si se desea con un intervalo mínimo. Devuelve cada par con el período en que se solapa."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Horas de trabajo con pausas",
+     "description": "Calcula las horas por día y semana, también pasada la medianoche. Si falta la pausa obligatoria, la descuenta, pero nunca más de lo necesario. Avisa de jornadas demasiado largas y descansos demasiado cortos."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Escribir un archivo de calendario",
+     "description": "Crea un archivo ICS que se abre con Outlook, Calendario de Apple y Google Calendar: con zona horaria, ubicación, descripción, recordatorio y, si se desea, como serie. El mismo identificador con una revisión superior modifica un evento."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Obtener las vacaciones escolares",
+     "description": "Obtiene del servicio gratuito OpenHolidays las vacaciones escolares de una región e indica si una fecha cae en ellas. Conoce estados federados, cantones y regiones de muchos países de Europa."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Añadir un evento al calendario del Mac",
+     "description": "Crea un evento en la app Calendario o modifica el existente. Lo reconoce por el identificador de la vez anterior o por el título y el comienzo, para que nada se duplique. Solo macOS."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Comprender recibos y documentos",
+   "description": "Diez workflows que analizan justificantes, contratos e imágenes con un modelo de lenguaje y comprueban cada resultado recalculándolo o cotejándolo con el texto. Con Ollama, todo se queda en su ordenador.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-es.json",
+   "size": 192648,
+   "sha256": "3121e907ddc392a015b2141f1dadf7bdede7284c96a0a1d073987abd878f141e",
+   "docs": "https://gofilemaker.de/es/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Leer un tique de compra",
+     "description": "Reconoce el texto, extrae comercio, fecha, importes e impuestos y repasa los cálculos. Avisa de cada discrepancia en lugar de ocultarla."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Obtener los datos de una factura en papel",
+     "description": "Lee una factura sin XML, la recalcula a partir de sus líneas y la comprueba como si fuera una factura electrónica. El resultado sirve para los workflows del paquete «Facturas recibidas»."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Reconocer el tipo de documento",
+     "description": "Asigna un documento a uno de sus tipos e indica el grado de certeza, el motivo y el pasaje correspondiente. Si no encaja ningún tipo, el workflow lo indica."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Proponer un nombre de archivo",
+     "description": "Crea a partir del contenido un nombre corto como «2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf». La fecha, el remitente y el número solo se incluyen si aparecen realmente en el texto."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Plazos de los contratos",
+     "description": "Encuentra el comienzo, la duración, la prórroga y el plazo de preaviso con el pasaje correspondiente del texto y calcula la próxima fecha límite para dar el preaviso."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "Extraer los datos que elija",
+     "description": "Lee exactamente los campos que usted indique y avisa de lo que falta o no aparece así en el texto."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Líneas de artículos de una tabla",
+     "description": "Lee artículos, cantidades y precios de una oferta, lista de precios o pedido, recalcula cada línea y compara el total con el impreso."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Describir una imagen",
+     "description": "Devuelve una descripción, un texto alternativo breve y palabras clave de una imagen, para un archivo de imágenes, una tienda o un sitio web. Requiere un modelo que entienda imágenes."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Informe fotográfico",
+     "description": "Describe una serie de imágenes, responde a sus preguntas sobre cada una y lo reúne todo en una página HTML con imágenes, para ver, imprimir o guardar como PDF."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Proponer la imputación contable",
+     "description": "Propone para cada línea de la factura una cuenta de su plan contable, con justificación. Los códigos de impuesto y los importes proceden del plan contable y de la factura, nunca del modelo. No se contabiliza nada."
+    }
+   ]
+  }
+ ]
+}

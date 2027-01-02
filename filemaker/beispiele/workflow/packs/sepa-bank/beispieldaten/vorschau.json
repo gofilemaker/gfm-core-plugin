@@ -1,0 +1,45 @@
+{
+  "receivables": [
+    {
+      "date": "2027-01-15",
+      "amount": 1322.43
+    },
+    {
+      "date": "2027-01-23",
+      "amount": 500
+    },
+    {
+      "date": "2026-12-20",
+      "amount": 119
+    }
+  ],
+  "payables": [
+    {
+      "date": "2027-01-14",
+      "amount": 295.7
+    },
+    {
+      "date": "2027-02-01",
+      "amount": 2400
+    }
+  ],
+  "recurring": [
+    {
+      "name": "Miete",
+      "day": 1,
+      "amount": -850
+    },
+    {
+      "name": "Gehälter",
+      "day": 31,
+      "amount": -1500
+    },
+    {
+      "name": "Versicherung",
+      "day": 15,
+      "amount": -600,
+      "every": 3,
+      "from": "2027-02-15"
+    }
+  ]
+}

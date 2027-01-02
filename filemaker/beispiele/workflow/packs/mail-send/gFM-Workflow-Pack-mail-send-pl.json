@@ -1,0 +1,4286 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Wysyłanie e-maili",
+  "x-pack": {
+    "id": "mail-send",
+    "version": "1.0.0",
+    "title": "Wysyłanie e-maili",
+    "description": "Dziesięć workflow do e-maili: z szablonów, jako korespondencja seryjna, z logo, jako zaproszenie na wydarzenie, jako wersja robocza, z zapisem w folderze „Wysłane”, z dużymi plikami jako link lub z zabezpieczonym PDF. Do tego sprawdzenie konta i oczyszczona lista odbiorców.",
+    "language": "pl"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-sendtemplate",
+      "name": "Custom.Mail.SendTemplate",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij wiadomość z szablonu",
+      "description": "Wypełnia temat i treść na podstawie szablonu, sprawdza wszystkie adresy i załączniki i dopiero wtedy wysyła wiadomość. Jeśli brakuje wartości symbolu zastępczego, nic nie zostanie wysłane.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "template"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Odbiorcy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst, także z symbolami zastępczymi, np. {{name}} lub {{offen | #,##0.00}}"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Wartości symboli zastępczych w temacie i tekście",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Załączniki: natywne ścieżki, jedna w wierszu"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "dodatkowy załącznik jako kontener"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopia do"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ukryta kopia do"
+        },
+        {
+          "name": "replyTo",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Adres do odpowiedzi; puste: nadawca"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Ścieżki bez pustych wierszy",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Czy są wszystkie pliki?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Czy brakuje pliku?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Brakujące pliki",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Przerwij, gdy brak załącznika",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Brak tych plików: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Załącznik\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "messagebase",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Dodaj adres do odpowiedzi",
+          "calculate": "If ( IsEmpty ( {params.replyTo} ) ; {steps.messagebase} ; JSONSetElement ( {steps.messagebase} ; \"replyTo\" ; {params.replyTo} ; JSONString ) )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.SendTemplate\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; Kunden::EMail ; \"Ihre Anfrage {{nummer}}\" ; Vorlagen::Text ; $daten )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "a61d8f997dd13a675e2de40c18530386e778341f72c881b8c75bb6d5da051b49"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-sendandarchive",
+      "name": "Custom.Mail.SendAndArchive",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij i zachowaj",
+      "description": "Wysyła gotową wiadomość, zapisuje dokładnie tę wersję w skrzynce w folderze „Wysłane” i zachowuje ją jako plik EML. Właściwy folder workflow znajduje sam.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "imap",
+        "archive"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "message",
+          "type": "json",
+          "description": "Wiadomość jak w Mail.Send: from, to, subject, text, a na życzenie cc, bcc, html i attachments",
+          "example": "{ \"from\" : \"erika@muster.example\", \"to\" : \"max@example.com\", \"subject\" : \"Ihr Angebot\", \"text\" : \"Guten Tag, …\" }"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konto IMAP do zapisania; puste: nie zapisuj"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Folder w skrzynce; puste: folder na wysłane wiadomości"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Folder na tym komputerze na plik EML; puste: bez pliku"
+        }
+      ],
+      "steps": [
+        {
+          "id": "subject",
+          "title": "Temat",
+          "calculate": "JSONGetElement ( {params.message} ; \"subject\" )",
+          "type": "text"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "params.message"
+              },
+              "{\"returnRaw\":1}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "raw",
+          "title": "Wysłana wiadomość",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.sent} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container",
+          "when": {
+            "op": "contains",
+            "left": {
+              "ref": "steps.sent"
+            },
+            "right": "\"raw\":\"R"
+          }
+        },
+        {
+          "id": "real",
+          "title": "Naprawdę wysłano?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {steps.sent} ; \"raw\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "wanted",
+          "title": "Zapisać wiadomość?",
+          "calculate": "{steps.real} and not IsEmpty ( JSONGetElement ( {params.imap} ; \"host\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "folders",
+          "title": "Foldery skrzynki pocztowej",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.wanted"
+                }
+              },
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.folder"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[]}"
+          }
+        },
+        {
+          "id": "target",
+          "title": "Folder na wysłane wiadomości",
+          "calculate": "Case ( not IsEmpty ( {params.folder} ) ; {params.folder} ; IsEmpty ( {steps.folders} ) or Left ( {steps.folders} ; 2 ) = \"! \" ; \"\" ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"sent\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Sent¶Gesendet¶Sent Items¶Sent Messages¶Gesendete Elemente¶Gesendete Objekte¶INBOX.Sent¶INBOX/Sent\" ) ; 1 ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "filed",
+          "title": "Zapisz w skrzynce",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "steps.target"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":\"gelesen\"}"
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.wanted"
+                }
+              },
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.target"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "filingerror",
+          "title": "Błąd zapisu w skrzynce",
+          "calculate": "Case ( not {steps.wanted} ; \"\" ; not IsEmpty ( {steps.filed} ) ; If ( Left ( {steps.filed} ; 2 ) = \"! \" ; Middle ( {steps.filed} ; Position ( {steps.filed} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; Left ( {steps.folders} ; 2 ) = \"! \" ; If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; \"W skrzynce nie ma folderu na wysłane wiadomości. Podaj folder:\" & \" \" & Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "save",
+          "title": "Zapisać plik?",
+          "calculate": "{steps.real} and not IsEmpty ( {params.path} )",
+          "type": "boolean"
+        },
+        {
+          "id": "localbase",
+          "title": "Folder na tym komputerze",
+          "calculate": "If ( IsEmpty ( {params.path} ) ; \"\" ; Let ( ~p = {params.path} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Utwórz folder",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "have",
+          "title": "Istniejące pliki",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "taken",
+          "title": "Zajęte nazwy",
+          "calculate": "Let ( [ ~h = {steps.have} ; ~n = Min ( 20000 ; Let ( ~z = ~h ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~h ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          }
+        },
+        {
+          "id": "file",
+          "title": "Ścieżka docelowa",
+          "calculate": "{steps.localbase} & Let ( [ ~n = Let ( ~iso = GetAsDate ( Get ( CurrentDate ) ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \" \" & Left ( Substitute ( Trim ( Substitute ( {steps.subject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; 80 ) & \".eml\" ; ~k = Position ( ~n ; \".\" ; Length ( ~n ) ; -1 ) ; ~k = If ( ~k < 2 ; Length ( ~n ) + 1 ; ~k ) ; ~v = Lower ( {steps.taken} ) ] ; While ( [ ~i = 1 ; ~r = ~n ] ; not IsEmpty ( FilterValues ( Lower ( ~r ) ; ~v ) ) ; [ ~i = ~i + 1 ; ~r = Left ( ~n ; ~k - 1 ) & \" (\" & ~i & \")\" & Middle ( ~n ; ~k ; 99 ) ] ; ~r ) )",
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          }
+        },
+        {
+          "id": "write",
+          "title": "Zapisz plik",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "steps.file"
+              },
+              {
+                "ref": "steps.raw"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.save"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~we = If ( Left ( {steps.write} ; 2 ) = \"! \" ; Middle ( {steps.write} ; Position ( {steps.write} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; ~ab = {steps.wanted} and not IsEmpty ( {steps.filed} ) and IsEmpty ( {steps.filingerror} ) ] ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"filed\" ; ~ab ; JSONBoolean ] ; [ \"folder\" ; If ( ~ab ; {steps.target} ; \"\" ) ; JSONString ] ; [ \"filingError\" ; {steps.filingerror} ; JSONString ] ; [ \"path\" ; If ( {steps.save} and IsEmpty ( ~we ) ; {steps.file} ; \"\" ) ; JSONString ] ; [ \"fileError\" ; ~we ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.SendAndArchive\" ; $smtpKonto ; $nachricht ; $imapKonto ; \"\" ; \"/Users/erika/Documents/Postausgang\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "5ecf88948a6672013dacbcd025cf0f1d9b62e8e54d763d6a9ab228d4fbdae579"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-serial",
+      "name": "Custom.Mail.Serial",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Korespondencja seryjna",
+      "description": "Wysyła do każdego odbiorcy osobną wiadomość z tego samego szablonu i prowadzi dziennik. Pojedyncze błędy nie wstrzymują pozostałych, a kto już ma wiadomość, nie dostanie jej drugi raz.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "bulk",
+        "template"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "recipients",
+          "type": "json",
+          "description": "Odbiorcy: lista z email i wartościami symboli zastępczych",
+          "example": "[ { \"email\" : \"max@example.com\", \"name\" : \"Max Beispiel\" } ]"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst, także z symbolami zastępczymi, np. {{name}} lub {{offen | #,##0.00}}"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Załączniki: natywne ścieżki, jedna w wierszu"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "dodatkowy załącznik jako kontener"
+        },
+        {
+          "name": "done",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Adresy, które już mają wiadomość, jeden w wierszu: done z ostatniego wyniku"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 100,
+          "description": "najwyżej tyle wiadomości na wywołanie, do 500"
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "required": false,
+          "default": 240,
+          "description": "zakończ po tylu sekundach, do 280"
+        }
+      ],
+      "steps": [
+        {
+          "id": "paths",
+          "title": "Ścieżki bez pustych wierszy",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Czy są wszystkie pliki?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Czy brakuje pliku?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Brakujące pliki",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Przerwij, gdy brak załącznika",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Brak tych plików: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Załącznik\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "begin",
+          "title": "Początek",
+          "calculate": "Get ( CurrentTimeUTCMilliseconds )",
+          "type": "number"
+        },
+        {
+          "id": "list",
+          "title": "Lista odbiorców",
+          "calculate": "Let ( ~l = {params.recipients} ; If ( Left ( ~l ; 1 ) = \"[\" ; ~l ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "before",
+          "title": "Kto już ma wiadomość",
+          "calculate": "Lower ( ¶ & {params.done} & ¶ )",
+          "type": "text"
+        },
+        {
+          "id": "log_count",
+          "title": "Liczba",
+          "calculate": "Let ( ~z = {steps.list} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) )",
+          "type": "number"
+        },
+        {
+          "id": "log",
+          "title": "Każdy odbiorca osobno",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.log_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "person",
+              "title": "Wpis",
+              "calculate": "JSONGetElement ( {steps.list} ; \"[\" & {loop.index} - 1 & \"]\" )",
+              "type": "json"
+            },
+            {
+              "id": "who",
+              "title": "Adres",
+              "calculate": "Trim ( JSONGetElement ( {steps.person} ; \"email\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "state",
+              "title": "Co trzeba zrobić?",
+              "calculate": "Case ( not IsEmpty ( {steps.halt} ) ; \"open\" ; IsEmpty ( {steps.who} ) ; \"failed\" ; Position ( {steps.before} & {steps.have} ; ¶ & Lower ( {steps.who} ) & ¶ ; 1 ; 1 ) ; \"skipped\" ; 0 + {steps.sentcount} ≥ Max ( 1 ; Min ( 500 ; {params.limit} ) ) or Get ( CurrentTimeUTCMilliseconds ) - {steps.begin} > 1000 * Max ( 1 ; Min ( 280 ; {params.seconds} ) ) ; \"open\" ; \"send\" )",
+              "type": "text"
+            },
+            {
+              "id": "one",
+              "title": "Zestaw i wyślij wiadomość",
+              "if": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.state"
+                },
+                "right": "send"
+              },
+              "then": [
+                {
+                  "id": "rawsubject",
+                  "title": "Wypełnij temat",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Text.Template",
+                    "arguments": [
+                      {
+                        "ref": "params.subject"
+                      },
+                      {
+                        "ref": "steps.person"
+                      },
+                      "{\"language\":\"fr\",\"strict\":true}"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  }
+                },
+                {
+                  "id": "body",
+                  "title": "Wypełnij treść",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Text.Template",
+                    "arguments": [
+                      {
+                        "ref": "params.text"
+                      },
+                      {
+                        "ref": "steps.person"
+                      },
+                      "{\"language\":\"fr\",\"strict\":true}"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  }
+                },
+                {
+                  "id": "subject",
+                  "title": "Temat w jednym wierszu",
+                  "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "filled",
+                  "title": "Szablon kompletny?",
+                  "calculate": "Left ( {steps.rawsubject} ; 2 ) ≠ \"! \" and Left ( {steps.body} ; 2 ) ≠ \"! \"",
+                  "type": "boolean"
+                },
+                {
+                  "id": "message",
+                  "title": "Zestaw wiadomość",
+                  "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {steps.who} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] )",
+                  "type": "json"
+                },
+                {
+                  "id": "sent",
+                  "title": "Wyślij wiadomość",
+                  "call": {
+                    "provider": "gfm",
+                    "function": "Mail.Send",
+                    "arguments": [
+                      {
+                        "ref": "params.smtp"
+                      },
+                      {
+                        "ref": "steps.message"
+                      }
+                    ]
+                  },
+                  "type": "text",
+                  "when": {
+                    "op": "isTrue",
+                    "left": {
+                      "ref": "steps.filled"
+                    }
+                  },
+                  "onError": {
+                    "value": {
+                      "template": "! {error.code}|{error.message}"
+                    }
+                  },
+                  "test": {
+                    "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+                  }
+                },
+                {
+                  "id": "trouble",
+                  "title": "Błąd",
+                  "calculate": "Case ( Left ( {steps.rawsubject} ; 2 ) = \"! \" ; {steps.rawsubject} ; Left ( {steps.body} ; 2 ) = \"! \" ; {steps.body} ; Left ( {steps.sent} ; 2 ) = \"! \" ; {steps.sent} ; \"\" )",
+                  "type": "text"
+                },
+                {
+                  "id": "sentcount",
+                  "title": "Licznik",
+                  "calculate": "0 + {steps.sentcount} + IsEmpty ( {steps.trouble} )",
+                  "type": "number"
+                },
+                {
+                  "id": "have",
+                  "title": "Zapamiętaj nowych odbiorców",
+                  "calculate": "If ( IsEmpty ( {steps.trouble} ) ; {steps.have} & Lower ( {steps.who} ) & ¶ ; {steps.have} )",
+                  "type": "text"
+                },
+                {
+                  "id": "halt",
+                  "title": "Przerwij, gdy zawodzi sam serwer",
+                  "calculate": "If ( not IsEmpty ( FilterValues ( If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; 3 ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; List ( \"MAIL_CONNECT\" ; \"MAIL_TLS\" ; \"MAIL_AUTH\" ; \"MAIL_TIMEOUT\" ; \"MAIL_ENGINE\" ) ) ) ; If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; \"\" )",
+                  "type": "text"
+                }
+              ]
+            },
+            {
+              "id": "entry",
+              "title": "Wiersz w dzienniku",
+              "calculate": "Let ( ~f = Case ( {steps.state} = \"send\" ; If ( Left ( {steps.trouble} ; 2 ) = \"! \" ; Middle ( {steps.trouble} ; Position ( {steps.trouble} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ; {steps.state} = \"failed\" ; \"Brak adresu.\" ; \"\" ) ; JSONSetElement ( \"{}\" ; [ \"email\" ; {steps.who} ; JSONString ] ; [ \"status\" ; Case ( {steps.state} ≠ \"send\" ; {steps.state} ; IsEmpty ( ~f ) ; \"sent\" ; \"failed\" ) ; JSONString ] ; [ \"messageId\" ; If ( {steps.state} = \"send\" and IsEmpty ( ~f ) ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; \"\" ) ; JSONString ] ; [ \"error\" ; ~f ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~l = {steps.log} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & JSONGetElement ( ~l ; \"[\" & ~i & \"].status\" ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~h = {steps.before} & {steps.have} ] ; JSONSetElement ( \"{}\" ; [ \"sent\" ; ValueCount ( FilterValues ( ~k ; \"sent\" ) ) ; JSONNumber ] ; [ \"failed\" ; ValueCount ( FilterValues ( ~k ; \"failed\" ) ) ; JSONNumber ] ; [ \"skipped\" ; ValueCount ( FilterValues ( ~k ; \"skipped\" ) ) ; JSONNumber ] ; [ \"open\" ; ValueCount ( FilterValues ( ~k ; \"open\" ) ) ; JSONNumber ] ; [ \"stopped\" ; {steps.halt} ; JSONString ] ; [ \"done\" ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~h ) ; [ ~r = List ( ~r ; GetValue ( ~h ; ~i ) ) ; ~i = ~i + 1 ] ; ~r ) ; JSONString ] ; [ \"log\" ; If ( ~n = 0 ; \"[]\" ; ~l ) ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Serial\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; $empfaenger ; \"Einladung zum Sommerfest\" ; Vorlagen::Text )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "8723d325dd7ee70db25aed75bec1521445474528dd291f2863fb1d62cb2ae4c6"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-draft",
+      "name": "Custom.Mail.Draft",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Zapisz wersję roboczą w skrzynce",
+      "description": "Umieszcza gotową wiadomość z załącznikami w skrzynce jako wersję roboczą. Ktoś sprawdza ją w swoim programie pocztowym, w razie potrzeby zmienia i stamtąd wysyła.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "imap",
+        "draft"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "imap",
+          "type": "json",
+          "description": "Konto IMAP; hasło jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Odbiorcy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst, także z symbolami zastępczymi, np. {{name}} lub {{offen | #,##0.00}}"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Wartości symboli zastępczych w temacie i tekście",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Załączniki: natywne ścieżki, jedna w wierszu"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "dodatkowy załącznik jako kontener"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopia do"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ukryta kopia do"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Folder w skrzynce; puste: folder na wersje robocze"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Ścieżki bez pustych wierszy",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Czy są wszystkie pliki?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Czy brakuje pliku?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Brakujące pliki",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Przerwij, gdy brak załącznika",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Brak tych plików: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Załącznik\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "message",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"keepBcc\" ; 1 ; JSONNumber ] )",
+          "type": "json"
+        },
+        {
+          "id": "folders",
+          "title": "Foldery skrzynki pocztowej",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "json",
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "params.folder"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[{\"name\":\"Drafts\",\"specialUse\":\"drafts\"}]}"
+          }
+        },
+        {
+          "id": "target",
+          "title": "Folder na wersje robocze",
+          "calculate": "If ( IsEmpty ( {params.folder} ) ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"drafts\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Drafts¶Entwürfe¶INBOX.Drafts¶INBOX/Drafts\" ) ; 1 ) ) ) ; {params.folder} )",
+          "type": "text"
+        },
+        {
+          "id": "names",
+          "title": "Nazwy folderów",
+          "calculate": "If ( IsEmpty ( {params.folder} ) ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Przerwij bez folderu",
+          "fail": {
+            "code": "NO_FOLDER",
+            "message": {
+              "template": "W skrzynce nie ma folderu na wersje robocze. Podaj folder: {steps.names}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.target"
+            }
+          }
+        },
+        {
+          "id": "built",
+          "title": "Zbuduj wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Build",
+            "arguments": [
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "raw",
+          "title": "Wiadomość jako plik",
+          "calculate": "Base64Decode ( JSONGetElement ( {steps.built} ; \"raw\" ) ; \"mail.eml\" )",
+          "type": "container"
+        },
+        {
+          "id": "filed",
+          "title": "Zapisz w skrzynce",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Append",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              {
+                "ref": "steps.target"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              "{\"flags\":[\"entwurf\",\"gelesen\"]}"
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"folder\" ; {steps.target} ; JSONString ] ; [ \"uid\" ; GetAsNumber ( JSONGetElement ( {steps.filed} ; \"uid\" ) ) ; JSONNumber ] ; [ \"messageId\" ; JSONGetElement ( {steps.built} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"size\" ; JSONGetElement ( {steps.built} ; \"size\" ) ; JSONNumber ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Draft\" ; $imapKonto ; \"erika@muster.example\" ; Kunden::EMail ; \"Ihr Angebot\" ; Vorlagen::Text ; $daten ; \"/Users/erika/Documents/Angebot.pdf\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "9ce9681010d8e259c69fdf3150b092311adf4e690b10e274aeed088f55b10ae5"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-invitation",
+      "name": "Custom.Mail.Invitation",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij zaproszenie na wydarzenie",
+      "description": "Zaprasza na wydarzenie: Outlook, Gmail i Apple Mail pokazują wiadomość z przyciskami do przyjęcia i odrzucenia. Z tym samym identyfikatorem wydarzenie można później zmienić lub odwołać.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "ics",
+        "calendar"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "attendees",
+          "type": "text",
+          "description": "Uczestnicy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "description": "Tytuł"
+        },
+        {
+          "name": "start",
+          "type": "timestamp",
+          "description": "Początek"
+        },
+        {
+          "name": "end",
+          "type": "timestamp",
+          "required": false,
+          "default": "",
+          "description": "Koniec; puste: godzinę później, przy wydarzeniach całodniowych ten sam dzień"
+        },
+        {
+          "name": "location",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Miejsce"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Opis"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "{{#if cancel}}To wydarzenie zostało odwołane{{else}}Zapraszamy{{/if}}: {{title}}\n\nPoczątek: {{start | dd.MM.yyyy HH:mm}}\nKoniec: {{end | dd.MM.yyyy HH:mm}}{{#if location}}\nMiejsce: {{location}}{{/if}}{{#if description}}\n\n{{description}}{{/if}}",
+          "description": "Szablon treści; symbole zastępcze: title, start, end, location, description, cancel"
+        },
+        {
+          "name": "allDay",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "cały dzień"
+        },
+        {
+          "name": "timezone",
+          "type": "text",
+          "required": false,
+          "default": "Europe/Berlin",
+          "description": "Strefa czasowa, np. Europe/Berlin, Europe/London lub UTC; puste: czas lokalny odbiorcy"
+        },
+        {
+          "name": "reminder",
+          "type": "number",
+          "required": false,
+          "default": "",
+          "description": "Przypomnienie tyle minut wcześniej; puste: brak"
+        },
+        {
+          "name": "uid",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Identyfikator wydarzenia; puste: nowy"
+        },
+        {
+          "name": "revision",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Wersja: przy każdej zmianie zwiększ o 1"
+        },
+        {
+          "name": "cancel",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "Odwołaj wydarzenie"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.attendees} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "offset",
+          "title": "Ustal strefę czasową",
+          "calculate": "Let ( ~z = {params.timezone} ; Case ( IsEmpty ( ~z ) or ~z = \"UTC\" ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Berlin Europe/Vienna Europe/Zurich Europe/Paris Europe/Rome Europe/Madrid Europe/Amsterdam Europe/Brussels Europe/Luxembourg Europe/Prague Europe/Warsaw Europe/Copenhagen Europe/Oslo Europe/Stockholm Europe/Budapest Europe/Bratislava Europe/Ljubljana Europe/Zagreb Europe/Belgrade Europe/Sarajevo Europe/Skopje Europe/Podgorica Europe/Tirane Europe/Malta Europe/Monaco Europe/Vaduz Europe/San_Marino Europe/Andorra Europe/Vatican Europe/Gibraltar Europe/Busingen\" ; \" \" ; ¶ ) ) ) ; 1 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/London Europe/Dublin Europe/Lisbon Atlantic/Canary Atlantic/Faroe Atlantic/Madeira\" ; \" \" ; ¶ ) ) ) ; 0 ; not IsEmpty ( FilterValues ( ~z ; Substitute ( \"Europe/Athens Europe/Helsinki Europe/Bucharest Europe/Sofia Europe/Riga Europe/Tallinn Europe/Vilnius Europe/Kyiv Europe/Mariehamn Asia/Nicosia\" ; \" \" ; ¶ ) ) ) ; 2 ; ~z = \"Europe/Istanbul\" ; 3 ; \"\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "zone",
+          "title": "Przerwij przy nieznanej strefie czasowej",
+          "fail": {
+            "code": "TIMEZONE",
+            "message": {
+              "template": "Workflow nie zna tej strefy czasowej: {params.timezone}"
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.offset"
+            }
+          }
+        },
+        {
+          "id": "until",
+          "title": "Koniec wydarzenia",
+          "calculate": "If ( not IsEmpty ( {params.end} ) ; {params.end} ; {params.start} + If ( {params.allDay} ; 0 ; 3600 ) )",
+          "type": "timestamp"
+        },
+        {
+          "id": "order",
+          "title": "Przerwij, gdy koniec przypada przed początkiem",
+          "fail": {
+            "code": "ORDER",
+            "message": {
+              "template": "Koniec przypada przed początkiem."
+            }
+          },
+          "when": {
+            "op": "lt",
+            "left": {
+              "ref": "steps.until"
+            },
+            "right": {
+              "ref": "params.start"
+            }
+          }
+        },
+        {
+          "id": "nouid",
+          "title": "Przerwij: odwołanie bez identyfikatora",
+          "fail": {
+            "code": "UID_MISSING",
+            "message": {
+              "template": "Do odwołania potrzebny jest identyfikator (uid) z wyniku zaproszenia."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "params.cancel"
+                }
+              },
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "params.uid"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "uid",
+          "title": "Identyfikator wydarzenia",
+          "calculate": "If ( IsEmpty ( {params.uid} ) ; Lower ( Get ( UUID ) ) ; Trim ( Substitute ( {params.uid} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "organizer",
+          "title": "Sprawdź nadawcę",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.from"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "badorganizer",
+          "title": "Przerwij przy błędnym nadawcy",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nadawca nie jest prawidłowym adresem e-mail: {params.from}"
+            }
+          },
+          "when": {
+            "op": "contains",
+            "left": {
+              "ref": "steps.organizer"
+            },
+            "right": "\"valid\":false"
+          }
+        },
+        {
+          "id": "guests",
+          "title": "Uczestnicy do kalendarza",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "guest",
+              "title": "Odczytaj adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "guestline",
+              "title": "Wiersz uczestnika",
+              "calculate": "Let ( [ ~n = Substitute ( JSONGetElement ( {steps.guest} ; \"name\" ) ; \"\\\"\" ; \"'\" ) ; ~a = JSONGetElement ( {steps.guest} ; \"address\" ) ] ; \"ATTENDEE;CN=\\\"\" & If ( IsEmpty ( ~n ) ; ~a ; ~n ) & \"\\\";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:\" & ~a )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.guestline"
+          },
+          "type": "list"
+        },
+        {
+          "id": "text",
+          "title": "Wiersze pliku",
+          "calculate": "Let ( [ ~z = {params.timezone} ; ~a = {params.start} ; ~e = {steps.until} ; ~o = {steps.offset} ; ~fest = IsEmpty ( ~z ) or ~z = \"UTC\" ; ~utc = GetAsTimestamp ( Int ( Get ( CurrentTimeUTCMilliseconds ) / 1000 ) ) ; ~p = Case ( {params.allDay} ; \";VALUE=DATE:\" ; ~fest ; \":\" ; \";TZID=\" & ~z & \":\" ) ; ~q = If ( not {params.allDay} and ~z = \"UTC\" ; \"Z\" ; \"\" ) ; ~on = Substitute ( JSONGetElement ( {steps.organizer} ; \"name\" ) ; \"\\\"\" ; \"'\" ) ; ~oa = JSONGetElement ( {steps.organizer} ; \"address\" ) ; ~std = \"+0\" & ~o & \"00\" ; ~dst = \"+0\" & ( ~o + 1 ) & \"00\" ; ~zone = Case ( ~fest or {params.allDay} ; \"\" ; ~o = 3 ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:STANDARD\" ; \"DTSTART:19700101T000000\" ; \"TZOFFSETFROM:+0300\" ; \"TZOFFSETTO:+0300\" ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) ; List ( \"BEGIN:VTIMEZONE\" ; \"TZID:\" & ~z ; \"BEGIN:DAYLIGHT\" ; \"DTSTART:19700329T0\" & ( ~o + 1 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~std ; \"TZOFFSETTO:\" & ~dst ; \"END:DAYLIGHT\" ; \"BEGIN:STANDARD\" ; \"DTSTART:19701025T0\" & ( ~o + 2 ) & \"0000\" ; \"RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\" ; \"TZOFFSETFROM:\" & ~dst ; \"TZOFFSETTO:\" & ~std ; \"END:STANDARD\" ; \"END:VTIMEZONE\" ) )  ] ; List ( \"BEGIN:VCALENDAR\" ; \"VERSION:2.0\" ; \"PRODID:-//M.Schall IT-Services//gFM Core//EN\" ; \"CALSCALE:GREGORIAN\" ; \"METHOD:\" & If ( {params.cancel} ; \"CANCEL\" ; \"REQUEST\" ) ; ~zone ; \"BEGIN:VEVENT\" ; \"UID:\" & Substitute ( {steps.uid} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; \"SEQUENCE:\" & Max ( 0 ; Int ( {params.revision} ) ) ; \"STATUS:\" & If ( {params.cancel} ; \"CANCELLED\" ; \"CONFIRMED\" ) ; \"DTSTAMP:\" & Let ( ~kz = ~utc ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & \"Z\" ; \"DTSTART\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~a ) ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~a ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; \"DTEND\" & ~p & If ( {params.allDay} ; Let ( ~kz = GetAsDate ( ~e ) + 1 ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) ) ; Let ( ~kz = ~e ; Year ( ~kz ) & Right ( \"0\" & Month ( ~kz ) ; 2 ) & Right ( \"0\" & Day ( ~kz ) ; 2 ) & \"T\" & Right ( \"0\" & Hour ( ~kz ) ; 2 ) & Right ( \"0\" & Minute ( ~kz ) ; 2 ) & Right ( \"0\" & Int ( Seconds ( ~kz ) ) ; 2 ) ) & ~q ) ; \"ORGANIZER;CN=\\\"\" & If ( IsEmpty ( ~on ) ; ~oa ; ~on ) & \"\\\":mailto:\" & ~oa ; {steps.guests} ; \"SUMMARY:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; If ( IsEmpty ( {params.location} ) ; \"\" ; \"LOCATION:\" & Substitute ( {params.location} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( IsEmpty ( {params.description} ) ; \"\" ; \"DESCRIPTION:\" & Substitute ( {params.description} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ) ; If ( {params.allDay} ; \"TRANSP:TRANSPARENT\" ; \"\" ) ; If ( IsEmpty ( {params.reminder} ) or {params.cancel} ; \"\" ; List ( \"BEGIN:VALARM\" ; \"ACTION:DISPLAY\" ; \"DESCRIPTION:\" & Substitute ( {params.title} ; [ \"\\\\\" ; \"\\\\\\\\\" ] ; [ \";\" ; \"\\\\;\" ] ; [ \",\" ; \"\\\\,\" ] ; [ Char ( 13 ) & Char ( 10 ) ; \"\\\\n\" ] ; [ Char ( 13 ) ; \"\\\\n\" ] ; [ Char ( 10 ) ; \"\\\\n\" ] ) ; \"TRIGGER:-PT\" & Max ( 0 ; Int ( {params.reminder} ) ) & \"M\" ; \"END:VALARM\" ) ) ; \"END:VEVENT\" ; \"END:VCALENDAR\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "folded",
+          "title": "Zawiń długie wiersze",
+          "calculate": "Let ( [ ~l = {steps.text} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~k = While ( [ ~x = \"\" ; ~y = ~z ; ~v = \"\" ] ; not IsEmpty ( ~y ) ; [ ~c = Left ( ~y ; 73 ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 36 ) ; ~c ) ; ~u = GetAsURLEncoded ( ~c ) ; ~b = Length ( ~u ) - 2 * PatternCount ( ~u ; \"%\" ) ; ~c = If ( ~b > 73 ; Left ( ~y ; 18 ) ; ~c ) ; ~x = ~x & ~v & ~c ; ~v = ¶ & \" \" ; ~y = Middle ( ~y ; Length ( ~c ) + 1 ; 999999 ) ] ; ~x ) ; ~r = ~r & ~k & ¶ ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "values",
+          "title": "Wartości do szablonów",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"title\" ; {params.title} ; JSONString ] ; [ \"start\" ; Let ( [ ~isz = Int ( GetAsNumber ( {params.start} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"end\" ; Let ( [ ~isz = Int ( GetAsNumber ( {steps.until} ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; JSONString ] ; [ \"location\" ; {params.location} ; JSONString ] ; [ \"description\" ; {params.description} ; JSONString ] ; [ \"cancel\" ; {params.cancel} ; JSONBoolean ] )",
+          "type": "json"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "If ( {params.cancel} ; \"Odwołane:\" ; \"Zaproszenie:\" ) & \" \" & Trim ( Substitute ( {params.title} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "attachments",
+          "title": "Część kalendarzowa wiadomości",
+          "calculate": "JSONSetElement ( \"[]\" ; [ \"[0].filename\" ; \"invite.ics\" ; JSONString ] ; [ \"[0].contentType\" ; \"text/calendar; method=\" & If ( {params.cancel} ; \"CANCEL\" ; \"REQUEST\" ) & \"; charset=UTF-8\" ; JSONString ] ; [ \"[0].base64\" ; Base64EncodeRFC ( 4648 ; TextEncode ( {steps.folded} ; \"utf-8\" ; 4 ) ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; {steps.addresses} ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] )",
+          "type": "json"
+        },
+        {
+          "id": "built",
+          "title": "Zbuduj wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Build",
+            "arguments": [
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "raw",
+          "title": "Część kalendarzowa jako druga wersja tekstu",
+          "calculate": "Let ( [ ~t = Substitute ( Base64Decode ( JSONGetElement ( {steps.built} ; \"raw\" ) ) ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~t = Substitute ( ~t ; [ \"Content-Type: multipart/mixed;\" ; \"Content-Type: multipart/alternative;\" ] ; [ \"Content-Disposition: attachment; filename=\" & Char ( 34 ) & \"invite.ics\" & Char ( 34 ) & ¶ ; \"\" ] ) ] ; Base64Decode ( Base64Encode ( TextEncode ( ~t ; \"utf-8\" ; 4 ) ) ; \"mail.eml\" ) )",
+          "type": "container"
+        },
+        {
+          "id": "envelope",
+          "title": "Koperta",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"envelope.from\" ; JSONGetElement ( {steps.organizer} ; \"address\" ) ; JSONString ] ; [ \"envelope.to\" ; JSONGetElement ( {steps.built} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.raw"
+              },
+              {
+                "ref": "steps.envelope"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"uid\" ; {steps.uid} ; JSONString ] ; [ \"revision\" ; Max ( 0 ; Int ( {params.revision} ) ) ; JSONNumber ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Invitation\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; \"max@example.com\" ; \"Projektbesprechung\" ; Termine::Beginn ; Termine::Ende ; \"Besprechungsraum 2\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "bf6cc5dc55815caf5633a352eb18aadca2e36f777dd9ad3213f3a6faf68000d3"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-cleanrecipients",
+      "name": "Custom.Mail.CleanRecipients",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Oczyść listę odbiorców",
+      "description": "Dzieli dowolnie zapisaną listę na pojedyncze adresy, usuwa powtórzone i zablokowane, a przy każdym nieprawidłowym podaje powód.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "address",
+        "duplicates"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "recipients",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Adresy oddzielone podziałem wiersza, średnikiem lub przecinkiem; także „Max Beispiel <max@example.com>”"
+        },
+        {
+          "name": "blocked",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "zablokowane adresy lub całe domeny, np. @example.com, po jednym w wierszu"
+        }
+      ],
+      "steps": [
+        {
+          "id": "entries",
+          "title": "Pojedyncze wpisy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.recipients} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "blocked",
+          "title": "Lista zablokowanych do wyszukiwania",
+          "calculate": "Lower ( ¶ & Substitute ( {params.blocked} ; \" \" ; \"\" ) & ¶ )",
+          "type": "text"
+        },
+        {
+          "id": "checked_count",
+          "title": "Liczba",
+          "calculate": "If ( IsEmpty ( {steps.entries} ) ; 0 ; ValueCount ( {steps.entries} ) )",
+          "type": "number"
+        },
+        {
+          "id": "checked",
+          "title": "Sprawdź każdy wpis",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.checked_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "one",
+              "title": "Wpis",
+              "calculate": "GetValue ( {steps.entries} ; {loop.index} )",
+              "type": "text"
+            },
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "steps.one"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "entry",
+              "title": "Sklasyfikuj wpis",
+              "calculate": "Let ( [ ~c = {steps.check} ; ~a = JSONGetElement ( ~c ; \"display\" ) ; ~k = Lower ( ~a ) ; ~d = Middle ( ~k ; Position ( ~k ; \"@\" ; Length ( ~k ) ; -1 ) ; 999 ) ; ~art = Case ( not JSONGetElement ( ~c ; \"valid\" ) ; \"invalid\" ; Position ( {steps.blocked} ; ¶ & ~k & ¶ ; 1 ; 1 ) or Position ( {steps.blocked} ; ¶ & ~d & ¶ ; 1 ; 1 ) ; \"blocked\" ; Position ( ¶ & {steps.seen} ; ¶ & ~k & ¶ ; 1 ; 1 ) ; \"duplicate\" ; \"ok\" ) ] ; If ( ~art = \"ok\" ; JSONSetElement ( \"{}\" ; [ \"address\" ; ~a ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~c ; \"name\" ) ; JSONString ] ) ; JSONSetElement ( \"{}\" ; [ \"entry\" ; {steps.one} ; JSONString ] ; [ \"kind\" ; ~art ; JSONString ] ; [ \"reason\" ; Case ( ~art = \"invalid\" ; JSONGetElement ( ~c ; \"reason\" ) ; ~art = \"blocked\" ; \"Adres jest na liście zablokowanych.\" ; \"Adres już występuje na liście.\" ) ; JSONString ] ) ) )",
+              "type": "json"
+            },
+            {
+              "id": "seen",
+              "title": "Zapamiętaj adres",
+              "calculate": "{steps.seen} & Lower ( JSONGetElement ( {steps.check} ; \"display\" ) ) & ¶",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~x = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~a = JSONGetElement ( ~e ; \"address\" ) ; ~ok = not IsEmpty ( ~a ) ; ~g = If ( ~ok ; ~g & ~e & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~e & \",\" ) ; ~x = If ( ~ok ; List ( ~x ; ~a ) ; ~x ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"count\" ; ValueCount ( ~x ) ; JSONNumber ] ; [ \"text\" ; ~x ; JSONString ] ; [ \"valid\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ) ) ] ; ~t )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.CleanRecipients\" ; Verteiler::Adressen ; Verteiler::Abgemeldet ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "50c685b3c812d43a0e15a9aef928171cd524716f19a750d47fa0781c9d8bbb54"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-largeattachment",
+      "name": "Custom.Mail.LargeAttachment",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Duże załączniki jako link",
+      "description": "Dołącza małe pliki, a duże przesyła przez SFTP na Twój serwer WWW. W wiadomości jest wtedy link z nazwą niemożliwą do odgadnięcia. Wymaga bezpłatnego plug-inu BaseElements.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "sftp",
+        "link",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Odbiorcy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst, także z symbolami zastępczymi; {{links}} to miejsce na linki, w przeciwnym razie są na końcu"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "description": "Załączniki: natywne ścieżki, jedna w wierszu"
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder na serwerze, np. sftp://server.example.com/www/dateien/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Nazwa użytkownika"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Hasło; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "link",
+          "type": "text",
+          "description": "Adres internetowy tego folderu, np. https://www.example.com/dateien/"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 10,
+          "description": "najwyżej tyle MB łącznie na wszystkie załączniki"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Wartości symboli zastępczych w temacie i tekście",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopia do"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ukryta kopia do"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Odcisk MD5 serwera SFTP, 32 znaki bez dwukropków; puste: nie sprawdzaj"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 240,
+          "description": "najwyżej tyle sekund na przesyłanie"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na nieszyfrowane FTP, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od sftp:// ani ftps://. Bez szyfrowania hasło idzie przez sieć otwartym tekstem."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder na serwerze",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "linkbase",
+          "title": "Adres internetowy z ukośnikiem",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.link} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "badlink",
+          "title": "Przerwij bez adresu internetowego",
+          "fail": {
+            "code": "LINK",
+            "message": {
+              "template": "Adres internetowy musi mieć https:// na początku."
+            }
+          },
+          "when": {
+            "not": {
+              "or": [
+                {
+                  "op": "startsWith",
+                  "left": {
+                    "ref": "steps.linkbase"
+                  },
+                  "right": "https://"
+                },
+                {
+                  "and": [
+                    {
+                      "op": "isTrue",
+                      "left": {
+                        "ref": "params.unencrypted"
+                      }
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.linkbase"
+                      },
+                      "right": "http://"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Ścieżki bez pustych wierszy",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "plan_count",
+          "title": "Liczba",
+          "calculate": "If ( IsEmpty ( {steps.paths} ) ; 0 ; ValueCount ( {steps.paths} ) )",
+          "type": "number"
+        },
+        {
+          "id": "plan",
+          "title": "Załącznik czy link?",
+          "while": {
+            "op": "le",
+            "left": {
+              "ref": "loop.index"
+            },
+            "right": {
+              "ref": "steps.plan_count"
+            }
+          },
+          "maxIterations": 10000,
+          "steps": [
+            {
+              "id": "one",
+              "title": "Wpis",
+              "calculate": "GetValue ( {steps.paths} ; {loop.index} )",
+              "type": "text"
+            },
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "steps.one"
+                  }
+                ]
+              },
+              "type": "number"
+            },
+            {
+              "id": "fits",
+              "title": "Zmieści się jeszcze w wiadomości?",
+              "calculate": "0 + {steps.total} + {steps.size} ≤ {params.limit} * 1048576",
+              "type": "boolean"
+            },
+            {
+              "id": "total",
+              "title": "Łączny rozmiar załączników",
+              "calculate": "0 + {steps.total} + If ( {steps.fits} ; {steps.size} ; 0 )",
+              "type": "number"
+            },
+            {
+              "id": "planned",
+              "title": "Zestaw wpis",
+              "calculate": "Let ( [ ~n = Let ( [ ~p = Substitute ( {steps.one} ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~u = Left ( Lower ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) ; \"SHA256\" ) ) ) ; 24 ) & \"-\" & Substitute ( ~n ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ] ; JSONSetElement ( \"{}\" ; [ \"path\" ; {steps.one} ; JSONString ] ; [ \"filename\" ; ~n ; JSONString ] ; [ \"attached\" ; {steps.fits} ; JSONBoolean ] ; [ \"size\" ; {steps.size} ; JSONNumber ] ; [ \"remote\" ; If ( {steps.fits} ; \"\" ; ~u ) ; JSONString ] ; [ \"url\" ; If ( {steps.fits} ; \"\" ; {steps.linkbase} & GetAsURLEncoded ( ~u ) ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.planned"
+          },
+          "type": "json"
+        },
+        {
+          "id": "split",
+          "title": "Rozdziel załączniki i linki",
+          "calculate": "Let ( [ ~l = {steps.plan} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~x = \"\" ] ; ~i < ~n ; [ ~e = JSONGetElement ( ~l ; \"[\" & ~i & \"]\" ) ; ~a = JSONGetElement ( ~e ; \"attached\" ) ; ~g = If ( ~a ; ~g & JSONSetElement ( \"{}\" ; [ \"filename\" ; JSONGetElement ( ~e ; \"filename\" ) ; JSONString ] ; [ \"path\" ; JSONGetElement ( ~e ; \"path\" ) ; JSONString ] ) & \",\" ; ~g ) ; ~b = If ( ~a ; ~b ; ~b & ~e & \",\" ) ; ~x = If ( ~a ; ~x ; List ( ~x ; JSONGetElement ( ~e ; \"filename\" ) & \" (\" & Max ( 1 ; Round ( JSONGetElement ( ~e ; \"size\" ) / 1048576 ; 0 ) ) & \" MB)\" ; JSONGetElement ( ~e ; \"url\" ) ) ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"attachments\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"uploads\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"text\" ; ~x ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "JSONGetElement ( {steps.split} ; \"attachments\" )",
+          "type": "json"
+        },
+        {
+          "id": "uploads",
+          "title": "Pliki na serwer WWW",
+          "calculate": "JSONGetElement ( {steps.split} ; \"uploads\" )",
+          "type": "json"
+        },
+        {
+          "id": "linktext",
+          "title": "Tekst z linkami",
+          "calculate": "Let ( ~t = JSONGetElement ( {steps.split} ; \"text\" ) ; If ( IsEmpty ( ~t ) ; \"\" ; \"Te pliki można pobrać tutaj:\" & ¶ & ~t ) )",
+          "type": "text"
+        },
+        {
+          "id": "values",
+          "title": "Wartości do szablonów",
+          "calculate": "JSONSetElement ( {params.data} ; \"links\" ; {steps.linktext} ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "template",
+          "title": "Miejsce na linki",
+          "calculate": "If ( PatternCount ( {params.text} ; \"links}}\" ) or IsEmpty ( {steps.linktext} ) ; {params.text} ; {params.text} & ¶ & ¶ & \"{{\" & \"links}}\" )",
+          "type": "text"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "steps.template"
+              },
+              {
+                "ref": "steps.values"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; Max ( 5 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "needed",
+          "title": "Czy trzeba coś przesłać na serwer?",
+          "calculate": "not IsEmpty ( {steps.linktext} )",
+          "type": "boolean"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.needed"
+            }
+          }
+        },
+        {
+          "id": "transfer",
+          "title": "Prześlij duże pliki",
+          "if": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.needed"
+            }
+          },
+          "then": [
+            {
+              "id": "language",
+              "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "setoptions_en",
+                  "title": "Skonfiguruj przesyłanie",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_en",
+                      "title": "Wartość ustawienia",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_en",
+                      "title": "Zastosuj ustawienie",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CurlSetOption",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_en"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "id": "reset_de",
+                  "title": "Zresetuj opcje przesyłania",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                },
+                {
+                  "id": "setoptions_de",
+                  "title": "Skonfiguruj przesyłanie",
+                  "forEach": {
+                    "ref": "steps.optionnames"
+                  },
+                  "steps": [
+                    {
+                      "id": "option_de",
+                      "title": "Wartość ustawienia",
+                      "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                      "type": "text"
+                    },
+                    {
+                      "id": "setoption_de",
+                      "title": "Zastosuj ustawienie",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_CURL_OptionSetzen",
+                        "arguments": [
+                          {
+                            "ref": "loop.item"
+                          },
+                          {
+                            "ref": "steps.option_de"
+                          }
+                        ],
+                        "effects": [
+                          "none"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "uploaded",
+              "title": "Prześlij każdy plik",
+              "forEach": {
+                "ref": "steps.uploads"
+              },
+              "steps": [
+                {
+                  "id": "target",
+                  "title": "Adres docelowy",
+                  "calculate": "{steps.base} & GetAsURLEncoded ( JSONGetElement ( {loop.item} ; \"remote\" ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "local",
+                  "title": "Plik",
+                  "calculate": "JSONGetElement ( {loop.item} ; \"path\" )",
+                  "type": "text"
+                },
+                {
+                  "id": "onefile",
+                  "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+                  "if": {
+                    "op": "ne",
+                    "left": {
+                      "ref": "steps.reset"
+                    },
+                    "right": "DE"
+                  },
+                  "then": [
+                    {
+                      "id": "upload_en",
+                      "title": "Prześlij plik",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_FTP_UploadFile",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          },
+                          {
+                            "ref": "steps.local"
+                          },
+                          {
+                            "ref": "params.user"
+                          },
+                          {
+                            "ref": "params.password"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read",
+                          "write"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": "TEST"
+                      }
+                    },
+                    {
+                      "id": "curl_en",
+                      "title": "Numer błędu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_GetLastError",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.upload_en"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    }
+                  ],
+                  "else": [
+                    {
+                      "id": "upload_de",
+                      "title": "Prześlij plik",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_FTP_HochladenDatei",
+                        "arguments": [
+                          {
+                            "ref": "steps.target"
+                          },
+                          {
+                            "ref": "steps.local"
+                          },
+                          {
+                            "ref": "params.user"
+                          },
+                          {
+                            "ref": "params.password"
+                          }
+                        ],
+                        "effects": [
+                          "network",
+                          "read",
+                          "write"
+                        ]
+                      },
+                      "onError": {
+                        "value": "?"
+                      },
+                      "test": {
+                        "result": "TEST"
+                      }
+                    },
+                    {
+                      "id": "curl_de",
+                      "title": "Numer błędu",
+                      "call": {
+                        "provider": "baseelements",
+                        "function": "BE_HoleLetzeFehlerNr",
+                        "arguments": [],
+                        "effects": [
+                          "network"
+                        ]
+                      },
+                      "when": {
+                        "op": "eq",
+                        "left": {
+                          "ref": "steps.upload_de"
+                        },
+                        "right": "?"
+                      },
+                      "onError": {
+                        "value": {
+                          "ref": "error.message"
+                        }
+                      },
+                      "test": {
+                        "result": "0"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "code",
+                  "title": "Numer błędu przesyłania",
+                  "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+                  "type": "number"
+                },
+                {
+                  "id": "why",
+                  "title": "Powód opisany słowami",
+                  "calculate": "If ( {steps.upload_en} & {steps.upload_de} = \"?\" and {steps.code} = 0 ; \"Przesyłanie nie powiodło się.\" ; Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) ) )",
+                  "type": "text"
+                },
+                {
+                  "id": "notsent",
+                  "title": "Przerwij, zanim wyjdzie wiadomość bez pliku",
+                  "fail": {
+                    "code": "UPLOAD_FAILED",
+                    "message": {
+                      "template": "{steps.why} ({steps.local})"
+                    }
+                  },
+                  "when": {
+                    "op": "isNotEmpty",
+                    "left": {
+                      "ref": "steps.why"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "message",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"attached\" ; Let ( ~z = {steps.attachments} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"links\" ; {steps.uploads} ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.needed"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              }
+            ]
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.LargeAttachment\" ; $smtpKonto ; \"erika@muster.example\" ; Kunden::EMail ; \"Ihre Druckdaten\" ; Vorlagen::Text ; $dateien ; \"sftp://server.example.com/www/dateien/\" ; \"muster\" ; $kennwort ; \"https://www.example.com/dateien/\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "9bb4d84c0325ef433878ed9cf9e208729d2d4b69745aed3d221bda22c0da3dad"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-branded",
+      "name": "Custom.Mail.Branded",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wiadomość HTML z logo",
+      "description": "Tworzy ze zwykłego tekstu wiadomość z oprawą graficzną, logo, podpisem i na życzenie przyciskiem. Wersja tekstowa jest zawsze dołączona, a logo znajduje się w wiadomości, więc nic nie jest doczytywane.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "html",
+        "logo"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Odbiorcy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "description": "Tekst, także z symbolami zastępczymi, np. {{name}} lub {{offen | #,##0.00}}"
+        },
+        {
+          "name": "logo",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "Logo jako kontener lub ścieżka, PNG lub JPEG"
+        },
+        {
+          "name": "signature",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Podpis, może mieć kilka wierszy"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Wartości symboli zastępczych w temacie i tekście",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "buttonText",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Tekst przycisku; puste: brak"
+        },
+        {
+          "name": "buttonUrl",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Adres internetowy przycisku"
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "required": false,
+          "default": "#1F4E79",
+          "description": "Kolor linii i przycisku"
+        },
+        {
+          "name": "logoWidth",
+          "type": "number",
+          "required": false,
+          "default": 180,
+          "description": "Szerokość logo w pikselach"
+        },
+        {
+          "name": "files",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "Załączniki: natywne ścieżki, jedna w wierszu"
+        },
+        {
+          "name": "attachment",
+          "type": "any",
+          "required": false,
+          "default": "",
+          "description": "dodatkowy załącznik jako kontener"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopia do"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ukryta kopia do"
+        },
+        {
+          "name": "replyTo",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Adres do odpowiedzi; puste: nadawca"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "paths",
+          "title": "Ścieżki bez pustych wierszy",
+          "calculate": "Let ( [ ~l = {params.files} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~r = List ( ~r ; Trim ( GetValue ( ~l ; ~i ) ) ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "sizes",
+          "title": "Czy są wszystkie pliki?",
+          "forEach": {
+            "ref": "steps.paths"
+          },
+          "steps": [
+            {
+              "id": "size",
+              "title": "Rozmiar pliku",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Size",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "number",
+              "onError": {
+                "value": -1
+              }
+            },
+            {
+              "id": "gone",
+              "title": "Czy brakuje pliku?",
+              "calculate": "If ( {steps.size} < 0 ; {loop.item} ; \"\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.gone"
+          },
+          "type": "list"
+        },
+        {
+          "id": "missing",
+          "title": "Brakujące pliki",
+          "calculate": "Let ( ~l = {steps.sizes} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofile",
+          "title": "Przerwij, gdy brak załącznika",
+          "fail": {
+            "code": "FILE_MISSING",
+            "message": {
+              "template": "Brak tych plików: {steps.missing}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.missing"
+            }
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "Let ( [ ~l = {steps.paths} ; ~n = ValueCount ( ~l ) ; ~c = {params.attachment} ; ~x = While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( [ ~p = Substitute ( ~v ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; JSONString ] ; [ \"path\" ; ~v ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; ~r ) ; ~x = If ( IsEmpty ( ~c ) ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( ~c ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Załącznik\" ; ~n ) ) ; JSONString ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; ~c ) ; JSONString ] ) & \",\" ) ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "rawsubject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "link",
+          "title": "Cel przycisku",
+          "calculate": "If ( IsEmpty ( {params.buttonText} ) ; \"\" ; Trim ( {params.buttonUrl} ) )",
+          "type": "text"
+        },
+        {
+          "id": "badlink",
+          "title": "Przerwij przy błędnym adresie internetowym",
+          "fail": {
+            "code": "LINK",
+            "message": {
+              "template": "Adres internetowy musi zaczynać się od https://, http:// lub mailto:."
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "params.buttonText"
+                }
+              },
+              {
+                "not": {
+                  "or": [
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "https://"
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "http://"
+                    },
+                    {
+                      "op": "startsWith",
+                      "left": {
+                        "ref": "steps.link"
+                      },
+                      "right": "mailto:"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Ścieżka czy kontener?",
+          "calculate": "GetContainerAttribute ( {params.logo} ; \"storageType\" ) = \"Text\" and not IsEmpty ( {params.logo} )",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Odczytaj logo",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.logo"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "image",
+          "title": "Przygotuj logo",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.logo} )",
+          "type": "container"
+        },
+        {
+          "id": "hasimage",
+          "title": "Czy jest logo?",
+          "calculate": "not IsEmpty ( {steps.image} )",
+          "type": "boolean"
+        },
+        {
+          "id": "color",
+          "title": "Sprawdź kolor",
+          "calculate": "Let ( ~c = Filter ( Upper ( {params.color} ) ; \"0123456789ABCDEF\" ) ; \"#\" & If ( Length ( ~c ) = 6 ; ~c ; \"1F4E79\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "html",
+          "title": "Wersja HTML",
+          "calculate": "Let ( [ ~q = Char ( 34 ) ; ~t = Substitute ( {steps.body} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~t = \"<p style=\" & ~q & \"margin:0 0 16px\" & ~q & \">\" & Substitute ( ~t ; [ ¶ & ¶ & ¶ ; ¶ & ¶ ] ; [ ¶ & ¶ ; \"</p><p style=\" & ~q & \"margin:0 0 16px\" & ~q & \">\" ] ; [ ¶ ; \"<br>\" ] ) & \"</p>\" ; ~s = Substitute ( Substitute ( {params.signature} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ¶ ; \"<br>\" ) ; ~w = Max ( 40 ; Min ( 560 ; Int ( {params.logoWidth} ) ) ) ; ~h = \"<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'></head><body style='margin:0;padding:0;background:#F3F4F6'><table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:#F3F4F6'><tr><td align='center' style='padding:24px 12px'><table role='presentation' width='600' cellpadding='0' cellspacing='0' style='width:100%;max-width:600px;background:#FFFFFF;border-top:4px solid \" & {steps.color} & \"'>\" ; ~h = ~h & If ( {steps.hasimage} ; \"<tr><td style='padding:24px 32px 0'><img src='cid:logo' width='\" & ~w & \"' alt='' style='display:block;width:\" & ~w & \"px;max-width:100%;height:auto;border:0'></td></tr>\" ; \"\" ) & \"<tr><td style='padding:24px 32px 8px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1F2937'>\" ; ~b = If ( IsEmpty ( {params.buttonText} ) ; \"\" ; \"<p style=\" & ~q & \"margin:8px 0 24px\" & ~q & \"><a href=\" & ~q & Substitute ( {steps.link} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & ~q & \" style=\" & ~q & \"display:inline-block;padding:12px 24px;background:\" & {steps.color} & \";color:#FFFFFF;text-decoration:none;border-radius:4px\" & ~q & \">\" & Substitute ( {params.buttonText} ; [ \"&\" ; \"&amp;\" ] ; [ \"<\" ; \"&lt;\" ] ; [ \">\" ; \"&gt;\" ] ; [ Char ( 34 ) ; \"&quot;\" ] ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) & \"</a></p>\" ) ; ~f = If ( IsEmpty ( ~s ) ; \"\" ; \"<tr><td style='padding:16px 32px 24px;border-top:1px solid #E5E7EB;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#6B7280'>\" & ~s & \"</td></tr>\" ) ] ; ~h & ~t & ~b & \"</td></tr>\" & ~f & \"</table></td></tr></table></body></html>\" )",
+          "type": "text"
+        },
+        {
+          "id": "plain",
+          "title": "Wersja tekstowa",
+          "calculate": "{steps.body} & If ( IsEmpty ( {params.buttonText} ) ; \"\" ; ¶ & ¶ & {params.buttonText} & \": \" & {steps.link} ) & If ( IsEmpty ( {params.signature} ) ; \"\" ; ¶ & ¶ & \"-- \" & ¶ & {params.signature} )",
+          "type": "text"
+        },
+        {
+          "id": "parts",
+          "title": "Dodaj logo do załączników",
+          "calculate": "If ( {steps.hasimage} ; Let ( [ ~a = {steps.attachments} ; ~l = JSONSetElement ( \"{}\" ; [ \"filename\" ; Let ( ~n = GetContainerAttribute ( {steps.image} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"logo.png\" ; ~n ) ) ; JSONString ] ; [ \"contentId\" ; \"logo\" ; JSONString ] ; [ \"inline\" ; True ; JSONBoolean ] ; [ \"base64\" ; Base64EncodeRFC ( 4648 ; {steps.image} ) ; JSONString ] ) ] ; \"[\" & ~l & If ( ~a = \"[]\" ; \"\" ; \",\" ) & Middle ( ~a ; 2 ; Length ( ~a ) ) ) ; {steps.attachments} )",
+          "type": "json"
+        },
+        {
+          "id": "messagebase",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.plain} ; JSONString ] ; [ \"attachments\" ; {steps.parts} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"html\" ; {steps.html} ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Dodaj adres do odpowiedzi",
+          "calculate": "If ( IsEmpty ( {params.replyTo} ) ; {steps.messagebase} ; JSONSetElement ( {steps.messagebase} ; \"replyTo\" ; {params.replyTo} ; JSONString ) )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Mail.Branded\" ; $smtpKonto ; \"Erika Muster <erika@muster.example>\" ; Kunden::EMail ; \"Ihr Zugang\" ; Vorlagen::Text ; Firma::Logo ; Firma::Signatur )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "dc95b8913c1bb45d4c03d232a26ea32de60c9950bb5ec310533068aa4f5e6742"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-protectedpdf",
+      "name": "Custom.Mail.ProtectedPDF",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Wyślij PDF z hasłem",
+      "description": "Szyfruje PDF metodą AES-256, wysyła go i zwraca hasło, aby można było przekazać je inną drogą, np. telefonicznie. W wiadomości hasło nigdy się nie pojawia. Wymaga MBS z DynaPDF Lite.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "encryption",
+        "mbs",
+        "dynapdf"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "mbs",
+            "minVersion": "10.5"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "description": "Nadawca, np. Erika Muster <erika@muster.example>"
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "description": "Odbiorcy, kilku oddzielonych średnikiem lub podziałem wiersza"
+        },
+        {
+          "name": "pdf",
+          "type": "any",
+          "description": "PDF jako kontener lub ścieżka"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "description": "Temat, także z symbolami zastępczymi"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false,
+          "default": "Dzień dobry,\n\nw załączeniu przesyłamy zabezpieczony dokument. Hasło przekażemy Państwu osobno.\n\nZ poważaniem",
+          "description": "Tekst, także z symbolami zastępczymi; hasła nie należy w nim podawać"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Hasło do otwarcia; puste: nowe"
+        },
+        {
+          "name": "data",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Wartości symboli zastępczych w temacie i tekście",
+          "example": "{ \"name\" : \"Erika Mustermann\", \"offen\" : 49.9 }"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Nazwa pliku wynikowego; puste: jak plik źródłowy"
+        },
+        {
+          "name": "cc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Kopia do"
+        },
+        {
+          "name": "bcc",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ukryta kopia do"
+        }
+      ],
+      "steps": [
+        {
+          "id": "addresses",
+          "title": "Wszyscy odbiorcy",
+          "calculate": "Let ( [ ~al = Substitute ( {params.to} & ¶ & {params.cc} & ¶ & {params.bcc} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ; [ Char ( 9 ) ; \" \" ] ; [ \";\" ; ¶ ] ; [ \",\" ; Char ( 9 ) & ¶ ] ) ; ~an = ValueCount ( ~al ) ] ; While ( [ ~ai = 1 ; ~ac = \"\" ; ~ar = \"\" ] ; ~ai ≤ ~an ; [ ~aw = GetValue ( ~al ; ~ai ) ; ~ak = Right ( ~aw ; 1 ) = Char ( 9 ) and PatternCount ( ~ac & ~aw ; \"@\" ) = 0 ; ~ac = ~ac & Substitute ( ~aw ; Char ( 9 ) ; If ( ~ak ; \",\" ; \"\" ) ) ; ~ar = If ( ~ak ; ~ar ; List ( ~ar ; Trim ( ~ac ) ) ) ; ~ac = If ( ~ak ; ~ac ; \"\" ) ; ~ai = ~ai + 1 ] ; List ( ~ar ; Trim ( ~ac ) ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "nobody",
+          "title": "Przerwij bez odbiorcy",
+          "fail": {
+            "code": "NO_RECIPIENT",
+            "message": {
+              "template": "Nie podano żadnego odbiorcy."
+            }
+          },
+          "when": {
+            "op": "isEmpty",
+            "left": {
+              "ref": "steps.addresses"
+            }
+          }
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy adres",
+          "forEach": {
+            "ref": "steps.addresses"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź adres",
+              "call": {
+                "provider": "gfm",
+                "function": "Mail.ValidateAddress",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "bad",
+              "title": "Błąd adresu",
+              "calculate": "If ( JSONGetElement ( {steps.check} ; \"valid\" ) ; \"\" ; {loop.item} & \" (\" & JSONGetElement ( {steps.check} ; \"reason\" ) & \")\" )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.bad"
+          },
+          "type": "list"
+        },
+        {
+          "id": "wrong",
+          "title": "Nieprawidłowe adresy",
+          "calculate": "Let ( ~l = {steps.checks} ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ValueCount ( ~l ) ; [ ~v = GetValue ( ~l ; ~i ) ; ~r = If ( IsEmpty ( ~v ) ; ~r ; ~r & If ( IsEmpty ( ~r ) ; \"\" ; \", \" ) & ~v ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badaddress",
+          "title": "Przerwij przy błędnym adresie",
+          "fail": {
+            "code": "ADDRESS",
+            "message": {
+              "template": "Nieprawidłowe adresy e-mail: {steps.wrong}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.wrong"
+            }
+          }
+        },
+        {
+          "id": "openpass",
+          "title": "Hasło do otwarcia",
+          "calculate": "If ( IsEmpty ( {params.password} ) ; Let ( [ ~h = Upper ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) & \"a\" ; \"SHA256\" ) ) ) ; ~z = \"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789\" ; ~n = Length ( ~z ) ; ~x = \"0123456789ABCDEF\" ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < 14 ; [ ~w = While ( [ ~k = 1 ; ~v = 0 ] ; ~k ≤ 4 ; [ ~v = 16 * ~v + Position ( ~x ; Middle ( ~h ; 4 * ~i + ~k ; 1 ) ; 1 ; 1 ) - 1 ; ~k = ~k + 1 ] ; ~v ) ; ~r = ~r & Middle ( ~z ; Mod ( ~w ; ~n ) + 1 ; 1 ) ; ~i = ~i + 1 ] ; ~r ) ) ; {params.password} )",
+          "type": "text"
+        },
+        {
+          "id": "ownerpass",
+          "title": "Hasło do blokad",
+          "calculate": "Let ( [ ~h = Upper ( HexEncode ( CryptDigest ( Get ( UUID ) & Get ( UUID ) & \"b\" ; \"SHA256\" ) ) ) ; ~z = \"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789\" ; ~n = Length ( ~z ) ; ~x = \"0123456789ABCDEF\" ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < 14 ; [ ~w = While ( [ ~k = 1 ; ~v = 0 ] ; ~k ≤ 4 ; [ ~v = 16 * ~v + Position ( ~x ; Middle ( ~h ; 4 * ~i + ~k ; 1 ) ; 1 ; 1 ) - 1 ; ~k = ~k + 1 ] ; ~v ) ; ~r = ~r & Middle ( ~z ; Mod ( ~w ; ~n ) + 1 ; 1 ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "badpassword",
+          "title": "Sprawdź hasła",
+          "calculate": "Let ( ~k = {steps.ownerpass} & {steps.openpass} ; Exact ( {steps.ownerpass} ; {steps.openpass} ) or not Exact ( Filter ( ~k ; \" !#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz|~`\" & Char ( 34 ) & Char ( 39 ) & Char ( 92 ) & Char ( 123 ) & Char ( 125 ) ) ; ~k ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "password",
+          "title": "Przerwij przy nieodpowiednich hasłach",
+          "fail": {
+            "code": "PASSWORD_INVALID",
+            "message": {
+              "template": "Hasło do blokad musi być inne niż hasło do otwarcia. Dozwolone są litery bez znaków diakrytycznych, cyfry i popularne znaki interpunkcyjne."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.badpassword"
+            }
+          }
+        },
+        {
+          "id": "rawsubject",
+          "title": "Wypełnij temat",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.subject"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "subject",
+          "title": "Temat w jednym wierszu",
+          "calculate": "Trim ( Substitute ( {steps.rawsubject} ; [ Char ( 13 ) & Char ( 10 ) ; \" \" ] ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) )",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "title": "Wypełnij treść",
+          "call": {
+            "provider": "gfm",
+            "function": "Text.Template",
+            "arguments": [
+              {
+                "ref": "params.text"
+              },
+              {
+                "ref": "params.data"
+              },
+              "{\"language\":\"fr\",\"strict\":true}"
+            ]
+          }
+        },
+        {
+          "id": "leak",
+          "title": "Czy hasło jest w wiadomości?",
+          "calculate": "PatternCount ( {steps.subject} & ¶ & {steps.body} ; {steps.openpass} ) > 0",
+          "type": "boolean"
+        },
+        {
+          "id": "inmail",
+          "title": "Przerwij, gdy hasło jest w wiadomości",
+          "fail": {
+            "code": "PASSWORD_IN_MAIL",
+            "message": {
+              "template": "Hasło jest w temacie lub tekście. Przekaż je inną drogą."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.leak"
+            }
+          }
+        },
+        {
+          "id": "ispath",
+          "title": "Ścieżka czy kontener?",
+          "calculate": "GetContainerAttribute ( {params.pdf} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Odczytaj PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.pdf"
+              },
+              "container"
+            ]
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "content",
+          "title": "Przygotuj PDF",
+          "calculate": "If ( {steps.ispath} ; {steps.read} ; {params.pdf} )",
+          "type": "container"
+        },
+        {
+          "id": "source",
+          "title": "Nazwa pliku źródłowego",
+          "calculate": "Let ( ~n = GetContainerAttribute ( {steps.content} ; \"filename\" ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"Dokument\" & \".pdf\" ; ~n ) )",
+          "type": "text"
+        },
+        {
+          "id": "info",
+          "title": "Sprawdź PDF",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.content"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "pages",
+          "title": "Liczba stron",
+          "calculate": "JSONGetElement ( {steps.info} ; \"pages\" )",
+          "type": "number"
+        },
+        {
+          "id": "file",
+          "title": "Nazwa pliku wynikowego",
+          "calculate": "Let ( ~e = Substitute ( If ( IsEmpty ( {params.name} ) ; {steps.source} ; {params.name} ) ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] ) ; ~e & If ( Right ( ~e ; 4 ) = \".pdf\" ; \"\" ; \".pdf\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "ready",
+          "title": "DynaPDF uruchomiony?",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.IsInitialized",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "0"
+          }
+        },
+        {
+          "id": "notready",
+          "title": "Przerwij bez DynaPDF",
+          "fail": {
+            "code": "DYNAPDF_NOT_READY",
+            "message": {
+              "template": "DynaPDF nie jest uruchomiony. Rozwiązanie musi przy otwieraniu jeden raz wywołać DynaPDF.Initialize ze ścieżką i licencją (plug-in MBS)."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.ready"
+            },
+            "right": "1"
+          }
+        },
+        {
+          "id": "pdf",
+          "title": "Utwórz dokument DynaPDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.New",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "release": {
+            "provider": "mbs",
+            "function": "DynaPDF.Release",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "open",
+          "title": "Otwórz PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.OpenPDFFromContainer",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.content"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "import",
+          "title": "Przejmij strony",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.ImportPDFFile",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              1
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "flags",
+          "title": "Blokady",
+          "calculate": "0",
+          "type": "number"
+        },
+        {
+          "id": "encrypt",
+          "title": "Ustaw szyfrowanie",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.EnableEncryption",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.openpass"
+              },
+              {
+                "ref": "steps.ownerpass"
+              },
+              "AES256",
+              {
+                "ref": "steps.flags"
+              }
+            ],
+            "effects": [
+              "none"
+            ]
+          }
+        },
+        {
+          "id": "result",
+          "title": "Ukończ PDF",
+          "call": {
+            "provider": "mbs",
+            "function": "DynaPDF.Save",
+            "arguments": [
+              {
+                "ref": "steps.pdf"
+              },
+              {
+                "ref": "steps.file"
+              },
+              0
+            ],
+            "effects": [
+              "none"
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "verify",
+          "title": "Czy PDF jest zaszyfrowany?",
+          "call": {
+            "provider": "gfm",
+            "function": "PDF.Info",
+            "arguments": [
+              {
+                "ref": "steps.result"
+              }
+            ]
+          },
+          "onError": {
+            "value": "encrypted"
+          }
+        },
+        {
+          "id": "unprotected",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "PDF nie został zaszyfrowany."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.verify"
+            },
+            "right": "encrypted"
+          }
+        },
+        {
+          "id": "attachments",
+          "title": "Zestaw załączniki",
+          "calculate": "JSONSetElement ( \"[]\" ; [ \"[0].filename\" ; {steps.file} ; JSONString ] ; [ \"[0].base64\" ; Base64EncodeRFC ( 4648 ; {steps.result} ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "message",
+          "title": "Zestaw wiadomość",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.from} ; JSONString ] ; [ \"to\" ; Substitute ( {params.to} ; \";\" ; ¶ ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"text\" ; {steps.body} ; JSONString ] ; [ \"attachments\" ; {steps.attachments} ; JSONArray ] ; [ \"cc\" ; Substitute ( {params.cc} ; \";\" ; ¶ ) ; JSONString ] ; [ \"bcc\" ; Substitute ( {params.bcc} ; \";\" ; ¶ ) ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "json",
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "summary",
+          "title": "Zestaw wynik",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"messageId\" ; JSONGetElement ( {steps.sent} ; \"messageId\" ) ; JSONString ] ; [ \"subject\" ; {steps.subject} ; JSONString ] ; [ \"recipients\" ; JSONGetElement ( {steps.sent} ; \"recipients\" ) ; JSONArray ] ; [ \"password\" ; {steps.openpass} ; JSONString ] ; [ \"filename\" ; {steps.file} ; JSONString ] )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.summary"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.ProtectedPDF\" ; $smtpKonto ; \"erika@muster.example\" ; Kunden::EMail ; Verträge::PDF ; \"Ihr Vertrag\" ) ; \"password\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "2b369a4011bf798d4dde62f978bed4f6af5d900cf8bff787bae0bb9cf6b295d1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "mail-send-testaccount",
+      "name": "Custom.Mail.TestAccount",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Sprawdź konto e-mail",
+      "description": "Sprawdza dane logowania do wysyłki i odbioru, wysyła wiadomość testową na własny adres i szuka folderów Wysłane, Wersje robocze i Kosz. Każdy błąd workflow objaśnia i podaje wskazówkę.",
+      "categories": [
+        "E-mail"
+      ],
+      "tags": [
+        "mail",
+        "diagnostics",
+        "imap"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "smtp",
+          "type": "json",
+          "description": "Konto SMTP jak w Mail.Send; hasło jest tylko tutaj, nigdy w workflow",
+          "example": "{ \"host\" : \"smtp.example.com\", \"security\" : \"starttls\", \"user\" : \"erika@muster.example\", \"password\" : \"…\" }"
+        },
+        {
+          "name": "address",
+          "type": "text",
+          "description": "własny adres; tam trafia wiadomość testowa"
+        },
+        {
+          "name": "imap",
+          "type": "json",
+          "required": false,
+          "default": "{}",
+          "description": "Konto IMAP; puste: sprawdź tylko wysyłkę"
+        },
+        {
+          "name": "send",
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "Wyślij wiadomość testową"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "Sprawdź adres",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.ValidateAddress",
+            "arguments": [
+              {
+                "ref": "params.address"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "good",
+          "title": "Adres prawidłowy?",
+          "calculate": "GetAsBoolean ( JSONGetElement ( {steps.check} ; \"valid\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "message",
+          "title": "Wiadomość testowa",
+          "calculate": "JSONSetElement ( \"{}\" ; [ \"from\" ; {params.address} ; JSONString ] ; [ \"to\" ; {params.address} ; JSONString ] ; [ \"subject\" ; \"Wiadomość testowa z gFM Core\" ; JSONString ] ; [ \"text\" ; \"Wysyłka działa. Tę wiadomość można usunąć.\" ; JSONString ] )",
+          "type": "json"
+        },
+        {
+          "id": "sent",
+          "title": "Wyślij wiadomość testową",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Send",
+            "arguments": [
+              {
+                "ref": "params.smtp"
+              },
+              {
+                "ref": "steps.message"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              },
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "params.send"
+                }
+              }
+            ]
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"messageId\":\"<test@localhost>\",\"recipients\":[],\"raw\":\"\"}"
+          }
+        },
+        {
+          "id": "hasimap",
+          "title": "Podano konto IMAP?",
+          "calculate": "not IsEmpty ( JSONGetElement ( {params.imap} ; \"host\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "folders",
+          "title": "Foldery skrzynki pocztowej",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Folders",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              }
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.hasimap"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"folders\":[]}"
+          }
+        },
+        {
+          "id": "imapok",
+          "title": "Zalogowano do skrzynki?",
+          "calculate": "{steps.hasimap} and Left ( {steps.folders} ; 2 ) ≠ \"! \"",
+          "type": "boolean"
+        },
+        {
+          "id": "inbox",
+          "title": "Skrzynka odbiorcza",
+          "call": {
+            "provider": "gfm",
+            "function": "Mail.Status",
+            "arguments": [
+              {
+                "ref": "params.imap"
+              },
+              "INBOX"
+            ]
+          },
+          "type": "text",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.imapok"
+            }
+          },
+          "onError": {
+            "value": {
+              "template": "! {error.code}|{error.message}"
+            }
+          },
+          "test": {
+            "result": "{\"exists\":0,\"unseen\":0}"
+          }
+        },
+        {
+          "id": "drafts",
+          "title": "Folder na wersje robocze",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"drafts\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Drafts¶Entwürfe¶INBOX.Drafts¶INBOX/Drafts\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "trash",
+          "title": "Kosz",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"trash\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Trash¶Papierkorb¶Deleted Items¶Deleted Messages¶Gelöschte Elemente¶INBOX.Trash¶INBOX/Trash\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "sentfolder",
+          "title": "Folder na wysłane wiadomości",
+          "calculate": "If ( {steps.imapok} ; Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~w = While ( [ ~i = 0 ; ~r = \"\" ; ~l = \"\" ] ; ~i < ~n ; [ ~v = JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~r = If ( IsEmpty ( ~r ) and JSONGetElement ( ~f ; \"[\" & ~i & \"].specialUse\" ) = \"sent\" ; ~v ; ~r ) ; ~l = List ( ~l ; ~v ) ; ~i = ~i + 1 ] ; ~r & Char ( 9 ) & ~l ) ; ~p = Position ( ~w ; Char ( 9 ) ; 1 ; 1 ) ] ; If ( ~p > 1 ; Left ( ~w ; ~p - 1 ) ; GetValue ( FilterValues ( Middle ( ~w ; ~p + 1 ; 99999 ) ; \"Sent¶Gesendet¶Sent Items¶Sent Messages¶Gesendete Elemente¶Gesendete Objekte¶INBOX.Sent¶INBOX/Sent\" ) ; 1 ) ) ) ; \"\" )",
+          "type": "text"
+        },
+        {
+          "id": "lines",
+          "title": "Kontrole",
+          "calculate": "Let ( [ ~e = Char ( 9 ) ; ~offen = \"Połączenie nie jest szyfrowane. Hasło idzie przez sieć otwartym tekstem.\" ; ~u = JSONGetElement ( {params.smtp} ; \"security\" ) = \"none\" and not IsEmpty ( JSONGetElement ( {params.smtp} ; \"user\" ) ) ; ~v = JSONGetElement ( {params.imap} ; \"security\" ) = \"none\" ] ; List ( \"address\" & ~e & {steps.good} & ~e & If ( {steps.good} ; \"Adres jest zapisany poprawnie.\" ; \"Adres jest nieprawidłowy:\" & \" \" & JSONGetElement ( {steps.check} ; \"reason\" ) ) ; If ( {params.send} and {steps.good} ; \"smtp\" & ~e & ( Left ( {steps.sent} ; 2 ) ≠ \"! \" ) & ~e & If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Let ( [ ~k = If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Middle ( {steps.sent} ; 3 ; Position ( {steps.sent} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; ~m = If ( Left ( {steps.sent} ; 2 ) = \"! \" ; Middle ( {steps.sent} ; Position ( {steps.sent} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ] ; Case ( IsEmpty ( ~k ) ; \"\" ; ~k = \"MAIL_POLICY\" ; \"gFM Core działa w trybie testowym albo zasady mail-policy.json blokują ten serwer lub odbiorcę.\" ; ~k = \"MAIL_CONNECT\" ; \"Serwer jest nieosiągalny. Sprawdź nazwę i port, przyczyną może być też zapora sieciowa.\" ; ~k = \"MAIL_TLS\" ; \"Szyfrowanie się nie zgadza. Sprawdź security: tls dla portów 465, 993 i 995, starttls dla portów 587 i 143.\" ; ~k = \"MAIL_AUTH\" ; \"Logowanie zostało odrzucone. Sprawdź nazwę użytkownika i hasło. Niektórzy dostawcy wymagają hasła aplikacji lub OAuth2.\" ; ~k = \"MAIL_TIMEOUT\" ; \"Serwer nie odpowiada. Często port jest nieprawidłowy albo szyfrowanie zaczyna się za wcześnie.\" ; ~k = \"MAIL_REJECTED\" ; \"Serwer odrzuca nadawcę lub odbiorcę. Nadawca musi zwykle należeć do konta.\" ; ~k = \"MAIL_INVALID_REQUEST\" ; \"Dane konta są niekompletne.\" ; \"Serwer zgłasza błąd.\" ) & If ( IsEmpty ( ~m ) ; \"\" ; \" [\" & ~m & \"]\" ) ) ; \"Wiadomość testowa została wysłana.\" ) ; \"\" ) ; If ( ~u ; \"smtpSecurity\" & ~e & 0 & ~e & ~offen ; \"\" ) ; If ( {steps.hasimap} ; \"imap\" & ~e & {steps.imapok} & ~e & If ( {steps.imapok} ; \"Logowanie do skrzynki działa.\" & \" \" & JSONGetElement ( {steps.inbox} ; \"exists\" ) & \" / \" & JSONGetElement ( {steps.inbox} ; \"unseen\" ) & \" \" & \"wiadomości w skrzynce odbiorczej, łącznie i nieprzeczytane\" ; Let ( [ ~k = If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; 3 ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) - 3 ) ; \"\" ) ; ~m = If ( Left ( {steps.folders} ; 2 ) = \"! \" ; Middle ( {steps.folders} ; Position ( {steps.folders} ; \"|\" ; 1 ; 1 ) + 1 ; 999 ) ; \"\" ) ] ; Case ( IsEmpty ( ~k ) ; \"\" ; ~k = \"MAIL_POLICY\" ; \"gFM Core działa w trybie testowym albo zasady mail-policy.json blokują ten serwer lub odbiorcę.\" ; ~k = \"MAIL_CONNECT\" ; \"Serwer jest nieosiągalny. Sprawdź nazwę i port, przyczyną może być też zapora sieciowa.\" ; ~k = \"MAIL_TLS\" ; \"Szyfrowanie się nie zgadza. Sprawdź security: tls dla portów 465, 993 i 995, starttls dla portów 587 i 143.\" ; ~k = \"MAIL_AUTH\" ; \"Logowanie zostało odrzucone. Sprawdź nazwę użytkownika i hasło. Niektórzy dostawcy wymagają hasła aplikacji lub OAuth2.\" ; ~k = \"MAIL_TIMEOUT\" ; \"Serwer nie odpowiada. Często port jest nieprawidłowy albo szyfrowanie zaczyna się za wcześnie.\" ; ~k = \"MAIL_REJECTED\" ; \"Serwer odrzuca nadawcę lub odbiorcę. Nadawca musi zwykle należeć do konta.\" ; ~k = \"MAIL_INVALID_REQUEST\" ; \"Dane konta są niekompletne.\" ; \"Serwer zgłasza błąd.\" ) & If ( IsEmpty ( ~m ) ; \"\" ; \" [\" & ~m & \"]\" ) ) ) ; \"\" ) ; If ( {steps.hasimap} and ~v ; \"imapSecurity\" & ~e & 0 & ~e & ~offen ; \"\" ) ; If ( {steps.imapok} ; \"sentFolder\" & ~e & not IsEmpty ( {steps.sentfolder} ) & ~e & If ( IsEmpty ( {steps.sentfolder} ) ; \"Nie znaleziono folderu na wysłane wiadomości. Istniejące foldery:\" & \" \" & Let ( [ ~f = JSONGetElement ( {steps.folders} ; \"folders\" ) ; ~n = Let ( ~z = ~f ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & If ( ~i ; \", \" ; \"\" ) & JSONGetElement ( ~f ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) ) ; \"Wysłane wiadomości trafiają do folderu:\" & \" \" & {steps.sentfolder} ) ; \"\" ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~l = {steps.lines} ; ~n = ValueCount ( ~l ) ] ; While ( [ ~i = 1 ; ~x = \"\" ; ~ok = 1 ; ~t = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~g = GetAsBoolean ( GetValue ( ~z ; 2 ) ) ; ~ok = ~ok and ~g ; ~t = List ( ~t ; If ( ~g ; \"✓ \" ; \"✗ \" ) & GetValue ( ~z ; 3 ) ) ; ~x = ~x & JSONSetElement ( \"{}\" ; [ \"check\" ; GetValue ( ~z ; 1 ) ; JSONString ] ; [ \"ok\" ; ~g ; JSONBoolean ] ; [ \"text\" ; GetValue ( ~z ; 3 ) ; JSONString ] ) & \",\" ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"ok\" ; ~ok ; JSONBoolean ] ; [ \"text\" ; ~t ; JSONString ] ; [ \"checks\" ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ; JSONArray ] ; [ \"folders.sent\" ; {steps.sentfolder} ; JSONString ] ; [ \"folders.drafts\" ; {steps.drafts} ; JSONString ] ; [ \"folders.trash\" ; {steps.trash} ; JSONString ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.Mail.TestAccount\" ; $smtpKonto ; \"erika@muster.example\" ; $imapKonto ) ; \"text\" )"
+      },
+      "x-pack": {
+        "id": "mail-send",
+        "version": "1.0.0",
+        "sha256": "640f26eacf07a8ef7716993878b902eeeedd567a2c9a4669ac9c7ed7478fc32e"
+      }
+    }
+  ]
+}

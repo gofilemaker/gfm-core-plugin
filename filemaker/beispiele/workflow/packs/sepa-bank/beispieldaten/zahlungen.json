@@ -1,0 +1,25 @@
+[
+  {
+    "id": "17",
+    "name": "Beispiel AG",
+    "iban": "DE02 1203 0000 0000 2020 51",
+    "amount": 249.9,
+    "remittance": "Rechnung 2027-118",
+    "endToEndId": "ER-17"
+  },
+  {
+    "id": "18",
+    "name": "Büro & Technik Beispiel GmbH",
+    "iban": "DE75512108001245126199",
+    "bic": "",
+    "amount": 1000.1,
+    "remittance": "Rechnung 2027-119"
+  },
+  {
+    "id": "19",
+    "name": "Erika Mustermann",
+    "iban": "AT611904300234573202",
+    "amount": 25,
+    "remittance": "Auslagen"
+  }
+]

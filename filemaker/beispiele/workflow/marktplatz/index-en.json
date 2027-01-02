@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "en",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "Issue e-invoices",
+   "description": "Ten workflows from record to delivery: check the invoice, issue it as XML or as a PDF with embedded data, e-mail it and upload it to a portal.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-en.json",
+   "size": 84444,
+   "sha256": "3fe324651f38ab9cbe9da69238793c24e00ddccc3869ec5e474251e8506489c5",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Check invoice",
+     "description": "Checks an invoice and describes every defect in words, with rule and solution. The other workflows of the pack use it to check before issuing."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "E-invoice from the record",
+     "description": "Reads the current record through a mapping of your fields, checks the invoice and returns the finished XML. If something is missing, the message names every field."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "PDF with embedded e-invoice",
+     "description": "Turns the invoice PDF and the invoice data into a ZUGFeRD PDF (PDF/A-3) and reads it back as a check."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "E-invoice in the recipient’s format",
+     "description": "Chooses the format itself: a valid Leitweg-ID gives an XRechnung, otherwise the customer’s preferred format or ZUGFeRD. Returns format, reason and XML."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Credit note for an invoice",
+     "description": "Creates the credit note (type 381) for an invoice, in full or for single lines and quantities, with a reference to the original invoice."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "E-invoice with attachments",
+     "description": "Embeds files such as timesheets or delivery notes in the e-invoice. Allowed are PDF, PNG, JPEG, CSV, XLSX and ODS."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Many e-invoices at once",
+     "description": "Writes a list of invoices as XML files to a folder and keeps a CSV log. A faulty invoice does not hold up the others, existing files remain untouched."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "Send e-invoice by e-mail",
+     "description": "Embeds the invoice data in the PDF, fills subject and text from the invoice, sends the message by SMTP and, if wanted, files it in the IMAP folder for sent messages."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "Customer ready for e-invoices?",
+     "description": "Checks a customer’s master data before the first e-invoice and names what is missing: address, e-mail address, Leitweg-ID or VAT ID."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "Upload e-invoice to a portal",
+     "description": "Checks the XML against its schema and uploads it to a server by SFTP or FTPS. Requires the free BaseElements plug-in."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Incoming invoices",
+   "description": "Ten workflows from inbox to payment proposal: receive and view invoices, check them for duplicates, bank details and purchase order, and export them for bookkeeping.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-en.json",
+   "size": 93657,
+   "sha256": "55bb06a0b02019ddf5e38fbb3f3b5f757f75ee0b03ec9c52d69c741e361536a4",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Receive invoice",
+     "description": "Detects an e-invoice, ZUGFeRD PDF or ordinary PDF and always returns the same JSON: header data, amounts, check result and invoice data."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Invoices from the mailbox",
+     "description": "Fetches the attachments of unread e-mails, files e-invoices and PDFs in a folder and then moves the e-mails. E-mails without an invoice stay as they are."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Invoices from a folder",
+     "description": "Takes in new PDF and XML files from a folder, oldest first, and moves them to the folder for processed files."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Detect duplicate invoice",
+     "description": "Compares supplier, number, date and amount with the invoices in your table. Reports definite duplicates and similar invoices with a different number."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Report changed bank details",
+     "description": "Compares the IBAN of the invoice with the supplier’s IBANs in your table and warns of every difference before money goes to someone else’s account."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Create readable view",
+     "description": "Turns an e-invoice into an HTML page with check notes for the web viewer and, if wanted, saves it as a file."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Unpack attachments",
+     "description": "Writes all attachments of an e-invoice to a folder with safe file names. Existing files are kept, new ones are given a number."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "CSV for bookkeeping",
+     "description": "Writes invoices with accounts and tax codes as CSV in the columns you specify, one row per invoice and tax rate. This is not a DATEV format."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Match invoice with purchase order",
+     "description": "Compares quantities and prices per item with the purchase order and describes every difference in words: too many, too few, more expensive, cheaper, not ordered."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Payment proposal with cash discount",
+     "description": "Reads payment term and cash discount, sets the payment date to a working day before the deadline and calculates amount and savings. The workflow detects credit notes and direct debits."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "PDF tools",
+   "description": "Ten workflows for PDFs: merge, split, archive, read text, check, stamp, add a watermark or password and fill in forms. Some of them use BaseElements or MBS with DynaPDF.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-en.json",
+   "size": 115408,
+   "sha256": "651b3a877c3032a2b3eacec757734338cc32770f24405a4ddacbc9c62dc911d4",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "Merge PDFs",
+     "description": "Joins any number of PDFs in the order given and recounts the pages. The workflow reports missing, damaged or protected files beforehand."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "Split PDF",
+     "description": "Splits a PDF into individual files by page ranges or every n pages. Existing files are kept, new ones are given a number."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Build invoice bundle",
+     "description": "Merges invoice, delivery note and terms and conditions and converts the bundle to PDF/A. An embedded e-invoice is preserved, so the bundle is still a ZUGFeRD invoice."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "File PDF in archive format",
+     "description": "Converts a PDF to PDF/A, writes it to the folder and returns the checksum. Anything that is already PDF/A stays unchanged; existing files are never overwritten."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "Read text from PDF",
+     "description": "Reads the text of a PDF and reports if it contains none and needs text recognition (OCR). Requires FileMaker 22 or later."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "PDF at a glance",
+     "description": "Collects pages, size, version, title, PDF/A status, attachments, e-invoice and password protection in one JSON and in one sentence."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "Watermark “Copy” or “Draft”",
+     "description": "Writes a text diagonally and semi-transparently across every page, adapted to portrait and landscape format. Requires MBS with DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Apply received stamp",
+     "description": "Places date, document number and initials in a frame at a fixed position on a page. Requires MBS with DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "Fill in PDF form",
+     "description": "Enters values in text fields, checkboxes and selection lists and, if wanted, makes the form uneditable. The workflow names unknown fields instead of skipping them. Requires MBS with DynaPDF Lite, and DynaPDF Pro for flattening."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "Protect PDF with password",
+     "description": "Encrypts a PDF with AES-256. If wanted, a password is required even to open it; printing, copying and editing can be blocked. Requires MBS with DynaPDF Lite."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Payments and banking",
+   "description": "Ten workflows for payments: import bank statements and match them to open items, write credit transfers and direct debits as SEPA files, check bank details, forecast cash, create and read GiroCodes. One requires the free BaseElements plug-in.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-en.json",
+   "size": 136797,
+   "sha256": "a2e11a2f646b8b8352445fbc00d633ae1ae014990a118610e8b602390fd814a5",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Standardise bank statement",
+     "description": "Reads bank statements in camt and MT940 and returns all transactions in one fixed structure, sorted by date. Recalculates the balances and gives every transaction an ID by which you can recognise those already imported."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Match payments to open items",
+     "description": "Searches the remittance information for invoice numbers and references, even with spaces or several numbers, and compares the amount. Definite matches are marked as such, everything else is given a suggestion and a reason."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Fetch bank statement by SFTP",
+     "description": "Downloads new bank statements from a folder on the server of your bank or service provider, saves them and imports them. Skips known files and changes nothing on the server."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Cash forecast",
+     "description": "Projects the account balance week by week: open receivables, open payables and fixed costs, with entries on working days only. Shows the lowest balance and the day on which the account goes into the red."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Credit transfer file with pre-check",
+     "description": "Checks every payment, sets faulty ones aside with a reason and writes the rest as a SEPA file for your bank. The execution date is moved to a bank working day, possible duplicate payments are listed."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Direct debit file with lead time check",
+     "description": "Checks creditor ID, mandates and IBANs, sets errors aside with a reason and writes the rest as a SEPA direct debit file. Detects first and recurring collections and observes the bank’s submission lead time."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Check stored bank details",
+     "description": "Checks all IBANs and BICs in a table, states every error with the reason and shows IBANs that occur in several records. If gFM Core knows the Bundesbank’s bank codes, the workflow suggests missing BICs."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Convert old account numbers",
+     "description": "Creates the IBAN from bank code and account number, checks every result and states the bank if known. Whatever cannot be converted is listed with the reason."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode for the invoice",
+     "description": "Creates the QR code that banking apps read for payment, checks IBAN and amount and returns an image in the required print size."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "Read GiroCode from a photo",
+     "description": "Reads the QR code of an invoice and returns payee, IBAN, amount and remittance information separately, with the IBAN checked. Requires FileMaker 19.5 or later."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "Send e-mail",
+   "description": "Ten workflows for e-mail: from templates, as a mail merge, with a logo, as an event invitation, as a draft, filed under “Sent”, with large files as a link or with a protected PDF. Plus an account check and a cleaned-up recipient list.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-en.json",
+   "size": 170530,
+   "sha256": "f03cf83c9a1cbaf1956cf94bf13b94cab4cec75f35181f05d0ca49233009a059",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "Send e-mail from template",
+     "description": "Fills in subject and text from a template, checks all addresses and attachments and only then sends the e-mail. If a value for a placeholder is missing, nothing is sent."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Send and keep",
+     "description": "Sends a finished message, files exactly this version under “Sent” in the mailbox and saves it as an EML file. The workflow finds the right folder itself."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Mail merge",
+     "description": "Sends each recipient a separate e-mail from the same template and keeps a log. Individual errors do not hold up the others, and anyone who already has the e-mail does not get it a second time."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Save draft in the mailbox",
+     "description": "Places a finished e-mail with attachments in the mailbox as a draft. Someone checks it in their usual e-mail program, changes it if necessary and sends it from there."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Send event invitation",
+     "description": "Invites people to an event: Outlook, Gmail and Apple Mail show the e-mail with buttons to accept or decline. With the same ID, the event can be changed or cancelled later."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Clean up recipient list",
+     "description": "Splits a list written in any form into individual addresses, removes duplicate and blocked ones and states the reason for each invalid one."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Large attachments as link",
+     "description": "Attaches small files and uploads large ones to your web space by SFTP. The e-mail then contains a link with a name that cannot be guessed. Requires the free BaseElements plug-in."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "HTML e-mail with logo",
+     "description": "Turns plain text into a designed e-mail with logo, signature and, optionally, a button. A text version is always included, and the logo is embedded in the e-mail, so nothing is loaded afterwards."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "Send PDF with password",
+     "description": "Encrypts a PDF with AES-256, sends it and returns the password so that you can pass it on by another route, e.g. by phone. It never appears in the e-mail. Requires MBS with DynaPDF Lite."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "Check e-mail account",
+     "description": "Checks the credentials for sending and receiving, sends a test e-mail to your own address and finds the folders for Sent, Drafts and Trash. The workflow explains every error with a piece of advice."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "Import and export",
+   "description": "Ten workflows for data exchange: read and write CSV and Excel, import JSON into tables, output tables as JSON, convert and transform XML, compare data sets and sync MySQL. Two require the free BaseElements plug-in.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-en.json",
+   "size": 204680,
+   "sha256": "1b9cb1ed0ec80fdbc4e651369119d4ea830202052322f8936c1141ee2c70b71f",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "Read CSV",
+     "description": "Reads a CSV file as a JSON list. The workflow detects the delimiter and character set itself and also handles quotation marks, line breaks in values and duplicate headings. Values remain text until you specify number and date columns."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "Query as CSV",
+     "description": "Writes a query or a JSON list as a CSV file with a header row. Delimiter, decimal separator, date format and character set can be chosen; with the defaults, Excel in Germany opens the file correctly right away."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Read Excel file",
+     "description": "Reads a worksheet of an Excel file (.xlsx) as a JSON list, with the header row as names. Numbers, dates, times and Boolean values arrive correctly; for formulas, the saved result counts. Requires neither Excel nor another plug-in."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "List as Excel file",
+     "description": "Writes a JSON list or a query as an Excel file. Numbers and dates arrive as real Excel values; postcodes and numbers with a leading zero remain text. The header row is highlighted, stays in place when scrolling and has filters. Excel does not have to be installed."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "Table as JSON",
+     "description": "Returns selected fields of a table as a JSON list with the correct types, filtered, sorted and in batches if required. next gives the start of the next batch."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "Import JSON into a table",
+     "description": "Imports a JSON list into a table: if the key already exists, the record is changed, otherwise it is created. Unchanged rows are left untouched; values that do not fit the field are reported instead of written. Nothing is ever deleted. Up to 9,000 changes per call."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "Convert XML using a mapping",
+     "description": "Reads values from XML using a mapping of names and XPath, including repeated sections such as invoice lines as a list. Values you specify as numbers are returned as numbers."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "Transform and check XML",
+     "description": "Applies an XSLT stylesheet to XML and, if required, checks the result against an XML schema. The workflow rejects stylesheets that try to read or write other files."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "Compare two data sets",
+     "description": "Compares two JSON lists using a key field and reports new, changed and missing entries, for changes every field with its old and new value."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "Sync MySQL table",
+     "description": "Fetches rows from a MySQL or MariaDB database and imports them into a table with UpsertJSON: new ones are created, changed ones updated. The database is only read. Runs on macOS and Linux, not on Windows. Up to 9,000 rows per call."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web and APIs",
+   "description": "Ten workflows for web services and servers: fetch and send JSON, collect pages, sign in, sign requests, transfer files by SFTP, check links, read feeds and send messages to Teams, Slack and others. Requires the free BaseElements plug-in; one workflow requires MBS.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-en.json",
+   "size": 193755,
+   "sha256": "9bd24a1add71d89777ad1d6429b7c4948f6b2669df4b84817d8760d1bc5999a5",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "Fetch data from a REST API",
+     "description": "Fetches JSON, checks certificate and status and, if there is a temporary problem, tries again after a short pause. Errors are reported in plain language, with the server’s message."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "Send data to a REST API",
+     "description": "Sends JSON or form fields with POST, PUT or PATCH and returns the response as JSON. Errors are reported in plain language, with the server’s message. Only one attempt, so that nothing arrives twice."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Collect results page by page",
+     "description": "Queries an API page by page and merges all results into one list. Follows page numbers, links to the next page or continuation tokens."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Get access token",
+     "description": "Signs in via OAuth 2.0 with client ID and secret and returns token and expiry time. The time given is one minute before the actual expiry, so that you renew the token in good time."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "Signed request",
+     "description": "Signs JSON with HMAC and sends it. You use placeholders to define what is signed and which header carries the signature, to match the requirements of payment and shop services."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Send file by SFTP",
+     "description": "Uploads a file to an SFTP or FTPS server, fetches it back for checking and compares the checksum. Existing files are kept unless you allow them to be replaced."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "Download SFTP folder",
+     "description": "Downloads new files from a folder on an SFTP or FTPS server. Skips known and already existing files and changes nothing on the server. Requires the MBS FileMaker Plugin."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Check web addresses",
+     "description": "Opens every address in a list and reports which are reachable, redirected, blocked or dead. Where possible, it loads only the headers."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "Read RSS feed",
+     "description": "Fetches a feed in RSS or Atom format and returns title, date, link and summary for each item, in the same order as in the feed."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Message to Teams, Slack or Mattermost",
+     "description": "Sends a message with title, text and link to an incoming webhook of Teams, Slack, Mattermost, Rocket.Chat, Google Chat or Discord. The workflow recognises the service by the address."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Dates and deadlines",
+   "description": "Ten workflows for dates and times: move deadlines to working days, promise delivery dates, create recurring dates, calculate leave and working time, find conflicts and write calendar files. Public holidays for Germany, Austria and Switzerland are built in.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-en.json",
+   "size": 108207,
+   "sha256": "80257c34042a0d67f33c0c4f1ccb510ded86dd29b209a16370a9adc2070d3d56",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Move a deadline to a working day",
+     "description": "Counts days, weeks, months, years or working days from a date and moves an end that falls on a weekend or public holiday. Also says why it was moved."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Promise a delivery date",
+     "description": "Calculates from the time of the order through cut-off time, handling and shipping to delivery, taking into account the public holidays at the warehouse and at the recipient."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Recurring dates",
+     "description": "Creates dates such as “every other Tuesday”, “the last Friday of the month” or “the 15th of each quarter” and skips or moves them on public holidays and non-working days."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "Calculate leave days",
+     "description": "Counts only the days on which someone would have worked according to their weekly schedule. Public holidays do not count, half days count as half, and the result is broken down by year."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Year calendar",
+     "description": "Returns all days of a year with calendar week, public holiday and working day: as JSON for analysis or as an HTML page in landscape format for viewing and printing."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Find scheduling conflicts",
+     "description": "Checks a list for overlaps per person or room and, if wanted, for a minimum gap. Returns each pair with the overlapping period."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Working time with breaks",
+     "description": "Calculates the hours per day and week, even past midnight. If the required break is missing, it is deducted, but never more than necessary. Warns of days that are too long and rest periods that are too short."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Write calendar file",
+     "description": "Creates an ICS file that Outlook, Apple Calendar and Google Calendar can open: with time zone, location, description, reminder and, if wanted, as a series. The same ID with a higher revision changes an event."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Fetch school holidays",
+     "description": "Fetches the school holidays of a region from the free service OpenHolidays and says whether a date falls within them. Knows federal states, cantons and regions in many European countries."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Add event to the Mac calendar",
+     "description": "Creates an event in the Calendar app or changes the existing one. It is recognised by the ID from last time or by title and start, so that nothing is duplicated. macOS only."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Understand receipts and documents",
+   "description": "Ten workflows that use a language model to analyse receipts, contracts and images and verify every result by recalculating it or checking it against the text. With Ollama, everything stays on your computer.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-en.json",
+   "size": 191592,
+   "sha256": "34752374e009fd7a65e14935b19efd8a6e26c2372c15376fb21873364926bbee",
+   "docs": "https://gofilemaker.de/en/plugins/gfm-core/documentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Extract receipt data",
+     "description": "Recognises the text, extracts merchant, date, amounts and tax and checks the calculation. Reports every discrepancy instead of hiding it."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Turn a paper invoice into invoice data",
+     "description": "Reads an invoice without XML, recalculates it from its line items and checks it like a real e-invoice. The result works with the workflows in the “Incoming invoices” pack."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Identify document type",
+     "description": "Assigns a document to one of your types and states the certainty, the reason and the supporting passage in the text. If no type fits, the workflow says so."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Suggest file name",
+     "description": "Builds a short name from the content, such as “2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf”. Date, sender and number are only included if they really appear in the text."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Deadlines from contracts",
+     "description": "Finds the start, term, renewal and notice period, each with the relevant passage in the text, and calculates the next date by which notice must be received."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "Extract any details you need",
+     "description": "Reads exactly the fields you specify and reports what is missing or does not appear in the text in this form."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Line items from a table",
+     "description": "Reads items, quantities and prices from a quotation, price list or order, recalculates every line and compares the total with the printed one."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Describe image",
+     "description": "Returns a description, a short alternative text and keywords for an image, for use in an image archive, shop or website. Requires a model that understands images."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Photo report",
+     "description": "Describes a series of images, answers your questions about each image and compiles everything into an HTML page with images, for viewing, printing or saving as a PDF."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Suggest ledger accounts",
+     "description": "Suggests an account from your chart of accounts for every invoice line, with a reason. Tax codes and amounts come from the chart of accounts and the invoice, never from the model. Nothing is posted."
+    }
+   ]
+  }
+ ]
+}

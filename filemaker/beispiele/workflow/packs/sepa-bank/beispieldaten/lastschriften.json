@@ -1,0 +1,31 @@
+[
+  {
+    "id": "K1",
+    "name": "Erika Mustermann",
+    "iban": "AT611904300234573201",
+    "amount": 49.9,
+    "mandateId": "M-001",
+    "mandateDate": "2025-01-15",
+    "lastUsed": "2026-12-01",
+    "remittance": "Beitrag Januar"
+  },
+  {
+    "id": "K2",
+    "name": "Bert Beispiel",
+    "iban": "DE02120300000000202051",
+    "amount": 49.9,
+    "mandateId": "M-002",
+    "mandateDate": "2026-12-20",
+    "remittance": "Beitrag Januar"
+  },
+  {
+    "id": "K3",
+    "name": "Carla Muster",
+    "iban": "DE75512108001245126199",
+    "amount": 49.9,
+    "mandateId": "M-003",
+    "mandateDate": "2021-05-01",
+    "lastUsed": "2023-06-01",
+    "remittance": "Beitrag Januar"
+  }
+]

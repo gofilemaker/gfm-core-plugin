@@ -1,0 +1,5 @@
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="Auftrag"><xs:complexType>
+    <xs:sequence><xs:element name="Position" maxOccurs="unbounded"><xs:complexType><xs:attribute name="artikel" type="xs:string" use="required"/><xs:attribute name="summe" type="xs:decimal" use="required"/></xs:complexType></xs:element></xs:sequence>
+    <xs:attribute name="nummer" type="xs:string" use="required"/></xs:complexType></xs:element>
+</xs:schema>

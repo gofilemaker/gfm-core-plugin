@@ -1,0 +1,20 @@
+[
+  {
+    "Nummer": "A-1",
+    "Name": "Schreibtischlampe",
+    "Preis": 45,
+    "Stand": "2027-01-04"
+  },
+  {
+    "Nummer": "A-2",
+    "Name": "Druckerpapier",
+    "Preis": 5.5,
+    "Stand": "2026-12-31"
+  },
+  {
+    "Nummer": "A-3",
+    "Name": "Maßband",
+    "Preis": 12.34,
+    "Stand": "2026-12-31"
+  }
+]

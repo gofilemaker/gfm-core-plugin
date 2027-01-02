@@ -1,0 +1,6 @@
+Guten Tag {{name}},
+
+vielen Dank für Ihre Anfrage vom {{datum | dd.MM.yyyy}}. {{#if offen}}Offen sind noch {{offen | #,##0.00}} €.{{else}}Ihr Konto ist ausgeglichen.{{/if}}
+
+Freundliche Grüße
+Erika Muster

@@ -402,7 +402,7 @@ private:
             v->PushBack(*d);
         }
         fmx::RowVectUniquePtr r;
-        const fmx::errcode e = ctx_.env.ExecuteFileSQL(*q, *f, *v, *r);
+        const fmx::errcode e = file_sql(ctx_.env, *q, *f, *v, *r);
         if (e == 0 && rows)
             for (fmx::uint32 i = 0; i < r->Size(); ++i) {
                 std::vector<std::string> row;

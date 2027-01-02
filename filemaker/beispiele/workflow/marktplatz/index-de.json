@@ -1,0 +1,915 @@
+{
+ "format": "gfm-workflow-market",
+ "schemaVersion": "1.0",
+ "language": "de",
+ "updated": "2027-01-02",
+ "packs": [
+  {
+   "id": "einvoice-out",
+   "version": "1.0.0",
+   "title": "E-Rechnung ausstellen",
+   "description": "Zehn Workflows vom Datensatz bis zum Versand: Rechnung prüfen, als XML oder PDF mit eingebetteten Daten ausstellen, mailen und ins Portal laden.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-out/gFM-Workflow-Pack-einvoice-out-de.json",
+   "size": 85344,
+   "sha256": "e2cb0088924e5d6cad5916479077893e34b7e1fdecb434a4bf269ed1cd70d171",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-rechnung-ausstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-out-report",
+     "name": "Custom.EInvoice.Report",
+     "version": "1.0.0",
+     "title": "Rechnung prüfen",
+     "description": "Prüft eine Rechnung und nennt jeden Mangel in Worten, mit Regel und Lösung. Die übrigen Workflows des Packs prüfen damit vor dem Ausstellen."
+    },
+    {
+     "id": "einvoice-out-fromrecord",
+     "name": "Custom.EInvoice.FromRecord",
+     "version": "1.0.0",
+     "title": "E-Rechnung aus dem Datensatz",
+     "description": "Liest den aktuellen Datensatz über eine Zuordnung Ihrer Felder, prüft die Rechnung und liefert die fertige XML. Fehlt etwas, nennt die Meldung jedes Feld."
+    },
+    {
+     "id": "einvoice-out-hybridpdf",
+     "name": "Custom.EInvoice.HybridPDF",
+     "version": "1.0.0",
+     "title": "PDF mit eingebetteter E-Rechnung",
+     "description": "Macht aus der PDF der Rechnung und den Rechnungsdaten eine ZUGFeRD-PDF (PDF/A-3) und liest sie zur Kontrolle wieder ein."
+    },
+    {
+     "id": "einvoice-out-byrecipient",
+     "name": "Custom.EInvoice.ByRecipient",
+     "version": "1.0.0",
+     "title": "E-Rechnung im Format des Empfängers",
+     "description": "Wählt das Format selbst: Mit gültiger Leitweg-ID entsteht eine XRechnung, sonst das Wunschformat des Kunden oder ZUGFeRD. Liefert Format, Grund und XML."
+    },
+    {
+     "id": "einvoice-out-correction",
+     "name": "Custom.EInvoice.Correction",
+     "version": "1.0.0",
+     "title": "Gutschrift zu einer Rechnung",
+     "description": "Erstellt zu einer Rechnung die Gutschrift (Rechnungsart 381), ganz oder für einzelne Positionen und Mengen, mit Verweis auf die Ursprungsrechnung."
+    },
+    {
+     "id": "einvoice-out-withattachments",
+     "name": "Custom.EInvoice.WithAttachments",
+     "version": "1.0.0",
+     "title": "E-Rechnung mit Anlagen",
+     "description": "Bettet Dateien wie Stundenzettel oder Lieferschein in die E-Rechnung ein. Erlaubt sind PDF, PNG, JPEG, CSV, XLSX und ODS."
+    },
+    {
+     "id": "einvoice-out-batch",
+     "name": "Custom.EInvoice.Batch",
+     "version": "1.0.0",
+     "title": "Viele E-Rechnungen auf einmal",
+     "description": "Schreibt eine Liste von Rechnungen als XML-Dateien in einen Ordner und führt ein CSV-Protokoll. Eine fehlerhafte Rechnung hält die anderen nicht auf, vorhandene Dateien bleiben unberührt."
+    },
+    {
+     "id": "einvoice-out-sendbymail",
+     "name": "Custom.EInvoice.SendByMail",
+     "version": "1.0.0",
+     "title": "E-Rechnung per E-Mail senden",
+     "description": "Bettet die Rechnungsdaten in die PDF ein, füllt Betreff und Text aus der Rechnung, sendet die Nachricht per SMTP und legt sie auf Wunsch im IMAP-Ordner der gesendeten Nachrichten ab."
+    },
+    {
+     "id": "einvoice-out-customercheck",
+     "name": "Custom.EInvoice.CustomerCheck",
+     "version": "1.0.0",
+     "title": "Kunde bereit für E-Rechnungen?",
+     "description": "Prüft die Stammdaten eines Kunden vor der ersten E-Rechnung und nennt, was fehlt: Anschrift, E-Mail-Adresse, Leitweg-ID oder USt-IdNr."
+    },
+    {
+     "id": "einvoice-out-uploadportal",
+     "name": "Custom.EInvoice.UploadPortal",
+     "version": "1.0.0",
+     "title": "E-Rechnung ins Portal laden",
+     "description": "Prüft die XML gegen ihr Schema und lädt sie per SFTP oder FTPS auf einen Server hoch. Braucht das kostenlose Plugin BaseElements."
+    }
+   ]
+  },
+  {
+   "id": "einvoice-in",
+   "version": "1.0.0",
+   "title": "Eingangsrechnungen",
+   "description": "Zehn Workflows vom Posteingang bis zum Zahlungsvorschlag: Rechnungen annehmen, ansehen, auf Dubletten, Bankverbindung und Bestellung prüfen und für die Buchhaltung ausgeben.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/einvoice-in/gFM-Workflow-Pack-einvoice-in-de.json",
+   "size": 94275,
+   "sha256": "f8c127825c45ad25043f20e528e00049d25cae3d79c6138b34afd3f83ba325e4",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#eingangsrechnungen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "einvoice-in-receive",
+     "name": "Custom.Invoice.Receive",
+     "version": "1.0.0",
+     "title": "Rechnung annehmen",
+     "description": "Erkennt E-Rechnung, ZUGFeRD-PDF oder gewöhnliche PDF und liefert immer dasselbe JSON: Kopfdaten, Beträge, Prüfergebnis und Rechnungsdaten."
+    },
+    {
+     "id": "einvoice-in-frommailbox",
+     "name": "Custom.Invoice.FromMailbox",
+     "version": "1.0.0",
+     "title": "Rechnungen aus dem Postfach",
+     "description": "Holt die Anhänge ungelesener Mails, legt E-Rechnungen und PDFs in einen Ordner und verschiebt die Mails danach. Mails ohne Rechnung bleiben, wie sie sind."
+    },
+    {
+     "id": "einvoice-in-fromfolder",
+     "name": "Custom.Invoice.FromFolder",
+     "version": "1.0.0",
+     "title": "Rechnungen aus einem Ordner",
+     "description": "Nimmt neue PDF- und XML-Dateien eines Ordners auf, die älteste zuerst, und verschiebt sie in den Ordner für erledigte Dateien."
+    },
+    {
+     "id": "einvoice-in-duplicatecheck",
+     "name": "Custom.Invoice.DuplicateCheck",
+     "version": "1.0.0",
+     "title": "Doppelte Rechnung erkennen",
+     "description": "Vergleicht Lieferant, Nummer, Datum und Betrag mit den Rechnungen in Ihrer Tabelle. Meldet sichere Dubletten und ähnliche Rechnungen mit abweichender Nummer."
+    },
+    {
+     "id": "einvoice-in-bankdetailscheck",
+     "name": "Custom.Invoice.BankDetailsCheck",
+     "version": "1.0.0",
+     "title": "Geänderte Bankverbindung melden",
+     "description": "Vergleicht die IBAN der Rechnung mit den IBANs des Lieferanten in Ihrer Tabelle und warnt vor jeder Abweichung, bevor Geld auf ein fremdes Konto geht."
+    },
+    {
+     "id": "einvoice-in-view",
+     "name": "Custom.Invoice.View",
+     "version": "1.0.0",
+     "title": "Lesbare Ansicht erzeugen",
+     "description": "Macht aus einer E-Rechnung eine HTML-Seite mit Prüfhinweisen für den Web Viewer und legt sie auf Wunsch als Datei ab."
+    },
+    {
+     "id": "einvoice-in-attachments",
+     "name": "Custom.Invoice.Attachments",
+     "version": "1.0.0",
+     "title": "Anlagen auspacken",
+     "description": "Schreibt alle Anlagen einer E-Rechnung mit sicheren Dateinamen in einen Ordner. Vorhandene Dateien bleiben, neue bekommen eine Nummer."
+    },
+    {
+     "id": "einvoice-in-tobookkeeping",
+     "name": "Custom.Invoice.ToBookkeeping",
+     "version": "1.0.0",
+     "title": "CSV für die Buchhaltung",
+     "description": "Schreibt Rechnungen mit Konten und Steuerschlüsseln nach Ihrer Spaltenvorgabe als CSV, eine Zeile je Rechnung und Steuersatz. Das ist kein DATEV-Format."
+    },
+    {
+     "id": "einvoice-in-compareorder",
+     "name": "Custom.Invoice.CompareOrder",
+     "version": "1.0.0",
+     "title": "Rechnung mit Bestellung abgleichen",
+     "description": "Vergleicht Mengen und Preise je Artikel mit der Bestellung und nennt jede Abweichung in Worten: zu viel, zu wenig, teurer, billiger, nicht bestellt."
+    },
+    {
+     "id": "einvoice-in-paymentproposal",
+     "name": "Custom.Invoice.PaymentProposal",
+     "version": "1.0.0",
+     "title": "Zahlungsvorschlag mit Skonto",
+     "description": "Liest Zahlungsziel und Skonto, legt das Zahldatum auf einen Arbeitstag vor der Frist und rechnet Betrag und Ersparnis. Gutschriften und Lastschriften erkennt der Workflow."
+    }
+   ]
+  },
+  {
+   "id": "pdf-tools",
+   "version": "1.0.0",
+   "title": "PDF-Werkzeuge",
+   "description": "Zehn Workflows für PDFs: zusammenfügen, teilen, archivieren, Text lesen, prüfen, stempeln, mit Wasserzeichen oder Kennwort versehen und Formulare ausfüllen. Ein Teil nutzt BaseElements oder MBS mit DynaPDF.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/pdf-tools/gFM-Workflow-Pack-pdf-tools-de.json",
+   "size": 116092,
+   "sha256": "93218959355cf8312021e4a540d5bd4c3db94d882d95a3468d3de1154e722481",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#pdf-werkzeuge",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "22.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 4
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 3
+    }
+   ],
+   "workflows": [
+    {
+     "id": "pdf-tools-merge",
+     "name": "Custom.PDF.Merge",
+     "version": "1.0.0",
+     "title": "PDFs zusammenfügen",
+     "description": "Hängt beliebig viele PDFs in der angegebenen Reihenfolge aneinander und zählt die Seiten nach. Fehlende, defekte oder geschützte Dateien meldet der Workflow vorher."
+    },
+    {
+     "id": "pdf-tools-split",
+     "name": "Custom.PDF.Split",
+     "version": "1.0.0",
+     "title": "PDF teilen",
+     "description": "Zerlegt eine PDF nach Seitenbereichen oder alle n Seiten in einzelne Dateien. Vorhandene Dateien bleiben, neue bekommen eine Nummer."
+    },
+    {
+     "id": "pdf-tools-invoicepack",
+     "name": "Custom.PDF.InvoicePack",
+     "version": "1.0.0",
+     "title": "Rechnungsmappe bilden",
+     "description": "Fügt Rechnung, Lieferschein und AGB zusammen und wandelt die Mappe in PDF/A um. Eine eingebettete E-Rechnung bleibt erhalten, die Mappe ist also weiter eine ZUGFeRD-Rechnung."
+    },
+    {
+     "id": "pdf-tools-archive",
+     "name": "Custom.PDF.Archive",
+     "version": "1.0.0",
+     "title": "PDF archivfähig ablegen",
+     "description": "Wandelt eine PDF in PDF/A um, schreibt sie in den Ordner und liefert die Prüfsumme. Was schon PDF/A ist, bleibt unverändert; vorhandene Dateien werden nie überschrieben."
+    },
+    {
+     "id": "pdf-tools-extracttext",
+     "name": "Custom.PDF.ExtractText",
+     "version": "1.0.0",
+     "title": "Text aus PDF lesen",
+     "description": "Liest den Text einer PDF und meldet, wenn sie keinen enthält und Texterkennung braucht. Braucht FileMaker 22 oder neuer."
+    },
+    {
+     "id": "pdf-tools-inspect",
+     "name": "Custom.PDF.Inspect",
+     "version": "1.0.0",
+     "title": "Steckbrief einer PDF",
+     "description": "Sammelt Seiten, Größe, Version, Titel, PDF/A-Stand, Anhänge, E-Rechnung und Kennwortschutz in einem JSON und in einem Satz."
+    },
+    {
+     "id": "pdf-tools-watermark",
+     "name": "Custom.PDF.Watermark",
+     "version": "1.0.0",
+     "title": "Wasserzeichen „Kopie“ oder „Entwurf“",
+     "description": "Schreibt einen Text schräg und durchscheinend über jede Seite, passend zu Hoch- und Querformat. Braucht MBS mit DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-stamp",
+     "name": "Custom.PDF.Stamp",
+     "version": "1.0.0",
+     "title": "Eingangsstempel setzen",
+     "description": "Setzt Datum, Belegnummer und Kürzel in einem Rahmen an eine feste Stelle einer Seite. Braucht MBS mit DynaPDF Lite."
+    },
+    {
+     "id": "pdf-tools-fillform",
+     "name": "Custom.PDF.FillForm",
+     "version": "1.0.0",
+     "title": "PDF-Formular ausfüllen",
+     "description": "Trägt Werte in Textfelder, Ankreuzfelder und Auswahllisten ein und macht das Formular auf Wunsch unveränderlich. Unbekannte Felder nennt der Workflow, statt sie zu übergehen. Braucht MBS mit DynaPDF Lite, zum Festschreiben DynaPDF Pro."
+    },
+    {
+     "id": "pdf-tools-protect",
+     "name": "Custom.PDF.Protect",
+     "version": "1.0.0",
+     "title": "PDF mit Kennwort schützen",
+     "description": "Verschlüsselt eine PDF mit AES-256. Auf Wunsch braucht schon das Öffnen ein Kennwort; Drucken, Kopieren und Ändern lassen sich sperren. Braucht MBS mit DynaPDF Lite."
+    }
+   ]
+  },
+  {
+   "id": "sepa-bank",
+   "version": "1.0.0",
+   "title": "Zahlungen und Bank",
+   "description": "Zehn Workflows für Zahlungen: Kontoauszüge einlesen und offenen Posten zuordnen, Überweisungen und Lastschriften als SEPA-Datei schreiben, Bankverbindungen prüfen, Liquidität vorausrechnen, GiroCodes erzeugen und lesen. Einer braucht das kostenlose Plugin BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/sepa-bank/gFM-Workflow-Pack-sepa-bank-de.json",
+   "size": 137437,
+   "sha256": "a1bcd7675acbdf1fddd72ca19292e0956cedf19e462ef5565c7eb3ff3b581ab1",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#zahlungen-und-bank",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "sepa-bank-importstatement",
+     "name": "Custom.Bank.ImportStatement",
+     "version": "1.0.0",
+     "title": "Kontoauszug vereinheitlichen",
+     "description": "Liest Kontoauszüge in camt und MT940 und liefert alle Umsätze in einem festen Aufbau, nach Datum sortiert. Rechnet die Salden nach und gibt jedem Umsatz eine Kennung, an der Sie schon übernommene erkennen."
+    },
+    {
+     "id": "sepa-bank-matchinvoices",
+     "name": "Custom.Bank.MatchInvoices",
+     "version": "1.0.0",
+     "title": "Zahlungen offenen Posten zuordnen",
+     "description": "Sucht Rechnungsnummern und Referenzen im Verwendungszweck, auch mit Leerzeichen oder mehreren Nummern, und vergleicht den Betrag. Sichere Treffer sind als solche gekennzeichnet, alles andere bekommt einen Vorschlag und einen Grund."
+    },
+    {
+     "id": "sepa-bank-fetchstatement",
+     "name": "Custom.Bank.FetchStatement",
+     "version": "1.0.0",
+     "title": "Kontoauszug per SFTP holen",
+     "description": "Lädt neue Kontoauszüge aus einem Ordner auf dem Server Ihrer Bank oder Ihres Dienstleisters, legt sie ab und liest sie ein. Bekannte Dateien überspringt er, auf dem Server ändert er nichts."
+    },
+    {
+     "id": "sepa-bank-cashforecast",
+     "name": "Custom.Bank.CashForecast",
+     "version": "1.0.0",
+     "title": "Liquiditätsvorschau",
+     "description": "Rechnet den Kontostand Woche für Woche voraus: offene Forderungen, offene Verbindlichkeiten und feste Kosten, mit Buchungen nur an Arbeitstagen. Nennt den tiefsten Stand und den Tag, an dem das Konto ins Minus läuft."
+    },
+    {
+     "id": "sepa-bank-transferrun",
+     "name": "Custom.SEPA.TransferRun",
+     "version": "1.0.0",
+     "title": "Überweisungsdatei mit Vorprüfung",
+     "description": "Prüft jede Zahlung, sondert fehlerhafte mit Begründung aus und schreibt den Rest als SEPA-Datei für Ihre Bank. Das Ausführungsdatum rückt auf einen Bankarbeitstag, mögliche Doppelzahlungen werden genannt."
+    },
+    {
+     "id": "sepa-bank-debitrun",
+     "name": "Custom.SEPA.DebitRun",
+     "version": "1.0.0",
+     "title": "Lastschriftdatei mit Fristprüfung",
+     "description": "Prüft Gläubiger-ID, Mandate und IBANs, sondert Fehler mit Begründung aus und schreibt den Rest als SEPA-Lastschriftdatei. Erkennt erste und wiederholte Einzüge und hält die Vorlagefrist der Bank ein."
+    },
+    {
+     "id": "sepa-bank-checkmasterdata",
+     "name": "Custom.SEPA.CheckMasterData",
+     "version": "1.0.0",
+     "title": "Bankverbindungen im Bestand prüfen",
+     "description": "Prüft alle IBANs und BICs einer Tabelle, nennt jeden Fehler mit Grund und zeigt IBANs, die bei mehreren Datensätzen stehen. Kennt gFM Core die Bankleitzahlen der Bundesbank, schlägt der Workflow fehlende BICs vor."
+    },
+    {
+     "id": "sepa-bank-convertoldaccounts",
+     "name": "Custom.SEPA.ConvertOldAccounts",
+     "version": "1.0.0",
+     "title": "Alte Kontonummern umrechnen",
+     "description": "Bildet aus Bankleitzahl und Kontonummer die IBAN, prüft jedes Ergebnis und nennt die Bank, soweit bekannt. Was sich nicht umrechnen lässt, steht mit Grund in der Liste."
+    },
+    {
+     "id": "sepa-bank-girocode",
+     "name": "Custom.Payment.GiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode für die Rechnung",
+     "description": "Bildet den QR-Code, den Banking-Apps zum Bezahlen lesen, prüft IBAN und Betrag und liefert ein Bild in der gewünschten Druckgröße."
+    },
+    {
+     "id": "sepa-bank-readgirocode",
+     "name": "Custom.Payment.ReadGiroCode",
+     "version": "1.0.0",
+     "title": "GiroCode vom Foto lesen",
+     "description": "Liest den QR-Code einer Rechnung und liefert Empfänger, IBAN, Betrag und Verwendungszweck einzeln, mit geprüfter IBAN. Braucht FileMaker ab 19.5."
+    }
+   ]
+  },
+  {
+   "id": "mail-send",
+   "version": "1.0.0",
+   "title": "E-Mail versenden",
+   "description": "Zehn Workflows für E-Mails: aus Vorlagen, als Serie, mit Logo, als Termineinladung, als Entwurf, mit Ablage unter „Gesendet“, mit großen Dateien als Link oder mit geschützter PDF. Dazu eine Kontoprüfung und eine bereinigte Empfängerliste.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/mail-send/gFM-Workflow-Pack-mail-send-de.json",
+   "size": 171572,
+   "sha256": "c56d7abcd1bbd713423839647980e16d1f46b648ef07e05bb96dee973abc5aef",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#e-mail-versenden",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "mail-send-sendtemplate",
+     "name": "Custom.Mail.SendTemplate",
+     "version": "1.0.0",
+     "title": "Mail aus Vorlage senden",
+     "description": "Füllt Betreff und Text aus einer Vorlage, prüft alle Adressen und Anhänge und versendet erst dann. Fehlt ein Wert für einen Platzhalter, geht nichts hinaus."
+    },
+    {
+     "id": "mail-send-sendandarchive",
+     "name": "Custom.Mail.SendAndArchive",
+     "version": "1.0.0",
+     "title": "Senden und aufbewahren",
+     "description": "Versendet eine fertige Nachricht, legt genau diese Fassung im Postfach unter „Gesendet“ ab und sichert sie als EML-Datei. Den richtigen Ordner findet der Workflow selbst."
+    },
+    {
+     "id": "mail-send-serial",
+     "name": "Custom.Mail.Serial",
+     "version": "1.0.0",
+     "title": "Serienmail",
+     "description": "Versendet an jeden Empfänger eine eigene Mail aus derselben Vorlage und führt Protokoll. Einzelne Fehler halten die übrigen nicht auf, und wer die Mail schon hat, bekommt sie kein zweites Mal."
+    },
+    {
+     "id": "mail-send-draft",
+     "name": "Custom.Mail.Draft",
+     "version": "1.0.0",
+     "title": "Entwurf ins Postfach legen",
+     "description": "Legt eine fertige Mail mit Anhängen als Entwurf ins Postfach. Jemand prüft sie im gewohnten Mailprogramm, ändert sie bei Bedarf und sendet sie von dort."
+    },
+    {
+     "id": "mail-send-invitation",
+     "name": "Custom.Mail.Invitation",
+     "version": "1.0.0",
+     "title": "Termineinladung senden",
+     "description": "Lädt zu einem Termin ein: Outlook, Gmail und Apple Mail zeigen die Mail mit Schaltflächen zum Zusagen und Absagen. Mit derselben Kennung lässt sich der Termin später ändern oder absagen."
+    },
+    {
+     "id": "mail-send-cleanrecipients",
+     "name": "Custom.Mail.CleanRecipients",
+     "version": "1.0.0",
+     "title": "Empfängerliste bereinigen",
+     "description": "Trennt eine beliebig geschriebene Liste in einzelne Adressen, entfernt doppelte und gesperrte und nennt zu jeder ungültigen den Grund."
+    },
+    {
+     "id": "mail-send-largeattachment",
+     "name": "Custom.Mail.LargeAttachment",
+     "version": "1.0.0",
+     "title": "Große Anhänge als Link",
+     "description": "Hängt kleine Dateien an und lädt große per SFTP auf Ihren Webspace. In der Mail steht dann ein Link mit einem nicht erratbaren Namen. Braucht das kostenlose Plugin BaseElements."
+    },
+    {
+     "id": "mail-send-branded",
+     "name": "Custom.Mail.Branded",
+     "version": "1.0.0",
+     "title": "HTML-Mail mit Logo",
+     "description": "Macht aus einfachem Text eine gestaltete Mail mit Logo, Signatur und auf Wunsch einer Schaltfläche. Eine Textfassung ist immer dabei, und das Logo steckt in der Mail, sodass nichts nachgeladen wird."
+    },
+    {
+     "id": "mail-send-protectedpdf",
+     "name": "Custom.Mail.ProtectedPDF",
+     "version": "1.0.0",
+     "title": "PDF mit Kennwort senden",
+     "description": "Verschlüsselt eine PDF mit AES-256, versendet sie und liefert das Kennwort zurück, damit Sie es auf einem zweiten Weg mitteilen, z. B. am Telefon. In der Mail steht es nie. Braucht MBS mit DynaPDF Lite."
+    },
+    {
+     "id": "mail-send-testaccount",
+     "name": "Custom.Mail.TestAccount",
+     "version": "1.0.0",
+     "title": "Mailkonto prüfen",
+     "description": "Prüft Zugangsdaten für Versand und Empfang, schickt eine Testmail an die eigene Adresse und sucht die Ordner für Gesendet, Entwürfe und Papierkorb. Zu jedem Fehler gibt der Workflow einen Rat."
+    }
+   ]
+  },
+  {
+   "id": "data-exchange",
+   "version": "1.0.0",
+   "title": "Import und Export",
+   "description": "Zehn Workflows für den Datenaustausch: CSV und Excel lesen und schreiben, JSON in Tabellen übernehmen, Tabellen als JSON ausgeben, XML umsetzen und umformen, Datenstände vergleichen und MySQL abgleichen. Zwei brauchen das kostenlose Plugin BaseElements.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/data-exchange/gFM-Workflow-Pack-data-exchange-de.json",
+   "size": 205962,
+   "sha256": "973308f1a4d0eecb105920a0769929444c482e840da199dc35cb10b91dc802f0",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#import-und-export",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "gfmcore",
+     "min": "0.20.3",
+     "workflows": 2
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.5",
+     "workflows": 1
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 2
+    }
+   ],
+   "workflows": [
+    {
+     "id": "data-exchange-readcsv",
+     "name": "Custom.Data.ReadCSV",
+     "version": "1.0.0",
+     "title": "CSV einlesen",
+     "description": "Liest eine CSV-Datei als JSON-Liste. Trennzeichen und Zeichensatz erkennt der Workflow selbst, auch Anführungszeichen, Zeilenwechsel in Werten und doppelte Überschriften. Werte bleiben Text, bis Sie Zahlen- und Datumsspalten nennen."
+    },
+    {
+     "id": "data-exchange-exportcsv",
+     "name": "Custom.Data.ExportCSV",
+     "version": "1.0.0",
+     "title": "Abfrage als CSV",
+     "description": "Schreibt eine Abfrage oder eine JSON-Liste als CSV-Datei mit Kopfzeile. Trennzeichen, Dezimaltrenner, Datumsform und Zeichensatz sind wählbar; die Vorgaben öffnet Excel in Deutschland direkt richtig."
+    },
+    {
+     "id": "data-exchange-importexcel",
+     "name": "Custom.Data.ImportExcel",
+     "version": "1.0.0",
+     "title": "Excel-Datei einlesen",
+     "description": "Liest ein Tabellenblatt einer Excel-Datei (.xlsx) als JSON-Liste, mit der Kopfzeile als Namen. Zahlen, Datum, Uhrzeit und Wahrheitswerte kommen richtig an, bei Formeln zählt das gespeicherte Ergebnis. Braucht weder Excel noch ein weiteres Plugin."
+    },
+    {
+     "id": "data-exchange-exportexcel",
+     "name": "Custom.Data.ExportExcel",
+     "version": "1.0.0",
+     "title": "Liste als Excel-Datei",
+     "description": "Schreibt eine JSON-Liste oder eine Abfrage als Excel-Datei. Zahlen und Datumswerte kommen als echte Excel-Werte an, Postleitzahlen und Nummern mit führender Null bleiben Text. Die Kopfzeile ist hervorgehoben, bleibt beim Blättern stehen und hat Filter. Excel muss nicht installiert sein."
+    },
+    {
+     "id": "data-exchange-tabletojson",
+     "name": "Custom.Data.TableToJSON",
+     "version": "1.0.0",
+     "title": "Tabelle als JSON",
+     "description": "Liefert ausgewählte Felder einer Tabelle als JSON-Liste mit richtigen Typen, auf Wunsch gefiltert, sortiert und in Portionen. next nennt den Beginn der nächsten Portion."
+    },
+    {
+     "id": "data-exchange-upsertjson",
+     "name": "Custom.Data.UpsertJSON",
+     "version": "1.0.0",
+     "title": "JSON in eine Tabelle übernehmen",
+     "description": "Übernimmt eine JSON-Liste in eine Tabelle: Gibt es den Schlüssel schon, wird der Datensatz geändert, sonst angelegt. Unveränderte Zeilen bleiben unberührt, Werte, die nicht zum Feld passen, werden gemeldet statt geschrieben. Gelöscht wird nie. Je Aufruf bis zu 9.000 Änderungen."
+    },
+    {
+     "id": "data-exchange-xmltojson",
+     "name": "Custom.Data.XMLToJSON",
+     "version": "1.0.0",
+     "title": "XML nach Zuordnung umsetzen",
+     "description": "Liest Werte aus XML nach einer Zuordnung aus Namen und XPath, auch wiederholte Abschnitte wie Rechnungszeilen als Liste. Werte, die Sie als Zahl angeben, kommen als Zahl."
+    },
+    {
+     "id": "data-exchange-transformxml",
+     "name": "Custom.Data.TransformXML",
+     "version": "1.0.0",
+     "title": "XML umformen und prüfen",
+     "description": "Wendet ein XSLT-Stylesheet auf XML an und prüft das Ergebnis auf Wunsch gegen ein XML-Schema. Stylesheets, die andere Dateien lesen oder schreiben wollen, lehnt der Workflow ab."
+    },
+    {
+     "id": "data-exchange-comparesets",
+     "name": "Custom.Data.CompareSets",
+     "version": "1.0.0",
+     "title": "Zwei Datenstände vergleichen",
+     "description": "Vergleicht zwei JSON-Listen über ein Schlüsselfeld und nennt neue, geänderte und fehlende Einträge, bei Änderungen jedes Feld mit altem und neuem Wert."
+    },
+    {
+     "id": "data-exchange-syncmysql",
+     "name": "Custom.Data.SyncMySQL",
+     "version": "1.0.0",
+     "title": "MySQL-Tabelle abgleichen",
+     "description": "Holt Zeilen aus einer MySQL- oder MariaDB-Datenbank und übernimmt sie mit UpsertJSON in eine Tabelle: neue werden angelegt, geänderte aktualisiert. Die Datenbank wird nur gelesen. Läuft auf macOS und Linux, nicht unter Windows. Je Aufruf bis zu 9.000 Zeilen."
+    }
+   ]
+  },
+  {
+   "id": "web-api",
+   "version": "1.0.0",
+   "title": "Web und Schnittstellen",
+   "description": "Zehn Workflows für Webdienste und Server: JSON abrufen und senden, Seiten sammeln, anmelden, signieren, Dateien per SFTP übertragen, Links prüfen, Feeds lesen und Nachrichten an Teams, Slack und andere senden. Braucht das kostenlose Plugin BaseElements, ein Workflow MBS.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/web-api/gFM-Workflow-Pack-web-api-de.json",
+   "size": 195457,
+   "sha256": "db698369a946014d9c9bf1b7ea48fcdaba0c9cdd47f2451a4597c0b171afa8cb",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#web-und-schnittstellen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 9
+    },
+    {
+     "id": "mbs",
+     "min": "10.5",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "web-api-getjson",
+     "name": "Custom.Web.GetJSON",
+     "version": "1.0.0",
+     "title": "Daten von einer REST-Schnittstelle",
+     "description": "Ruft JSON ab, prüft Zertifikat und Status und wiederholt bei einer Störung nach kurzer Pause. Fehler kommen als Klartext, mit der Meldung des Servers."
+    },
+    {
+     "id": "web-api-postjson",
+     "name": "Custom.Web.PostJSON",
+     "version": "1.0.0",
+     "title": "Daten an eine REST-Schnittstelle",
+     "description": "Sendet JSON oder Formularfelder mit POST, PUT oder PATCH und liefert die Antwort als JSON. Fehler kommen als Klartext, mit der Meldung des Servers. Ein Versuch, damit nichts doppelt ankommt."
+    },
+    {
+     "id": "web-api-allpages",
+     "name": "Custom.Web.AllPages",
+     "version": "1.0.0",
+     "title": "Seitenweise Ergebnisse sammeln",
+     "description": "Ruft eine Schnittstelle Seite für Seite ab und fügt alle Treffer zu einer Liste zusammen. Folgt Seitennummern, Verweisen auf die nächste Seite oder Fortsetzungsmarken."
+    },
+    {
+     "id": "web-api-oauthtoken",
+     "name": "Custom.Web.OAuthToken",
+     "version": "1.0.0",
+     "title": "Zugangstoken holen",
+     "description": "Meldet sich nach OAuth 2.0 mit Client-Kennung und Geheimnis an und liefert Token und Ablaufzeit. Der Zeitpunkt liegt eine Minute vor dem wirklichen Ablauf, damit Sie rechtzeitig erneuern."
+    },
+    {
+     "id": "web-api-signedrequest",
+     "name": "Custom.Web.SignedRequest",
+     "version": "1.0.0",
+     "title": "Signierte Anfrage",
+     "description": "Unterschreibt JSON mit HMAC und sendet es. Was unterschrieben wird und in welcher Kopfzeile die Signatur steht, bestimmen Sie mit Platzhaltern, passend zu den Vorgaben von Zahlungs- und Shopdiensten."
+    },
+    {
+     "id": "web-api-uploadsftp",
+     "name": "Custom.Web.UploadSFTP",
+     "version": "1.0.0",
+     "title": "Datei per SFTP senden",
+     "description": "Lädt eine Datei auf einen SFTP- oder FTPS-Server, holt sie zur Kontrolle zurück und vergleicht die Prüfsumme. Vorhandene Dateien bleiben, solange Sie das Ersetzen nicht erlauben."
+    },
+    {
+     "id": "web-api-downloadsftpfolder",
+     "name": "Custom.Web.DownloadSFTPFolder",
+     "version": "1.0.0",
+     "title": "SFTP-Ordner abholen",
+     "description": "Lädt neue Dateien aus einem Ordner auf einem SFTP- oder FTPS-Server. Bekannte und schon vorhandene Dateien überspringt er, auf dem Server ändert er nichts. Braucht das MBS FileMaker Plugin."
+    },
+    {
+     "id": "web-api-checklinks",
+     "name": "Custom.Web.CheckLinks",
+     "version": "1.0.0",
+     "title": "Web-Adressen prüfen",
+     "description": "Ruft jede Adresse einer Liste auf und meldet, was erreichbar, umgeleitet, gesperrt oder tot ist. Lädt dabei möglichst nur die Kopfdaten."
+    },
+    {
+     "id": "web-api-readfeed",
+     "name": "Custom.Web.ReadFeed",
+     "version": "1.0.0",
+     "title": "RSS-Feed lesen",
+     "description": "Holt einen Feed im Format RSS oder Atom und liefert Titel, Datum, Link und Kurztext je Meldung, in der Reihenfolge des Feeds."
+    },
+    {
+     "id": "web-api-notifychat",
+     "name": "Custom.Web.NotifyChat",
+     "version": "1.0.0",
+     "title": "Nachricht an Teams, Slack oder Mattermost",
+     "description": "Sendet eine Meldung mit Titel, Text und Link an einen eingehenden Webhook von Teams, Slack, Mattermost, Rocket.Chat, Google Chat oder Discord. Den Dienst erkennt er an der Adresse."
+    }
+   ]
+  },
+  {
+   "id": "dates",
+   "version": "1.0.0",
+   "title": "Termine und Fristen",
+   "description": "Zehn Workflows rund um Datum und Zeit: Fristen auf Arbeitstage legen, Liefertermine zusagen, Serien bilden, Urlaub und Arbeitszeit rechnen, Konflikte finden, Kalenderdateien schreiben. Feiertage für Deutschland, Österreich und die Schweiz sind eingebaut.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/dates/gFM-Workflow-Pack-dates-de.json",
+   "size": 108665,
+   "sha256": "c38978afa91bb1f8bd582832f1aaf6edcfc8a7e88e6cb3d5e9407ae658090d1b",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#termine-und-fristen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    },
+    {
+     "id": "baseelements",
+     "min": "5.0.0",
+     "workflows": 1
+    }
+   ],
+   "workflows": [
+    {
+     "id": "dates-deadline",
+     "name": "Custom.Date.Deadline",
+     "version": "1.0.0",
+     "title": "Frist auf einen Arbeitstag legen",
+     "description": "Rechnet Tage, Wochen, Monate, Jahre oder Arbeitstage ab einem Datum und verschiebt ein Ende am Wochenende oder Feiertag. Sagt dazu, warum verschoben wurde."
+    },
+    {
+     "id": "dates-deliverydate",
+     "name": "Custom.Date.DeliveryDate",
+     "version": "1.0.0",
+     "title": "Liefertermin zusagen",
+     "description": "Rechnet vom Bestellzeitpunkt über Annahmeschluss, Bearbeitung und Versand bis zur Zustellung, mit den Feiertagen am Lager und beim Empfänger."
+    },
+    {
+     "id": "dates-series",
+     "name": "Custom.Date.Series",
+     "version": "1.0.0",
+     "title": "Serientermine",
+     "description": "Bildet Termine wie „jeder zweite Dienstag“, „der letzte Freitag im Monat“ oder „am 15. jedes Quartals“ und überspringt oder verschiebt sie an Feiertagen und freien Tagen."
+    },
+    {
+     "id": "dates-vacationdays",
+     "name": "Custom.Date.VacationDays",
+     "version": "1.0.0",
+     "title": "Urlaubstage rechnen",
+     "description": "Zählt nur die Tage, an denen jemand nach seinem Wochenmodell gearbeitet hätte. Feiertage zählen nicht, halbe Tage zur Hälfte, und das Ergebnis ist nach Jahren getrennt."
+    },
+    {
+     "id": "dates-yearcalendar",
+     "name": "Custom.Date.YearCalendar",
+     "version": "1.0.0",
+     "title": "Jahreskalender",
+     "description": "Liefert alle Tage eines Jahres mit Kalenderwoche, Feiertag und Arbeitstag: als JSON für Auswertungen oder als HTML-Seite im Querformat zum Anzeigen und Drucken."
+    },
+    {
+     "id": "dates-overlaps",
+     "name": "Custom.Date.Overlaps",
+     "version": "1.0.0",
+     "title": "Terminkonflikte finden",
+     "description": "Prüft eine Liste auf Überschneidungen je Person oder Raum, auf Wunsch mit Mindestabstand. Liefert jedes Paar mit dem Zeitraum, der sich überschneidet."
+    },
+    {
+     "id": "dates-worktime",
+     "name": "Custom.Date.WorkTime",
+     "version": "1.0.0",
+     "title": "Arbeitszeit mit Pausen",
+     "description": "Rechnet die Stunden je Tag und Woche, auch über Mitternacht. Fehlt die vorgeschriebene Pause, zieht er sie ab, aber nie mehr als nötig. Warnt bei zu langen Tagen und zu kurzer Ruhe."
+    },
+    {
+     "id": "dates-icsfile",
+     "name": "Custom.Date.ICSFile",
+     "version": "1.0.0",
+     "title": "Kalenderdatei schreiben",
+     "description": "Erzeugt eine ICS-Datei, die Outlook, Apple Kalender und Google Kalender öffnen: mit Zeitzone, Ort, Beschreibung, Erinnerung und auf Wunsch als Serie. Dieselbe Kennung mit höherer Fassung ändert einen Termin."
+    },
+    {
+     "id": "dates-schoolholidays",
+     "name": "Custom.Date.SchoolHolidays",
+     "version": "1.0.0",
+     "title": "Schulferien abrufen",
+     "description": "Holt die Schulferien einer Region vom freien Dienst OpenHolidays und sagt, ob ein Termin hineinfällt. Kennt Bundesländer, Kantone und Regionen in vielen Ländern Europas."
+    },
+    {
+     "id": "dates-maccalendar",
+     "name": "Custom.Date.MacCalendar",
+     "version": "1.0.0",
+     "title": "Termin in den Mac-Kalender",
+     "description": "Legt einen Termin in der App Kalender an oder ändert den vorhandenen. Er erkennt ihn an der Kennung vom letzten Mal oder an Titel und Beginn, damit nichts doppelt entsteht. Nur macOS."
+    }
+   ]
+  },
+  {
+   "id": "ai-documents",
+   "version": "1.0.0",
+   "title": "Belege und Dokumente verstehen",
+   "description": "Zehn Workflows, die mit einem Sprachmodell Belege, Verträge und Bilder auswerten und jedes Ergebnis nachrechnen oder am Text prüfen. Mit Ollama bleibt alles auf Ihrem Rechner.",
+   "author": "M.Schall IT-Services",
+   "file": "packs/ai-documents/gFM-Workflow-Pack-ai-documents-de.json",
+   "size": 191379,
+   "sha256": "050e0de37ef6dd2081f909c90d7e5ac1da4155984e0a5d6865c579757f4d3590",
+   "docs": "https://gofilemaker.de/plugins/gfm-core/dokumentation/workflow-studio/workflow-packs/#belege-und-dokumente-verstehen",
+   "requires": [
+    {
+     "id": "gfmcore",
+     "min": "0.20.0"
+    },
+    {
+     "id": "filemaker",
+     "min": "19.0"
+    }
+   ],
+   "workflows": [
+    {
+     "id": "ai-documents-readreceipt",
+     "name": "Custom.AI.ReadReceipt",
+     "version": "1.0.0",
+     "title": "Kassenbon auslesen",
+     "description": "Erkennt den Text, holt Händler, Datum, Beträge und Steuer und rechnet nach. Nennt jede Unstimmigkeit, statt sie zu verschweigen."
+    },
+    {
+     "id": "ai-documents-invoicefromscan",
+     "name": "Custom.AI.InvoiceFromScan",
+     "version": "1.0.0",
+     "title": "Papierrechnung zu Rechnungsdaten",
+     "description": "Liest eine Rechnung ohne XML, rechnet sie aus den Positionen neu und prüft sie wie eine echte E-Rechnung. Das Ergebnis passt zu den Workflows im Pack „Eingangsrechnungen“."
+    },
+    {
+     "id": "ai-documents-classifydocument",
+     "name": "Custom.AI.ClassifyDocument",
+     "version": "1.0.0",
+     "title": "Belegart erkennen",
+     "description": "Ordnet ein Dokument einer Ihrer Arten zu und nennt Sicherheit, Begründung und die Textstelle dazu. Passt keine Art, sagt der Workflow das."
+    },
+    {
+     "id": "ai-documents-suggestfilename",
+     "name": "Custom.AI.SuggestFileName",
+     "version": "1.0.0",
+     "title": "Dateinamen vorschlagen",
+     "description": "Bildet aus dem Inhalt einen kurzen Namen wie „2027-01-05 Muster GmbH Rechnung RE-2027-0042.pdf“. Datum, Absender und Nummer kommen nur hinein, wenn sie wirklich im Text stehen."
+    },
+    {
+     "id": "ai-documents-contractdates",
+     "name": "Custom.AI.ContractDates",
+     "version": "1.0.0",
+     "title": "Fristen aus Verträgen",
+     "description": "Findet Beginn, Laufzeit, Verlängerung und Kündigungsfrist mit der Fundstelle im Text und rechnet den nächsten Kündigungstag selbst aus."
+    },
+    {
+     "id": "ai-documents-extractbyschema",
+     "name": "Custom.AI.ExtractBySchema",
+     "version": "1.0.0",
+     "title": "Beliebige Angaben herausziehen",
+     "description": "Liest genau die Felder, die Sie vorgeben, und meldet, was fehlt oder was so nicht im Text steht."
+    },
+    {
+     "id": "ai-documents-lineitems",
+     "name": "Custom.AI.LineItems",
+     "version": "1.0.0",
+     "title": "Positionen aus einer Tabelle",
+     "description": "Liest Artikel, Mengen und Preise aus Angebot, Preisliste oder Bestellung, rechnet jede Zeile nach und vergleicht die Summe mit der gedruckten."
+    },
+    {
+     "id": "ai-documents-describeimage",
+     "name": "Custom.AI.DescribeImage",
+     "version": "1.0.0",
+     "title": "Bild beschreiben",
+     "description": "Liefert Beschreibung, kurzen Alternativtext und Stichwörter zu einem Bild, für Bildarchiv, Shop oder Website. Braucht ein Modell, das Bilder versteht."
+    },
+    {
+     "id": "ai-documents-photolog",
+     "name": "Custom.AI.PhotoLog",
+     "version": "1.0.0",
+     "title": "Fotoprotokoll",
+     "description": "Beschreibt eine Bildreihe, beantwortet zu jedem Bild Ihre Fragen und stellt alles zu einer HTML-Seite mit Bildern zusammen, zum Anzeigen, Drucken oder als PDF."
+    },
+    {
+     "id": "ai-documents-bookingsuggestion",
+     "name": "Custom.AI.BookingSuggestion",
+     "version": "1.0.0",
+     "title": "Kontierung vorschlagen",
+     "description": "Schlägt zu jeder Rechnungsposition ein Konto aus Ihrem Kontenplan vor, mit Begründung. Steuerschlüssel und Beträge kommen aus Kontenplan und Rechnung, nie vom Modell. Gebucht wird nichts."
+    }
+   ]
+  }
+ ]
+}

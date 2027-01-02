@@ -1,0 +1,2768 @@
+{
+  "format": "gfm-workflow-library",
+  "schemaVersion": "1.0",
+  "name": "Płatności i bank",
+  "x-pack": {
+    "id": "sepa-bank",
+    "version": "1.0.0",
+    "title": "Płatności i bank",
+    "description": "Dziesięć workflow do płatności: wczytywanie wyciągów bankowych i przypisywanie ich do otwartych pozycji, zapis przelewów i poleceń zapłaty jako plik SEPA, kontrola danych bankowych, prognoza płynności, tworzenie i odczyt GiroCode. Jeden wymaga bezpłatnego plug-inu BaseElements.",
+    "language": "pl"
+  },
+  "workflows": [
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-importstatement",
+      "name": "Custom.Bank.ImportStatement",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Ujednolić wyciąg bankowy",
+      "description": "Odczytuje wyciągi bankowe w formatach camt i MT940 i zwraca wszystkie transakcje w jednym stałym układzie, posortowane według daty. Przelicza salda i nadaje każdej transakcji identyfikator, po którym rozpoznasz już przejęte.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "camt",
+        "mt940",
+        "statement"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "statement",
+          "type": "any",
+          "description": "Wyciąg bankowy jako kontener, ścieżka lub tekst"
+        }
+      ],
+      "steps": [
+        {
+          "id": "read",
+          "title": "Odczytaj wyciąg",
+          "call": {
+            "provider": "gfm",
+            "function": "Bank.ReadStatement",
+            "arguments": [
+              {
+                "ref": "params.statement"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "lines",
+          "title": "Ujednolić transakcje",
+          "calculate": "Let ( [ ~j = {steps.read} ; ~m = Let ( ~z = JSONGetElement ( ~j ; \"statements\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ; ~h = ¶ ] ; ~a < ~m ; [ ~s = \"statements[\" & ~a & \"].\" ; ~k = JSONGetElement ( ~j ; ~s & \"account.iban\" ) ; ~k = If ( IsEmpty ( ~k ) ; JSONGetElement ( ~j ; ~s & \"account.number\" ) ; ~k ) ; ~c = JSONGetElement ( ~j ; ~s & \"account.currency\" ) ; ~n = Let ( ~z = JSONGetElement ( ~j ; ~s & \"entries\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = \"\" ; ~y = ~h ] ; ~i < ~n ; [ ~e = ~s & \"entries[\" & ~i & \"].\" ; ~d = Left ( JSONGetElement ( ~j ; ~e & \"bookingDate\" ) ; 10 ) ; ~v = Left ( JSONGetElement ( ~j ; ~e & \"valueDate\" ) ; 10 ) ; ~d = If ( IsEmpty ( ~d ) ; ~v ; ~d ) ; ~b = JSONGetElement ( ~j ; ~e & \"amount\" ) ; ~w = JSONGetElement ( ~j ; ~e & \"currency\" ) ; ~u = ~k & \"|\" & ~d & \"|\" & ~v & \"|\" & Round ( 100 * GetAsNumber ( ~b ) ; 0 ) & \"|\" & JSONGetElement ( ~j ; ~e & \"counterparty.name\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"counterparty.iban\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"remittance\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"reference\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"endToEndId\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"bankReference\" ) & \"|\" & JSONGetElement ( ~j ; ~e & \"batch.index\" ) ; ~q = Left ( Lower ( HexEncode ( CryptDigest ( ~u ; \"SHA256\" ) ) ) ; 32 ) ; ~y = ~y & ~q & ¶ ; ~q = ~q & \"-\" & ValueCount ( FilterValues ( ~y ; ~q ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"key\" ; ~q ; JSONString ] ; [ \"account\" ; ~k ; JSONString ] ; [ \"date\" ; ~d ; JSONString ] ; [ \"serial\" ; GetAsNumber ( Let ( ~td = ~d ; If ( Length ( ~td ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~td ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~td ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~td ; 4 ) ) ) ) ) ) ; JSONNumber ] ; [ \"valueDate\" ; ~v ; JSONString ] ; [ \"amount\" ; ~b ; JSONNumber ] ; [ \"currency\" ; If ( IsEmpty ( ~w ) ; ~c ; ~w ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~j ; ~e & \"counterparty.name\" ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~j ; ~e & \"counterparty.iban\" ) ; JSONString ] ; [ \"bic\" ; JSONGetElement ( ~j ; ~e & \"counterparty.bic\" ) ; JSONString ] ; [ \"remittance\" ; JSONGetElement ( ~j ; ~e & \"remittance\" ) ; JSONString ] ; [ \"reference\" ; JSONGetElement ( ~j ; ~e & \"reference\" ) ; JSONString ] ; [ \"endToEndId\" ; JSONGetElement ( ~j ; ~e & \"endToEndId\" ) ; JSONString ] ; [ \"mandateId\" ; JSONGetElement ( ~j ; ~e & \"mandateId\" ) ; JSONString ] ; [ \"creditorId\" ; JSONGetElement ( ~j ; ~e & \"creditorId\" ) ; JSONString ] ; [ \"text\" ; JSONGetElement ( ~j ; ~e & \"bookingText\" ) ; JSONString ] ; [ \"code\" ; JSONGetElement ( ~j ; ~e & \"transactionCode.gvc\" ) ; JSONString ] ; [ \"status\" ; JSONGetElement ( ~j ; ~e & \"status\" ) ; JSONString ] ; [ \"bankReference\" ; JSONGetElement ( ~j ; ~e & \"bankReference\" ) ; JSONString ] ; [ \"returnReason\" ; JSONGetElement ( ~j ; ~e & \"returnReason\" ) ; JSONString ] ; [ \"batch\" ; not IsEmpty ( JSONGetElement ( ~j ; ~e & \"batch.count\" ) ) ; JSONBoolean ] ) ; ~x = ~x & \"{\" & Char ( 34 ) & \"order\" & Char ( 34 ) & \":\" & Char ( 34 ) & Substitute ( ~d ; \"-\" ; \"\" ) & Right ( \"000\" & ~a ; 3 ) & Right ( \"00000\" & ~i ; 5 ) & Char ( 34 ) & \",\" & Middle ( ~o ; 2 ; 99999 ) & ¶ ; ~i = ~i + 1 ] ; ~x & Char ( 9 ) & ~y ) ; ~g = Position ( ~t ; Char ( 9 ) ; 1 ; 1 ) ; ~r = ~r & Left ( ~t ; ~g - 1 ) ; ~h = Middle ( ~t ; ~g + 1 ; 9999999 ) ; ~a = ~a + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "entries",
+          "title": "Posortuj transakcje według daty",
+          "calculate": "Let ( ~l = SortValues ( {steps.lines} ) ; \"[\" & Substitute ( If ( Right ( ~l ; 1 ) = ¶ ; Left ( ~l ; Length ( ~l ) - 1 ) ; ~l ) ; ¶ ; \",\" ) & \"]\" )",
+          "type": "json"
+        },
+        {
+          "id": "statements",
+          "title": "Przelicz salda",
+          "calculate": "Let ( [ ~j = {steps.read} ; ~m = Let ( ~z = JSONGetElement ( ~j ; \"statements\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ] ; ~a < ~m ; [ ~s = \"statements[\" & ~a & \"].\" ; ~n = Let ( ~z = JSONGetElement ( ~j ; ~s & \"entries\" ) ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~t = While ( [ ~i = 0 ; ~x = 0 ; ~y = 0 ] ; ~i < ~n ; [ ~e = ~s & \"entries[\" & ~i & \"].\" ; ~b = If ( JSONGetElement ( ~j ; ~e & \"status\" ) = \"PDNG\" ; 0 ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) ) ; ~x = ~x + Max ( ~b ; 0 ) ; ~y = ~y + Min ( ~b ; 0 ) ; ~i = ~i + 1 ] ; ~x & \"|\" & ~y ) ; ~g = Position ( ~t ; \"|\" ; 1 ; 1 ) ; ~in = GetAsNumber ( Left ( ~t ; ~g - 1 ) ) ; ~out = GetAsNumber ( Middle ( ~t ; ~g + 1 ; 99 ) ) ; ~o = JSONGetElement ( ~j ; ~s & \"balances.opening.amount\" ) ; ~c = JSONGetElement ( ~j ; ~s & \"balances.closing.amount\" ) ; ~ok = not IsEmpty ( ~o ) and not IsEmpty ( ~c ) ; ~f = If ( ~ok ; Round ( 100 * GetAsNumber ( ~o ) ; 0 ) + ~in + ~out - Round ( 100 * GetAsNumber ( ~c ) ; 0 ) ; 0 ) ; ~k = JSONGetElement ( ~j ; ~s & \"account.iban\" ) ; ~von = JSONGetElement ( ~j ; ~s & \"from\" ) ; ~bis = JSONGetElement ( ~j ; ~s & \"to\" ) ; ~r = ~r & JSONSetElement ( \"{}\" ; [ \"account\" ; If ( IsEmpty ( ~k ) ; JSONGetElement ( ~j ; ~s & \"account.number\" ) ; ~k ) ; JSONString ] ; [ \"currency\" ; JSONGetElement ( ~j ; ~s & \"account.currency\" ) ; JSONString ] ; [ \"number\" ; JSONGetElement ( ~j ; ~s & \"number\" ) ; JSONString ] ; [ \"from\" ; Left ( If ( IsEmpty ( ~von ) ; JSONGetElement ( ~j ; ~s & \"balances.opening.date\" ) ; ~von ) ; 10 ) ; JSONString ] ; [ \"to\" ; Left ( If ( IsEmpty ( ~bis ) ; JSONGetElement ( ~j ; ~s & \"balances.closing.date\" ) ; ~bis ) ; 10 ) ; JSONString ] ; [ \"opening\" ; If ( IsEmpty ( ~o ) ; \"null\" ; ~o ) ; If ( IsEmpty ( ~o ) ; JSONRaw ; JSONNumber ) ] ; [ \"closing\" ; If ( IsEmpty ( ~c ) ; \"null\" ; ~c ) ; If ( IsEmpty ( ~c ) ; JSONRaw ; JSONNumber ) ] ; [ \"credits\" ; ~in / 100 ; JSONNumber ] ; [ \"debits\" ; ~out / 100 ; JSONNumber ] ; [ \"count\" ; ~n ; JSONNumber ] ; [ \"checked\" ; ~ok ; JSONBoolean ] ; [ \"balanced\" ; ~ok and ~f = 0 ; JSONBoolean ] ; [ \"difference\" ; ~f / 100 ; JSONNumber ] ) & \",\" ; ~a = ~a + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~s = {steps.statements} ; ~m = Let ( ~z = ~s ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~bad = While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~m ; [ ~r = ~r + ( GetAsBoolean ( JSONGetElement ( ~s ; \"[\" & ~i & \"].checked\" ) ) and not GetAsBoolean ( JSONGetElement ( ~s ; \"[\" & ~i & \"].balanced\" ) ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; JSONSetElement ( \"{}\" ; [ \"format\" ; JSONGetElement ( {steps.read} ; \"format\" ) ; JSONString ] ; [ \"account\" ; JSONGetElement ( ~s ; \"[0].account\" ) ; JSONString ] ; [ \"count\" ; Let ( ~z = {steps.entries} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; JSONNumber ] ; [ \"ok\" ; ~bad = 0 ; JSONBoolean ] ; [ \"text\" ; If ( ~bad = 0 ; \"\" ; \"Saldo początkowe i transakcje nie dają salda końcowego. Wyciąg jest niekompletny lub zawiera błędy.\" ) ; JSONString ] ; [ \"statements\" ; ~s ; JSONArray ] ; [ \"entries\" ; {steps.entries} ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.ImportStatement\" ; Kontoauszug::Datei )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "ffd6bae76c2a547dcbd045be903438491beab0ca2b06a0f5a504fc52bac2c174"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-matchinvoices",
+      "name": "Custom.Bank.MatchInvoices",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Przypisz płatności do otwartych pozycji",
+      "description": "Szuka numerów faktur i referencji w tytule przelewu, także ze spacjami lub kilkoma numerami, i porównuje kwotę. Pewne trafienia są oznaczone jako takie, cała reszta otrzymuje propozycję i powód.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "matching",
+        "receivables"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "entries",
+          "type": "json",
+          "description": "Transakcje: wynik Custom.Bank.ImportStatement lub lista z amount, remittance, name i iban"
+        },
+        {
+          "name": "invoices",
+          "type": "json",
+          "description": "nierozliczone faktury: lista z id, number, amount (kwota pozostała do zapłaty), na życzenie name, iban i reference",
+          "example": "[ { \"id\" : \"17\", \"number\" : \"RE-2027-0001\", \"amount\" : 1322.43, \"name\" : \"Beispiel AG\", \"iban\" : \"DE02120300000000202051\" } ]"
+        },
+        {
+          "name": "discount",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "dozwolone skonto w procentach"
+        }
+      ],
+      "steps": [
+        {
+          "id": "list",
+          "title": "Lista transakcji",
+          "calculate": "Let ( ~e = {params.entries} ; If ( Left ( ~e ; 1 ) = \"[\" ; ~e ; Let ( ~ar = JSONGetElement ( ~e ; \"entries\" ) ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "open",
+          "title": "Nierozliczone faktury do wyszukiwania",
+          "calculate": "Let ( [ ~j = Let ( ~ar = {params.invoices} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~l = While ( [ ~i = 0 ; ~nr = \"\" ; ~zi = \"\" ; ~rf = \"\" ; ~be = \"\" ; ~ib = \"\" ; ~na = \"\" ; ~id = \"\" ; ~or = \"\" ] ; ~i < ~n ; [ ~e = \"[\" & ~i & \"].\" ; ~o = JSONGetElement ( ~j ; ~e & \"number\" ) ; ~x = Upper ( Substitute ( ~o ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~z = Filter ( ~x ; \"0123456789\" ) ; ~nr = ~nr & ~x & ¶ ; ~zi = ~zi & If ( Length ( ~z ) > 4 and ~z ≠ ~x ; ~z ; \"\" ) & ¶ ; ~rf = ~rf & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"reference\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~be = ~be & Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) & ¶ ; ~ib = ~ib & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"iban\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~na = ~na & Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"name\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) & ¶ ; ~id = ~id & Substitute ( JSONGetElement ( ~j ; ~e & \"id\" ) ; ¶ ; \" \" ) & ¶ ; ~or = ~or & Substitute ( ~o ; ¶ ; \" \" ) & ¶ ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"nr\" ; ~nr ; JSONString ] ; [ \"zi\" ; ~zi ; JSONString ] ; [ \"rf\" ; ~rf ; JSONString ] ; [ \"be\" ; ~be ; JSONString ] ; [ \"ib\" ; ~ib ; JSONString ] ; [ \"na\" ; ~na ; JSONString ] ; [ \"id\" ; ~id ; JSONString ] ; [ \"or\" ; ~or ; JSONString ] ) ) ] ; ~l )",
+          "type": "json"
+        },
+        {
+          "id": "words",
+          "title": "Możliwe numery w każdym tytule przelewu",
+          "calculate": "Let ( [ ~j = {steps.list} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~a = 0 ; ~r = \"\" ] ; ~a < ~n ; [ ~e = \"[\" & ~a & \"].\" ; ~t = If ( JSONGetElement ( ~j ; ~e & \"amount\" ) > 0 ; Upper ( Left ( JSONGetElement ( ~j ; ~e & \"remittance\" ) & \" \" & JSONGetElement ( ~j ; ~e & \"reference\" ) & \" \" & JSONGetElement ( ~j ; ~e & \"endToEndId\" ) ; 400 ) ) ; \"\" ) ; ~m = Length ( ~t ) ; ~w = While ( [ ~i = 1 ; ~x = \"\" ; ~v = 0 ] ; ~i ≤ ~m ; [ ~c = Middle ( ~t ; ~i ; 1 ) ; ~q = Case ( not IsEmpty ( Filter ( ~c ; \"0123456789\" ) ) ; 1 ; not Exact ( ~c ; Lower ( ~c ) ) or ~c = \"ß\" ; 2 ; 0 ) ; ~x = ~x & If ( ~q ≠ ~v ; ¶ ; \"\" ) & If ( ~q ; ~c ; \"\" ) ; ~v = ~q ; ~i = ~i + 1 ] ; ~x ) ; ~w = Substitute ( ~w ; [ ¶ & ¶ ; ¶ ] ; [ ¶ & ¶ ; ¶ ] ) ; ~w = If ( Left ( ~w ; 1 ) = ¶ ; Middle ( ~w ; 2 ; 999 ) ; ~w ) ; ~m = Min ( 120 ; ValueCount ( ~w ) ) ; ~r = ~r & While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~m ; [ ~x = ~x & While ( [ ~k = 0 ; ~y = \"\" ; ~z = \"\" ] ; ~k < 7 and ~i + ~k ≤ ~m ; [ ~y = ~y & GetValue ( ~w ; ~i + ~k ) ; ~z = ~z & ~y & \" \" ; ~k = ~k + 1 ] ; ~z ) ; ~i = ~i + 1 ] ; ~x ) & ¶ ; ~a = ~a + 1 ] ; ~r ) )",
+          "type": "text"
+        },
+        {
+          "id": "matches",
+          "title": "Porównaj każdą płatność",
+          "calculate": "Let ( [ ~j = {steps.list} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~o = {steps.open} ; ~nr = ¶ & JSONGetElement ( ~o ; \"nr\" ) ; ~zi = ¶ & JSONGetElement ( ~o ; \"zi\" ) ; ~rf = ¶ & JSONGetElement ( ~o ; \"rf\" ) ; ~be = ¶ & JSONGetElement ( ~o ; \"be\" ) ; ~ib = ¶ & JSONGetElement ( ~o ; \"ib\" ) ; ~na = ¶ & JSONGetElement ( ~o ; \"na\" ) ; ~id = ¶ & JSONGetElement ( ~o ; \"id\" ) ; ~or = ¶ & JSONGetElement ( ~o ; \"or\" ) ; ~worte = {steps.words} ; ~sk = Max ( 0 ; Min ( 50 ; {params.discount} + 0 ) ) ] ; While ( [ ~a = 0 ; ~used = ¶ ; ~r = \"\" ] ; ~a < ~n ; [ ~e = \"[\" & ~a & \"].\" ; ~b = Round ( 100 * GetAsNumber ( JSONGetElement ( ~j ; ~e & \"amount\" ) ) ; 0 ) ; ~w = Substitute ( GetValue ( ~worte ; ~a + 1 ) ; \" \" ; ¶ ) ; ~hit = If ( ~b > 0 ; List ( FilterValues ( ~nr ; ~w ) ; FilterValues ( ~rf ; ~w ) ; FilterValues ( ~zi ; ~w ) ) ; \"\" ) ; ~h = Min ( 200 ; ValueCount ( ~hit ) ) ; ~f = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~h ; [ ~v = ¶ & GetValue ( ~hit ; ~i ) & ¶ ; ~q = Case ( Position ( ~nr ; ~v ; 1 ; 1 ) ; Left ( ~nr ; Position ( ~nr ; ~v ; 1 ; 1 ) ) ; Position ( ~rf ; ~v ; 1 ; 1 ) ; Left ( ~rf ; Position ( ~rf ; ~v ; 1 ; 1 ) ) ; Left ( ~zi ; Position ( ~zi ; ~v ; 1 ; 1 ) ) ) ; ~q = PatternCount ( ~q ; ¶ ) ; ~x = If ( IsEmpty ( FilterValues ( ~q ; ~x ) ) ; List ( ~x ; ~q ) ; ~x ) ; ~i = ~i + 1 ] ; ~x ) ; ~alt = not IsEmpty ( ~f ) ; ~f = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ValueCount ( ~f ) ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = If ( Position ( ~used ; ¶ & ~v & ¶ ; 1 ; 1 ) ; ~x ; List ( ~x ; ~v ) ) ; ~i = ~i + 1 ] ; ~x ) ; ~z = ValueCount ( ~f ) ; ~s = While ( [ ~i = 1 ; ~x = 0 ] ; ~i ≤ ~z ; [ ~x = ~x + GetValue ( ~be ; GetValue ( ~f ; ~i ) + 1 ) ; ~i = ~i + 1 ] ; ~x ) ; ~one = If ( ~z > 1 and ~s ≠ ~b ; While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~z and IsEmpty ( ~x ) ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = If ( GetValue ( ~be ; ~v + 1 ) = ~b ; ~v ; \"\" ) ; ~i = ~i + 1 ] ; ~x ) ; \"\" ) ; ~f = If ( IsEmpty ( ~one ) ; ~f ; ~one ) ; ~s = If ( IsEmpty ( ~one ) ; ~s ; ~b ) ; ~u = Case ( IsEmpty ( ~f ) ; \"\" ; ~s = ~b ; 100 ; ~b < ~s and ~b ≥ Round ( ~s * ( 100 - ~sk ) / 100 ; 0 ) ; 95 ; ~b < ~s ; 60 ; 55 ) ; ~iban = Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"iban\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~name = Upper ( Substitute ( JSONGetElement ( ~j ; ~e & \"name\" ) ; [ \" \" ; \"\" ] ; [ \"-\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"_\" ; \"\" ] ; [ \"#\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"(\" ; \"\" ] ; [ \")\" ; \"\" ] ; [ \"+\" ; \"\" ] ; [ \",\" ; \"\" ] ; [ \"*\" ; \"\" ] ) ) ; ~best = If ( IsEmpty ( ~u ) and ~b > 0 and not ~alt ; While ( [ ~po = Position ( ~be ; ¶ & ~b & ¶ ; 1 ; 1 ) ; ~k = 0 ; ~x = \"\" ; ~y = 0 ; ~c = 0 ] ; ~po > 0 and ~k < 100 ; [ ~v = PatternCount ( Left ( ~be ; ~po ) ; ¶ ) ; ~g = GetValue ( ~ib ; ~v + 1 ) ; ~m = GetValue ( ~na ; ~v + 1 ) ; ~q = If ( Position ( ~used ; ¶ & ~v & ¶ ; 1 ; 1 ) ; 0 ; 30 + 30 * ( not IsEmpty ( ~g ) and ~g = ~iban ) + 15 * ( Length ( ~m ) > 2 and Length ( ~name ) > 2 and ( PatternCount ( ~name ; ~m ) or PatternCount ( ~m ; ~name ) ) ) ) ; ~c = Case ( ~q > ~y ; 1 ; ~q = ~y and ~q > 0 ; ~c + 1 ; ~c ) ; ~x = If ( ~q > ~y ; ~v ; ~x ) ; ~y = Max ( ~y ; ~q ) ; ~k = ~k + 1 ; ~po = Position ( ~be ; ¶ & ~b & ¶ ; ~po + 1 ; 1 ) ] ; If ( ~y = 0 ; \"\" ; ~x & \"|\" & ~y & \"|\" & ~c ) ) ; \"\" ) ; ~best = Substitute ( ~best ; \"|\" ; ¶ ) ; ~f = If ( IsEmpty ( ~best ) ; ~f ; GetValue ( ~best ; 1 ) ) ; ~s = If ( IsEmpty ( ~best ) ; ~s ; ~b ) ; ~u = If ( IsEmpty ( ~best ) ; ~u ; Max ( 10 ; GetValue ( ~best ; 2 ) - 10 * ( GetValue ( ~best ; 3 ) - 1 ) ) ) ; ~z = ValueCount ( ~f ) ; ~art = Case ( IsEmpty ( ~f ) ; \"none\" ; ~u ≥ 95 ; \"matched\" ; \"check\" ) ; ~used = If ( ~art = \"matched\" ; ~used & ~f & ¶ ; ~used ) ; ~used = Substitute ( ~used ; ¶ & ¶ ; ¶ ) ; ~grund = Case ( ~u = 100 and ~z > 1 ; \"Kilka numerów faktur, suma się zgadza.\" ; ~u = 100 ; \"Numer i kwota się zgadzają.\" ; ~u = 95 ; \"Numer się zgadza, kwota jest pomniejszona o skonto.\" ; IsEmpty ( ~f ) and ~alt ; \"Ta faktura została już rozliczona inną płatnością.\" ; IsEmpty ( ~f ) ; \"Żadna faktura nie pasuje.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 3 ) > 1 ; \"Zgadza się tylko kwota i pasuje ona do kilku faktur.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 2 ) ≥ 60 ; \"Kwota i IBAN się zgadzają, brakuje numeru faktury.\" ; not IsEmpty ( ~best ) and GetValue ( ~best ; 2 ) ≥ 45 ; \"Kwota i nazwa się zgadzają, brakuje numeru faktury.\" ; not IsEmpty ( ~best ) ; \"Zgadza się tylko kwota.\" ; ~b < ~s ; \"Numer się zgadza, zapłacono za mało.\" ; \"Numer się zgadza, zapłacono za dużo.\" ) ; ~liste = While ( [ ~i = 1 ; ~x = \"\" ] ; ~i ≤ ~z ; [ ~v = GetValue ( ~f ; ~i ) ; ~x = ~x & JSONSetElement ( \"{}\" ; [ \"id\" ; GetValue ( ~id ; ~v + 1 ) ; JSONString ] ; [ \"number\" ; GetValue ( ~or ; ~v + 1 ) ; JSONString ] ; [ \"amount\" ; GetValue ( ~be ; ~v + 1 ) / 100 ; JSONNumber ] ) & \",\" ; ~i = ~i + 1 ] ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ) ; ~r = ~r & If ( ~b ≤ 0 ; \"\" ; JSONSetElement ( \"{}\" ; [ \"key\" ; JSONGetElement ( ~j ; ~e & \"key\" ) ; JSONString ] ; [ \"date\" ; JSONGetElement ( ~j ; ~e & \"date\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~j ; ~e & \"name\" ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( ~j ; ~e & \"iban\" ) ; JSONString ] ; [ \"remittance\" ; JSONGetElement ( ~j ; ~e & \"remittance\" ) ; JSONString ] ; [ \"amount\" ; ~b / 100 ; JSONNumber ] ; [ \"result\" ; ~art ; JSONString ] ; [ \"score\" ; ~u + 0 ; JSONNumber ] ; [ \"reason\" ; ~grund ; JSONString ] ; [ \"difference\" ; If ( IsEmpty ( ~f ) ; 0 ; ( ~b - ~s ) / 100 ) ; JSONNumber ] ; [ \"invoices\" ; ~liste ; JSONArray ] ) & \",\" ) ; ~a = ~a + 1 ] ; \"[\" & Left ( ~r ; Length ( ~r ) - 1 ) & \"]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~m = {steps.matches} ; ~n = Let ( ~z = ~m ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~r = ~r & JSONGetElement ( ~m ; \"[\" & ~i & \"].result\" ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~zahl = Let ( ~z = {steps.list} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; JSONSetElement ( \"{}\" ; [ \"matched\" ; ValueCount ( FilterValues ( ~k ; \"matched\" ) ) ; JSONNumber ] ; [ \"check\" ; ValueCount ( FilterValues ( ~k ; \"check\" ) ) ; JSONNumber ] ; [ \"none\" ; ValueCount ( FilterValues ( ~k ; \"none\" ) ) ; JSONNumber ] ; [ \"debits\" ; ~zahl - ~n ; JSONNumber ] ; [ \"payments\" ; ~m ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.MatchInvoices\" ; $umsaetze ; $offenePosten ; 3 )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "ba1ad5143b87b07a3994285a091db4d8e88dedd54dcdaa4bd3697e4d4f3adcd1"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-fetchstatement",
+      "name": "Custom.Bank.FetchStatement",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Pobierz wyciąg bankowy przez SFTP",
+      "description": "Pobiera nowe wyciągi bankowe z folderu na serwerze Twojego banku lub usługodawcy, zapisuje je i wczytuje. Znane pliki pomija, na serwerze niczego nie zmienia.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "sftp",
+        "download",
+        "baseelements"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0",
+        "plugins": [
+          {
+            "id": "baseelements",
+            "minVersion": "5.0.0"
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "url",
+          "type": "text",
+          "description": "Folder na serwerze, np. sftp://server.example.com/auszuege/"
+        },
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Nazwa użytkownika"
+        },
+        {
+          "name": "password",
+          "type": "text",
+          "description": "Hasło; jest tylko tutaj, nigdy w workflow"
+        },
+        {
+          "name": "folder",
+          "type": "text",
+          "description": "Folder na wyciągi; w razie potrzeby zostanie utworzony"
+        },
+        {
+          "name": "known",
+          "type": "list",
+          "required": false,
+          "default": "",
+          "description": "już znane nazwy plików, jedna w wierszu"
+        },
+        {
+          "name": "ending",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "tylko pliki z tym rozszerzeniem, np. .xml"
+        },
+        {
+          "name": "hostKey",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Odcisk MD5 serwera SFTP, 32 znaki bez dwukropków; puste: nie sprawdzaj"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 20,
+          "description": "najwyżej tyle plików"
+        },
+        {
+          "name": "timeout",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Liczba sekund, po których przesyłanie zostaje przerwane"
+        },
+        {
+          "name": "unencrypted",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zezwól też na nieszyfrowane FTP, tylko dla serwerów testowych"
+        }
+      ],
+      "steps": [
+        {
+          "id": "secure",
+          "title": "Połączenie szyfrowane?",
+          "calculate": "Left ( {params.url} ; 7 ) = \"sftp://\" or Left ( {params.url} ; 7 ) = \"ftps://\" or ( Left ( {params.url} ; 6 ) = \"ftp://\" and {params.unencrypted} )",
+          "type": "boolean"
+        },
+        {
+          "id": "insecure",
+          "title": "Przerwij bez szyfrowania",
+          "fail": {
+            "code": "NOT_ENCRYPTED",
+            "message": {
+              "template": "Adres nie zaczyna się od sftp:// ani ftps://. Bez szyfrowania hasło idzie przez sieć otwartym tekstem."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.secure"
+              }
+            }
+          }
+        },
+        {
+          "id": "base",
+          "title": "Folder na serwerze",
+          "calculate": "Let ( ~u = Substitute ( Trim ( {params.url} ) ; \" \" ; \"%20\" ) ; ~u & If ( Right ( ~u ; 1 ) = \"/\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia przesyłania",
+          "calculate": "Let ( ~j = JSONSetElement ( \"{}\" ; [ \"CURLOPT_SSL_VERIFYPEER\" ; \"1\" ; JSONString ] ; [ \"CURLOPT_SSL_VERIFYHOST\" ; \"2\" ; JSONString ] ; [ \"CURLOPT_CONNECTTIMEOUT\" ; \"10\" ; JSONString ] ; [ \"CURLOPT_TIMEOUT\" ; GetAsText ( Max ( 1 ; Min ( 280 ; Int ( {params.timeout} ) ) ) ) ; JSONString ] ) ; If ( IsEmpty ( {params.hostKey} ) ; ~j ; JSONSetElement ( ~j ; \"CURLOPT_SSH_HOST_PUBLIC_KEY_MD5\" ; Lower ( Substitute ( {params.hostKey} ; \":\" ; \"\" ) ) ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "optionnames",
+          "title": "Nazwy ustawień",
+          "calculate": "JSONListKeys ( {steps.options} ; \"\" )",
+          "type": "list"
+        },
+        {
+          "id": "reset",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "onError": {
+            "value": "DE"
+          }
+        },
+        {
+          "id": "language",
+          "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+          "if": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "then": [
+            {
+              "id": "setoptions_en",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_en",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_en",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CurlSetOption",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_en"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_en",
+              "title": "Wypisz tylko nazwy",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_en",
+              "title": "Odczytaj folder na serwerze",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_en",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_GetLastError",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_en"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_en",
+              "title": "Znów całe pliki",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CurlSetOption",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "id": "reset_de",
+              "title": "Zresetuj opcje przesyłania",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "setoptions_de",
+              "title": "Skonfiguruj przesyłanie",
+              "forEach": {
+                "ref": "steps.optionnames"
+              },
+              "steps": [
+                {
+                  "id": "option_de",
+                  "title": "Wartość ustawienia",
+                  "calculate": "JSONGetElement ( {steps.options} ; {loop.item} )",
+                  "type": "text"
+                },
+                {
+                  "id": "setoption_de",
+                  "title": "Zastosuj ustawienie",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_CURL_OptionSetzen",
+                    "arguments": [
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "steps.option_de"
+                      }
+                    ],
+                    "effects": [
+                      "none"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "dir_de",
+              "title": "Wypisz tylko nazwy",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "1"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            },
+            {
+              "id": "names_de",
+              "title": "Odczytaj folder na serwerze",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HTTP_GET",
+                "arguments": [
+                  {
+                    "ref": "steps.base"
+                  },
+                  "",
+                  {
+                    "ref": "params.user"
+                  },
+                  {
+                    "ref": "params.password"
+                  }
+                ],
+                "effects": [
+                  "network",
+                  "read"
+                ]
+              },
+              "onError": {
+                "value": "?"
+              },
+              "test": {
+                "result": ""
+              }
+            },
+            {
+              "id": "curl_de",
+              "title": "Numer błędu",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_HoleLetzeFehlerNr",
+                "arguments": [],
+                "effects": [
+                  "network"
+                ]
+              },
+              "when": {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.names_de"
+                },
+                "right": "?"
+              },
+              "onError": {
+                "value": {
+                  "ref": "error.message"
+                }
+              },
+              "test": {
+                "result": "0"
+              }
+            },
+            {
+              "id": "dir0_de",
+              "title": "Znów całe pliki",
+              "call": {
+                "provider": "baseelements",
+                "function": "BE_CURL_OptionSetzen",
+                "arguments": [
+                  "CURLOPT_DIRLISTONLY",
+                  "0"
+                ],
+                "effects": [
+                  "none"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "title": "Numer błędu przesyłania",
+          "calculate": "0 + GetAsNumber ( Filter ( {steps.curl_en} & {steps.curl_de} ; \"0123456789\" ) )",
+          "type": "number"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "Let ( ~c = {steps.code} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "nofolder",
+          "title": "Przerwij, gdy folderu nie można odczytać",
+          "fail": {
+            "code": "SERVER_ERROR",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "localbase",
+          "title": "Folder na tym komputerze",
+          "calculate": "Let ( ~p = {params.folder} ; ~p & If ( Right ( ~p ; 1 ) = \"/\" or Right ( ~p ; 1 ) = \"\\\\\" ; \"\" ; \"/\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "create",
+          "title": "Utwórz folder",
+          "call": {
+            "provider": "gfm",
+            "function": "File.CreateFolder",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          }
+        },
+        {
+          "id": "have",
+          "title": "Istniejące pliki",
+          "call": {
+            "provider": "gfm",
+            "function": "File.List",
+            "arguments": [
+              {
+                "ref": "steps.localbase"
+              }
+            ]
+          },
+          "type": "json",
+          "onError": {
+            "value": "[]"
+          }
+        },
+        {
+          "id": "fresh",
+          "title": "Nowe pliki",
+          "calculate": "Let ( [ ~l = SortValues ( Substitute ( {steps.names_en} & {steps.names_de} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ) ; ~m = Min ( 20000 ; Let ( ~z = {steps.have} ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ) ; ~b = {params.known} & ¶ & While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~m ; [ ~e = JSONGetElement ( {steps.have} ; \"[\" & ~i & \"]\" ) ; ~r = ~r & If ( Left ( ~e ; 1 ) = \"{\" ; JSONGetElement ( ~e ; \"name\" ) ; ~e ) & ¶ ; ~i = ~i + 1 ] ; ~r ) ; ~n = ValueCount ( ~l ) ; ~x = {params.ending} ] ; While ( [ ~i = 1 ; ~k = 0 ; ~r = \"\" ] ; ~i ≤ ~n and ~k < {params.limit} ; [ ~s = Let ( [ ~p = Substitute ( GetValue ( ~l ; ~i ) ; \"\\\\\" ; \"/\" ) ] ; Middle ( ~p ; Position ( ~p ; \"/\" ; Length ( ~p ) ; -1 ) + 1 ; 999 ) ) ; ~ok = not IsEmpty ( ~s ) and Left ( ~s ; 1 ) ≠ \".\" and IsEmpty ( FilterValues ( ~s ; ~b ) ) and ( IsEmpty ( ~x ) or Right ( ~s ; Length ( ~x ) ) = ~x ) ; ~r = If ( ~ok ; List ( ~r ; ~s ) ; ~r ) ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "files",
+          "title": "Pobierz każdy nowy wyciąg",
+          "forEach": {
+            "ref": "steps.fresh"
+          },
+          "steps": [
+            {
+              "id": "target",
+              "title": "Adres pliku",
+              "calculate": "{steps.base} & GetAsURLEncoded ( {loop.item} )",
+              "type": "text"
+            },
+            {
+              "id": "transfer",
+              "title": "Nazwy funkcji BaseElements: angielskie lub niemieckie",
+              "if": {
+                "op": "ne",
+                "left": {
+                  "ref": "steps.reset"
+                },
+                "right": "DE"
+              },
+              "then": [
+                {
+                  "id": "load_en",
+                  "title": "Pobierz plik",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "params.user"
+                      },
+                      {
+                        "ref": "params.password"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "type": "container",
+                  "onError": "continue"
+                },
+                {
+                  "id": "loadcurl_en",
+                  "title": "Numer błędu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_GetLastError",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "id": "load_de",
+                  "title": "Pobierz plik",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HTTP_GET",
+                    "arguments": [
+                      {
+                        "ref": "steps.target"
+                      },
+                      {
+                        "ref": "loop.item"
+                      },
+                      {
+                        "ref": "params.user"
+                      },
+                      {
+                        "ref": "params.password"
+                      }
+                    ],
+                    "effects": [
+                      "network",
+                      "read"
+                    ]
+                  },
+                  "type": "container",
+                  "onError": "continue"
+                },
+                {
+                  "id": "loadcurl_de",
+                  "title": "Numer błędu",
+                  "call": {
+                    "provider": "baseelements",
+                    "function": "BE_HoleLetzeFehlerNr",
+                    "arguments": [],
+                    "effects": [
+                      "network"
+                    ]
+                  },
+                  "onError": {
+                    "value": {
+                      "ref": "error.message"
+                    }
+                  },
+                  "test": {
+                    "result": "0"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "data",
+              "title": "Przejmij zawartość",
+              "calculate": "If ( {steps.reset} = \"DE\" ; {steps.load_de} ; {steps.load_en} )",
+              "type": "container"
+            },
+            {
+              "id": "size",
+              "title": "Rozmiar",
+              "calculate": "GetAsNumber ( GetContainerAttribute ( {steps.data} ; \"fileSize\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "good",
+              "title": "Pobrano?",
+              "calculate": "{steps.size} > 0",
+              "type": "boolean"
+            },
+            {
+              "id": "path",
+              "title": "Ścieżka docelowa",
+              "calculate": "{steps.localbase} & Substitute ( {loop.item} ; [ \"/\" ; \"-\" ] ; [ \"\\\\\" ; \"-\" ] ; [ \":\" ; \"-\" ] ; [ \"*\" ; \"-\" ] ; [ \"?\" ; \"-\" ] ; [ \"\\\"\" ; \"-\" ] ; [ \"<\" ; \"-\" ] ; [ \">\" ; \"-\" ] ; [ \"|\" ; \"-\" ] )",
+              "type": "text"
+            },
+            {
+              "id": "read",
+              "title": "Wczytaj wyciąg bankowy",
+              "call": {
+                "provider": "workflow",
+                "function": "Custom.Bank.ImportStatement",
+                "arguments": [
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              },
+              "onError": {
+                "value": {
+                  "template": "{{\"error\":\"?\"}}"
+                }
+              }
+            },
+            {
+              "id": "write",
+              "title": "Zapisz plik",
+              "call": {
+                "provider": "gfm",
+                "function": "File.Write",
+                "arguments": [
+                  {
+                    "ref": "steps.path"
+                  },
+                  {
+                    "ref": "steps.data"
+                  }
+                ]
+              },
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.good"
+                }
+              }
+            },
+            {
+              "id": "loadcode",
+              "title": "Numer błędu przesyłania",
+              "calculate": "0 + GetAsNumber ( Filter ( {steps.loadcurl_en} & {steps.loadcurl_de} ; \"0123456789\" ) )",
+              "type": "number"
+            },
+            {
+              "id": "loadwhy",
+              "title": "Powód opisany słowami",
+              "calculate": "Let ( ~c = {steps.loadcode} ; Case ( ~c = 0 ; \"\" ; ~c = 6 ; \"Nie znaleziono serwera.\" ; ~c = 7 ; \"Serwer nie przyjmuje połączenia.\" ; ~c = 9 or ~c = 21 or ~c = 78 ; \"Folder lub plik nie istnieje na serwerze.\" ; ~c = 28 ; \"Serwer nie odpowiedział na czas.\" ; ~c = 35 or ~c = 51 or ~c = 60 ; \"Certyfikat lub odcisk serwera się nie zgadza.\" ; ~c = 67 ; \"Błędna nazwa użytkownika lub hasło.\" ; \"Przesyłanie nie powiodło się.\" ) & If ( ~c = 0 ; \"\" ; \" (curl \" & ~c & \")\" ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Zestaw wpis",
+              "calculate": "Let ( [ ~bad = {steps.good} and not IsEmpty ( JSONGetElement ( {steps.read} ; \"error\" ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"file\" ; {loop.item} ; JSONString ] ; [ \"path\" ; If ( {steps.good} ; {steps.path} ; \"\" ) ; JSONString ] ; [ \"error\" ; Case ( ~bad ; \"Plik nie jest czytelnym wyciągiem bankowym.\" ; {steps.good} ; \"\" ; IsEmpty ( {steps.loadwhy} ) ; \"Przesyłanie nie powiodło się.\" ; {steps.loadwhy} ) ; JSONString ] ) ] ; If ( {steps.good} and not ~bad ; JSONSetElement ( ~o ; \"statement\" ; {steps.read} ; JSONObject ) ; ~o ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          }
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "end_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CurlSetOption",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_en",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_SetCustomHeader",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "end_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_CURL_OptionSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        },
+        {
+          "id": "endhead_de",
+          "title": "Zresetuj opcje przesyłania",
+          "call": {
+            "provider": "baseelements",
+            "function": "BE_HTTP_EigeneKopfzeileSetzen",
+            "arguments": [],
+            "effects": [
+              "none"
+            ]
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.reset"
+            },
+            "right": "DE"
+          },
+          "onError": "continue"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.files"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.FetchStatement\" ; \"sftp://server.example.com/auszuege/\" ; \"muster\" ; $kennwort ; \"/Users/erika/Documents/Auszüge\" ; $bekannt )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "36d710d72e2acadd9fb2eba942884d8b6cc77f43c82a8d3d62a01924e4e3d654"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-cashforecast",
+      "name": "Custom.Bank.CashForecast",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Prognoza płynności",
+      "description": "Oblicza z wyprzedzeniem stan konta tydzień po tygodniu: otwarte należności, otwarte zobowiązania i koszty stałe, z księgowaniem tylko w dni robocze. Podaje najniższy stan i dzień, w którym konto schodzi na minus.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "forecast",
+        "liquidity"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "balance",
+          "type": "number",
+          "description": "dzisiejszy stan konta"
+        },
+        {
+          "name": "receivables",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "otwarte należności: lista z date (termin płatności, RRRR-MM-DD) i amount",
+          "example": "[ { \"date\" : \"2027-01-15\", \"amount\" : 1322.43 } ]"
+        },
+        {
+          "name": "payables",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "otwarte zobowiązania: lista z date i amount"
+        },
+        {
+          "name": "recurring",
+          "type": "json",
+          "required": false,
+          "default": "[]",
+          "description": "stałe koszty i wpływy: lista z day (dzień miesiąca), amount (wydatki ujemne), na życzenie every (co n miesięcy), from i until",
+          "example": "[ { \"day\" : 1, \"amount\" : -850 }, { \"day\" : 15, \"amount\" : -1200, \"every\" : 3, \"from\" : \"2027-02-15\" } ]"
+        },
+        {
+          "name": "weeks",
+          "type": "number",
+          "required": false,
+          "default": 8,
+          "description": "liczba tygodni"
+        },
+        {
+          "name": "delay",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "średnio tyle dni po terminie płatności płacą klienci"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "Limit kredytowy jako liczba dodatnia"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Dzień odniesienia; puste: dzisiaj"
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Region dla dni świątecznych, np. DE-BY, AT lub CH"
+        },
+        {
+          "name": "workdays",
+          "type": "text",
+          "required": false,
+          "default": "12345",
+          "description": "Dni robocze jako cyfry, od 1 = poniedziałek do 7 = niedziela"
+        }
+      ],
+      "steps": [
+        {
+          "id": "start",
+          "title": "Pierwszy dzień",
+          "calculate": "If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} )",
+          "type": "date"
+        },
+        {
+          "id": "last",
+          "title": "Ostatni dzień",
+          "calculate": "{steps.start} + 7 * Max ( 1 ; Min ( 104 ; Int ( {params.weeks} ) ) ) - ( Mod ( GetAsNumber ( {steps.start} ) - 1 ; 7 ) + 1 )",
+          "type": "date"
+        },
+        {
+          "id": "unreadable",
+          "title": "Wpisy bez czytelnej daty",
+          "calculate": "Let ( [ ~u = 0 ] ; While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.receivables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( Left ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 4 ) ) < 1900 or Middle ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 5 ; 1 ) ≠ \"-\" or Length ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ) < 10 ) ; ~i = ~i + 1 ] ; ~x ) + While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.payables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( Left ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 4 ) ) < 1900 or Middle ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; 5 ; 1 ) ≠ \"-\" or Length ( JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ) < 10 ) ; ~i = ~i + 1 ] ; ~x ) + While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.recurring} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = 0 ] ; ~i < ~n ; [ ~x = ~x + ( GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].day\" ) ) < 1 or GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].day\" ) ) > 31 ) ; ~i = ~i + 1 ] ; ~x ) )",
+          "type": "number"
+        },
+        {
+          "id": "baddate",
+          "title": "Przerwij przy nieczytelnej dacie",
+          "fail": {
+            "code": "DATE",
+            "message": {
+              "template": "Liczba wpisów bez daty (RRRR-MM-DD) lub dnia miesiąca: {steps.unreadable}."
+            }
+          },
+          "when": {
+            "op": "gt",
+            "left": {
+              "ref": "steps.unreadable"
+            },
+            "right": 0
+          }
+        },
+        {
+          "id": "years",
+          "title": "Uwzględniane lata",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.start} ) ) ; ~b = Year ( GetAsDate ( {steps.last} + 31 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Dni świąteczne według lat",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Odczytaj dni świąteczne",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  {
+                    "ref": "params.region"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Dni świąteczne jako wiersze",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~d = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~r = ~r & If ( ~i = 0 ; \"\" ; ¶ ) & GetAsNumber ( Date ( Middle ( ~d ; 6 ; 2 ) ; Right ( ~d ; 2 ) ; Left ( ~d ; 4 ) ) ) & \"|\" & JSONGetElement ( ~j ; \"[\" & ~i & \"].name\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Dni świąteczne do wyszukiwania",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "items",
+          "title": "Wszystkie płatności z datą",
+          "calculate": "Let ( [ ~a = GetAsNumber ( {steps.start} ) ; ~b = GetAsNumber ( {steps.last} ) ; ~fix = While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.recurring} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~e = \"[\" & ~i & \"].\" ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; ~e & \"amount\" ) ) ; 0 ) ; ~day = GetAsNumber ( JSONGetElement ( ~l ; ~e & \"day\" ) ) ; ~ev = Max ( 1 ; Int ( GetAsNumber ( JSONGetElement ( ~l ; ~e & \"every\" ) ) + 0 ) ) ; ~fr = JSONGetElement ( ~l ; ~e & \"from\" ) ; ~fr = GetAsNumber ( Let ( ~d = ~fr ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~un = JSONGetElement ( ~l ; ~e & \"until\" ) ; ~un = GetAsNumber ( Let ( ~d = ~un ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~anker = If ( IsEmpty ( ~fr ) ; {steps.start} ; GetAsDate ( ~fr ) ) ; ~x = ~x & While ( [ ~k = 0 ; ~y = \"\" ; ~d = 0 ] ; ~d ≤ ~b and ~k < 400 ; [ ~m1 = Date ( Month ( ~anker ) + ~k * ~ev ; 1 ; Year ( ~anker ) ) ; ~d = GetAsNumber ( Min ( ~m1 + ~day - 1 ; Date ( Month ( ~m1 ) + 1 ; 0 ; Year ( ~m1 ) ) ) ) ; ~y = ~y & If ( ~d ≥ ~a and ~d ≤ ~b and ( IsEmpty ( ~fr ) or ~d ≥ ~fr ) and ( IsEmpty ( ~un ) or ~d ≤ ~un ) ; Right ( \"0000000\" & ~d ; 7 ) & \"|\" & ~c & ¶ ; \"\" ) ; ~k = ~k + 1 ] ; ~y ) ; ~i = ~i + 1 ] ; ~x ) ] ; While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.receivables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; ~t = GetAsNumber ( Let ( ~d = ~t ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~x = ~x & Right ( \"0000000\" & Max ( ~a ; ~t + Max ( 0 ; Int ( {params.delay} ) ) ) ; 7 ) & \"|\" & 1 * Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].amount\" ) ) ; 0 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) & While ( [ ~i = 0 ; ~l = Let ( ~ar = {params.payables} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) ) ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~x = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~l ; \"[\" & ~i & \"].date\" ) ; ~t = GetAsNumber ( Let ( ~d = ~t ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) ) ) ; ~x = ~x & Right ( \"0000000\" & Max ( ~a ; ~t ) ; 7 ) & \"|\" & -1 * Round ( 100 * GetAsNumber ( JSONGetElement ( ~l ; \"[\" & ~i & \"].amount\" ) ) ; 0 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) & ~fix )",
+          "type": "text"
+        },
+        {
+          "id": "sorted",
+          "title": "Przenieś na dni robocze i posortuj",
+          "calculate": "Let ( [ ~l = {steps.items} ; ~n = ValueCount ( ~l ) ; ~f = {steps.free} ; ~w = {params.workdays} ] ; SortValues ( While ( [ ~i = 1 ; ~x = \"\" ; ~alt = \"\" ; ~neu = \"\" ] ; ~i ≤ ~n ; [ ~z = GetValue ( ~l ; ~i ) ; ~d = Left ( ~z ; 7 ) ; ~neu = If ( ~d = ~alt ; ~neu ; While ( [ ~t = GetAsNumber ( ~d ) ; ~k = 0 ] ; ~k < 30 and ( PatternCount ( ~f ; ¶ & ( ~t ) & \"|\" ) > 0 or PatternCount ( ~w ; Mod ( GetAsNumber ( ~t ) - 1 ; 7 ) + 1 ) = 0 ) ; [ ~t = ~t + 1 ; ~k = ~k + 1 ] ; Right ( \"0000000\" & ~t ; 7 ) ) ) ; ~alt = ~d ; ~x = ~x & ~neu & Middle ( ~z ; 8 ; 99 ) & ¶ ; ~i = ~i + 1 ] ; ~x ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "result",
+          "title": "Oblicz tydzień po tygodniu",
+          "calculate": "Let ( [ ~l = {steps.sorted} ; ~n = ValueCount ( ~l ) ; ~a = GetAsNumber ( {steps.start} ) ; ~b = GetAsNumber ( {steps.last} ) ; ~s0 = Round ( 100 * GetAsNumber ( {params.balance} ) ; 0 ) ; ~lim = - Abs ( Round ( 100 * GetAsNumber ( {params.limit} ) ; 0 ) ) ] ; While ( [ ~i = 1 ; ~von = ~a ; ~bis = ~a + 7 - ( Mod ( GetAsNumber ( ~a ) - 1 ; 7 ) + 1 ) ; ~in = 0 ; ~out = 0 ; ~s = ~s0 ; ~tief = ~s0 ; ~tt = ~a ; ~wt = ~s0 ; ~minus = If ( ~s0 < ~lim ; ~a ; \"\" ) ; ~x = \"\" ; ~ti = 0 ; ~to = 0 ] ; ~von ≤ ~b ; [ ~z = GetValue ( ~l ; ~i ) ; ~d = If ( ~i > ~n ; 9999999 ; GetAsNumber ( Left ( ~z ; 7 ) ) ) ; ~drin = ~d ≤ ~bis ; ~c = If ( ~drin ; GetAsNumber ( Middle ( ~z ; 9 ; 99 ) ) ; 0 ) ; ~next = If ( ~i < ~n ; GetAsNumber ( Left ( GetValue ( ~l ; ~i + 1 ) ; 7 ) ) ; 0 ) ; ~s = ~s + ~c ; ~in = ~in + Max ( ~c ; 0 ) ; ~out = ~out + Min ( ~c ; 0 ) ; ~ende = ~drin and ~next ≠ ~d ; ~tt = If ( ~ende and ~s < ~tief ; ~d ; ~tt ) ; ~tief = If ( ~ende ; Min ( ~tief ; ~s ) ; ~tief ) ; ~wt = If ( ~ende ; Min ( ~wt ; ~s ) ; ~wt ) ; ~minus = If ( IsEmpty ( ~minus ) and ~ende and ~s < ~lim ; ~d ; ~minus ) ; ~x = If ( ~drin ; ~x ; ~x & JSONSetElement ( \"{}\" ; [ \"week\" ; WeekOfYearFiscal ( GetAsDate ( ~von ) ; 2 ) ; JSONNumber ] ; [ \"from\" ; Let ( ~iso = GetAsDate ( ~von ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"to\" ; Let ( ~iso = GetAsDate ( ~bis ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"in\" ; ~in / 100 ; JSONNumber ] ; [ \"out\" ; ~out / 100 ; JSONNumber ] ; [ \"balance\" ; ~s / 100 ; JSONNumber ] ; [ \"lowest\" ; ~wt / 100 ; JSONNumber ] ) & \",\" ) ; ~ti = If ( ~drin ; ~ti ; ~ti + ~in ) ; ~to = If ( ~drin ; ~to ; ~to + ~out ) ; ~in = If ( ~drin ; ~in ; 0 ) ; ~out = If ( ~drin ; ~out ; 0 ) ; ~wt = If ( ~drin ; ~wt ; ~s ) ; ~von = If ( ~drin ; ~von ; ~bis + 1 ) ; ~bis = If ( ~drin ; ~bis ; ~bis + 7 ) ; ~i = If ( ~drin ; ~i + 1 ; ~i ) ] ; JSONSetElement ( \"{}\" ; [ \"start\" ; ~s0 / 100 ; JSONNumber ] ; [ \"end\" ; ~s / 100 ; JSONNumber ] ; [ \"in\" ; ~ti / 100 ; JSONNumber ] ; [ \"out\" ; ~to / 100 ; JSONNumber ] ; [ \"lowest\" ; ~tief / 100 ; JSONNumber ] ; [ \"lowestOn\" ; Let ( ~iso = GetAsDate ( ~tt ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"overdrawnOn\" ; If ( IsEmpty ( ~minus ) ; \"\" ; Let ( ~iso = GetAsDate ( ~minus ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ) ; JSONString ] ; [ \"later\" ; ~n - ~i + 1 ; JSONNumber ] ; [ \"weeks\" ; \"[\" & Left ( ~x ; Length ( ~x ) - 1 ) & \"]\" ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Bank.CashForecast\" ; Konto::Saldo ; $forderungen ; $verbindlichkeiten ; $festeKosten ; 12 )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "01c4a160ded5379d4e4ae0807c00cbc2d57e15545edc90268099f99a12262bb6"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-transferrun",
+      "name": "Custom.SEPA.TransferRun",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Plik przelewów z kontrolą wstępną",
+      "description": "Sprawdza każdą płatność, odkłada błędne z podaniem powodu, a resztę zapisuje jako plik SEPA dla Twojego banku. Data wykonania przesuwa się na dzień roboczy banku, a możliwe podwójne płatności są wskazywane.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "pain.001",
+        "credit-transfer"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "payments",
+          "type": "json",
+          "description": "Płatności: lista z name, iban, amount, na życzenie id, bic, remittance, reference i endToEndId",
+          "example": "[ { \"id\" : \"17\", \"name\" : \"Beispiel AG\", \"iban\" : \"DE02120300000000202051\", \"amount\" : 249.9, \"remittance\" : \"Rechnung 2027-118\" } ]"
+        },
+        {
+          "name": "debtor",
+          "type": "json",
+          "description": "Twoje konto: name, iban, na życzenie bic",
+          "example": "{ \"name\" : \"Muster GmbH\", \"iban\" : \"DE89370400440532013000\" }"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Data wykonania; puste: jak najszybciej"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ścieżka pliku; puste: XML tylko w wyniku"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zastąp istniejący plik"
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": false,
+          "default": "09",
+          "description": "Wersja pliku: 09 lub 03 dla starszych programów bankowych"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Dzień odniesienia; puste: dzisiaj"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ownraw",
+          "title": "Własny IBAN",
+          "calculate": "JSONGetElement ( {params.debtor} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "owncheck",
+          "title": "Sprawdź własne konto",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.ownraw"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "own",
+          "title": "Własny IBAN bez spacji",
+          "calculate": "JSONGetElement ( {steps.owncheck} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "ownbad",
+          "title": "Własne konto błędne?",
+          "calculate": "not JSONGetElement ( {steps.owncheck} ; \"valid\" ) or IsEmpty ( JSONGetElement ( {params.debtor} ; \"name\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "noown",
+          "title": "Przerwij bez prawidłowego własnego konta",
+          "fail": {
+            "code": "OWN_ACCOUNT",
+            "message": {
+              "template": "Brak nazwy lub numeru IBAN własnego konta albo są one nieprawidłowe."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ownbad"
+            }
+          }
+        },
+        {
+          "id": "there",
+          "title": "Czy jest tam już plik?",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.path"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "keep",
+          "title": "Przerwij, gdy plik już istnieje",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Pod tą ścieżką istnieje już plik: {params.path}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.there"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "wish",
+          "title": "Żądana data",
+          "calculate": "Let ( ~h = If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} ) ; Max ( ~h ; If ( IsEmpty ( {params.date} ) ; ~h ; {params.date} ) ) )",
+          "type": "date"
+        },
+        {
+          "id": "years",
+          "title": "Uwzględniane lata",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.wish} ) ) ; ~b = Year ( GetAsDate ( {steps.wish} + 14 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Bankowe dni świąteczne według lat",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Odczytaj dni świąteczne",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "DE"
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Bankowe dni świąteczne jako wiersze",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~m = Right ( ~t ; 5 ) ; ~x = Date ( Middle ( ~t ; 6 ; 2 ) ; Right ( ~t ; 2 ) ; Left ( ~t ; 4 ) ) ; ~w = Mod ( GetAsNumber ( ~x ) - 1 ; 7 ) + 1 ; ~ok = ~m = \"01-01\" or ~m = \"05-01\" or ~m = \"12-25\" or ~m = \"12-26\" or ( ~w = 5 and ~m > \"03-15\" and ~m < \"04-30\" ) or ( ~w = 1 and ~m > \"03-15\" and ~m < \"04-30\" ) ; ~r = ~r & If ( ~ok ; GetAsNumber ( ~x ) & \"|\" & ¶ ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Bankowe dni świąteczne do wyszukiwania",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "date",
+          "title": "Następny dzień roboczy banku",
+          "calculate": "GetAsDate ( While ( [ ~bd = {steps.wish} ; ~bn = 0 ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "list",
+          "title": "Lista płatności",
+          "calculate": "Let ( ~ar = {params.payments} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "checked",
+          "title": "Sprawdź każdą płatność",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "raw",
+              "title": "IBAN odbiorcy",
+              "calculate": "JSONGetElement ( {loop.item} ; \"iban\" )",
+              "type": "text"
+            },
+            {
+              "id": "iban",
+              "title": "Sprawdź IBAN",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.raw"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "reason",
+              "title": "Powody odrzucenia",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) ; ~i = {steps.iban} ] ; List ( If ( IsEmpty ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ) ; \"Brak nazwy.\" ; \"\" ) ; Case ( JSONGetElement ( ~i ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~i ; \"error\" ) = \"EMPTY\" ; \"Brak numeru IBAN.\" ; JSONGetElement ( ~i ; \"error\" ) = \"CHECKSUM\" ; \"Cyfry kontrolne numeru IBAN są nieprawidłowe.\" ; JSONGetElement ( ~i ; \"error\" ) = \"LENGTH\" ; \"IBAN ma nieprawidłową długość.\" ; JSONGetElement ( ~i ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"Kraj numeru IBAN jest nieznany.\" ; \"IBAN zawiera błędy.\" ) ; If ( JSONGetElement ( ~i ; \"valid\" ) and not JSONGetElement ( ~i ; \"sepa\" ) ; \"Kraj numeru IBAN nie należy do obszaru SEPA.\" ; \"\" ) ; If ( JSONGetElement ( ~i ; \"iban\" ) = {steps.own} ; \"To jest własne konto.\" ; \"\" ) ; If ( ~c < 1 ; \"Kwota musi być większa od 0.\" ; \"\" ) ; If ( not IsEmpty ( JSONGetElement ( ~e ; \"bic\" ) ) and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 8 and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 11 ; \"BIC jest nieprawidłowy.\" ; \"\" ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Przyjmij lub odrzuć płatność",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~x = Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~rf = JSONGetElement ( ~e ; \"reference\" ) ; ~ee = Left ( Filter ( JSONGetElement ( ~e ; \"endToEndId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?:().,- \" ) ; 35 ) ; ~o = JSONSetElement ( \"{}\" ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"creditor.name\" ; Left ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ; 70 ) ; JSONString ] ; [ \"creditor.iban\" ; JSONGetElement ( {steps.iban} ; \"iban\" ) ; JSONString ] ) ; ~o = If ( IsEmpty ( ~x ) ; ~o ; JSONSetElement ( ~o ; \"creditor.bic\" ; ~x ; JSONString ) ) ; ~o = If ( IsEmpty ( ~ee ) ; ~o ; JSONSetElement ( ~o ; \"endToEndId\" ; ~ee ; JSONString ) ) ; ~o = Case ( not IsEmpty ( ~rf ) ; JSONSetElement ( ~o ; \"reference\" ; ~rf ; JSONString ) ; IsEmpty ( JSONGetElement ( ~e ; \"remittance\" ) ) ; ~o ; JSONSetElement ( ~o ; \"remittance\" ; Left ( Substitute ( JSONGetElement ( ~e ; \"remittance\" ) ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ; 120 ) ; JSONString ) ) ] ; If ( IsEmpty ( {steps.reason} ) ; JSONSetElement ( \"{}\" ; \"pay\" ; ~o ; JSONObject ) ; JSONSetElement ( \"{}\" ; \"bad\" ; JSONSetElement ( \"{}\" ; [ \"index\" ; {loop.index} ; JSONNumber ] ; [ \"id\" ; JSONGetElement ( ~e ; \"id\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~e ; \"name\" ) ; JSONString ] ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"reason\" ; {steps.reason} ; JSONString ] ) ; JSONObject ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "sets",
+          "title": "Oddziel prawidłowe od błędnych",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~s = 0 ; ~k = 0 ; ~seen = ¶ ; ~dop = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"].pay\" ) ; ~q = JSONGetElement ( ~l ; \"[\" & ~i & \"].bad\" ) ; ~ok = Left ( ~p ; 1 ) = \"{\" ; ~c = If ( ~ok ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~p ; \"amount\" ) ) ; 0 ) ; 0 ) ; ~h = If ( ~ok ; JSONGetElement ( ~p ; \"creditor.iban\" ) & \"|\" & ~c & \"|\" & Substitute ( JSONGetElement ( ~p ; \"remittance\" ) & JSONGetElement ( ~p ; \"reference\" ) ; ¶ ; \" \" ) ; \"\" ) ; ~dop = If ( ~ok and Position ( ~seen ; ¶ & ~h & ¶ ; 1 ; 1 ) ; ~dop & ( ~i + 1 ) & ¶ ; ~dop ) ; ~seen = ~seen & ~h & ¶ ; ~g = If ( ~ok ; ~g & ~p & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~q & \",\" ) ; ~s = ~s + ~c ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"good\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"sum\" ; ~s / 100 ; JSONNumber ] ; [ \"count\" ; ~k ; JSONNumber ] ; [ \"twice\" ; ~dop ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "first",
+          "title": "Pierwszy powód odrzucenia",
+          "calculate": "Let ( ~s = {steps.sets} ; If ( JSONGetElement ( ~s ; \"count\" ) > 0 ; \"\" ; Let ( ~g = JSONGetElement ( ~s ; \"rejected[0].reason\" ) ; If ( IsEmpty ( ~g ) ; \"Lista jest pusta.\" ; Substitute ( ~g ; ¶ ; \" \" ) ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "nothing",
+          "title": "Przerwij, gdy nic nie zostaje",
+          "fail": {
+            "code": "NOTHING_TO_DO",
+            "message": {
+              "template": "Żadna płatność nie jest prawidłowa. Pierwszy powód: {steps.first}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.first"
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Identyfikator pliku",
+          "calculate": "\"GFM\" & Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( Get ( CurrentTimestamp ) ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; [ \"-\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"T\" ; \"\" ] ) & \"-\" & Left ( Get ( UUID ) ; 8 )",
+          "type": "text"
+        },
+        {
+          "id": "data",
+          "title": "Zestaw zlecenie",
+          "calculate": "Let ( ~d = {params.debtor} ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"debtor\" ; If ( IsEmpty ( JSONGetElement ( ~d ; \"bic\" ) ) ; JSONDeleteElement ( ~d ; \"bic\" ) ; ~d ) ; JSONObject ] ; [ \"debtor.iban\" ; {steps.own} ; JSONString ] ; [ \"executionDate\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"payments\" ; JSONGetElement ( {steps.sets} ; \"good\" ) ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Ustal wersję",
+          "calculate": "JSONSetElement ( \"{}\" ; \"version\" ; Right ( \"0\" & Filter ( Right ( {params.version} ; 2 ) ; \"0123456789\" ) ; 2 ) ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz plik SEPA",
+          "call": {
+            "provider": "gfm",
+            "function": "SEPA.CreditTransfer",
+            "arguments": [
+              {
+                "ref": "steps.data"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Zapisz plik",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "params.path"
+              },
+              {
+                "ref": "steps.xml"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~s = {steps.sets} ; ~o = JSONSetElement ( \"{}\" ; [ \"count\" ; JSONGetElement ( ~s ; \"count\" ) ; JSONNumber ] ; [ \"sum\" ; JSONGetElement ( ~s ; \"sum\" ) ; JSONNumber ] ; [ \"date\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"moved\" ; {steps.date} ≠ {steps.wish} ; JSONBoolean ] ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"rejected\" ; JSONGetElement ( ~s ; \"rejected\" ) ; JSONArray ] ; [ \"twice\" ; Substitute ( JSONGetElement ( ~s ; \"twice\" ) ; ¶ ; \" \" ) ; JSONString ] ; [ \"path\" ; {params.path} ; JSONString ] ) ] ; If ( IsEmpty ( {params.path} ) ; JSONSetElement ( ~o ; \"xml\" ; {steps.xml} ; JSONString ) ; ~o ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.TransferRun\" ; $zahlungen ; $meinKonto ; \"\" ; \"/Users/erika/Documents/Überweisungen.xml\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "97ee3f669923620e4545cd8c10ddf6aa63fa0943b78337f43a1ce7d5c66c7b89"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-debitrun",
+      "name": "Custom.SEPA.DebitRun",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Plik poleceń zapłaty z kontrolą terminów",
+      "description": "Sprawdza identyfikator wierzyciela, mandaty i numery IBAN, odkłada błędy z podaniem powodu, a resztę zapisuje jako plik poleceń zapłaty SEPA. Rozpoznaje pierwsze i kolejne pobrania i zachowuje wyprzedzenie wymagane przez bank.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "pain.008",
+        "direct-debit"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "debits",
+          "type": "json",
+          "description": "Polecenia zapłaty: lista z name, iban, amount, mandateId, mandateDate (RRRR-MM-DD), na życzenie lastUsed (ostatnie pobranie), sequence, id, bic, remittance i endToEndId",
+          "example": "[ { \"id\" : \"17\", \"name\" : \"Erika Mustermann\", \"iban\" : \"AT611904300234573201\", \"amount\" : 49.9, \"mandateId\" : \"M-001\", \"mandateDate\" : \"2025-01-15\", \"lastUsed\" : \"2026-12-01\", \"remittance\" : \"Beitrag Januar\" } ]"
+        },
+        {
+          "name": "creditor",
+          "type": "json",
+          "description": "Twoje konto: name, iban, creditorId (identyfikator wierzyciela), na życzenie bic",
+          "example": "{ \"name\" : \"Muster GmbH\", \"iban\" : \"DE89370400440532013000\", \"creditorId\" : \"DE98ZZZ09999999999\" }"
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Termin pobrania; puste: jak najszybciej"
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Ścieżka pliku; puste: XML tylko w wyniku"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "zastąp istniejący plik"
+        },
+        {
+          "name": "lead",
+          "type": "number",
+          "required": false,
+          "default": 1,
+          "description": "Wyprzedzenie wymagane przez Twój bank w dniach roboczych banku"
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "required": false,
+          "default": "CORE",
+          "description": "CORE dla podstawowych poleceń zapłaty, B2B dla firmowych"
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": false,
+          "default": "08",
+          "description": "Wersja pliku: 08 lub 02 dla starszych programów bankowych"
+        },
+        {
+          "name": "today",
+          "type": "date",
+          "required": false,
+          "default": "",
+          "description": "Dzień odniesienia; puste: dzisiaj"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ownraw",
+          "title": "Własny IBAN",
+          "calculate": "JSONGetElement ( {params.creditor} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "owncheck",
+          "title": "Sprawdź własne konto",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.ownraw"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "own",
+          "title": "Własny IBAN bez spacji",
+          "calculate": "JSONGetElement ( {steps.owncheck} ; \"iban\" )",
+          "type": "text"
+        },
+        {
+          "id": "ownbad",
+          "title": "Własne konto błędne?",
+          "calculate": "not JSONGetElement ( {steps.owncheck} ; \"valid\" ) or IsEmpty ( JSONGetElement ( {params.creditor} ; \"name\" ) )",
+          "type": "boolean"
+        },
+        {
+          "id": "noown",
+          "title": "Przerwij bez prawidłowego własnego konta",
+          "fail": {
+            "code": "OWN_ACCOUNT",
+            "message": {
+              "template": "Brak nazwy lub numeru IBAN własnego konta albo są one nieprawidłowe."
+            }
+          },
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ownbad"
+            }
+          }
+        },
+        {
+          "id": "idraw",
+          "title": "Identyfikator wierzyciela",
+          "calculate": "JSONGetElement ( {params.creditor} ; \"creditorId\" )",
+          "type": "text"
+        },
+        {
+          "id": "idok",
+          "title": "Sprawdź identyfikator wierzyciela",
+          "call": {
+            "provider": "gfm",
+            "function": "Payment.Validate",
+            "arguments": [
+              "creditorId",
+              {
+                "ref": "steps.idraw"
+              }
+            ]
+          },
+          "type": "boolean"
+        },
+        {
+          "id": "noid",
+          "title": "Przerwij bez prawidłowego identyfikatora wierzyciela",
+          "fail": {
+            "code": "CREDITOR_ID",
+            "message": {
+              "template": "Brak identyfikatora wierzyciela albo jest on nieprawidłowy."
+            }
+          },
+          "when": {
+            "not": {
+              "op": "isTrue",
+              "left": {
+                "ref": "steps.idok"
+              }
+            }
+          }
+        },
+        {
+          "id": "there",
+          "title": "Czy jest tam już plik?",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Exists",
+            "arguments": [
+              {
+                "ref": "params.path"
+              }
+            ]
+          },
+          "type": "boolean",
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "keep",
+          "title": "Przerwij, gdy plik już istnieje",
+          "fail": {
+            "code": "FILE_EXISTS",
+            "message": {
+              "template": "Pod tą ścieżką istnieje już plik: {params.path}"
+            }
+          },
+          "when": {
+            "and": [
+              {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.there"
+                }
+              },
+              {
+                "not": {
+                  "op": "isTrue",
+                  "left": {
+                    "ref": "params.replace"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "today",
+          "title": "Dzisiaj",
+          "calculate": "If ( IsEmpty ( {params.today} ) ; Get ( CurrentDate ) ; {params.today} )",
+          "type": "date"
+        },
+        {
+          "id": "wish",
+          "title": "Żądany termin pobrania",
+          "calculate": "If ( IsEmpty ( {params.date} ) ; {steps.today} ; {params.date} )",
+          "type": "date"
+        },
+        {
+          "id": "years",
+          "title": "Uwzględniane lata",
+          "calculate": "Let ( [ ~a = Year ( GetAsDate ( {steps.today} ) ) ; ~b = Year ( GetAsDate ( Max ( {steps.today} ; {steps.wish} ) + 60 ) ) ] ; While ( [ ~i = ~a ; ~r = \"\" ] ; ~i ≤ ~b ; [ ~r = List ( ~r ; ~i ) ; ~i = ~i + 1 ] ; ~r ) )",
+          "type": "list"
+        },
+        {
+          "id": "yearly",
+          "title": "Bankowe dni świąteczne według lat",
+          "forEach": {
+            "ref": "steps.years"
+          },
+          "steps": [
+            {
+              "id": "holidays",
+              "title": "Odczytaj dni świąteczne",
+              "call": {
+                "provider": "gfm",
+                "function": "Date.Holidays",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  },
+                  "DE"
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "lines",
+              "title": "Bankowe dni świąteczne jako wiersze",
+              "calculate": "Let ( [ ~j = {steps.holidays} ; ~n = Let ( ~z = ~j ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~t = JSONGetElement ( ~j ; \"[\" & ~i & \"].date\" ) ; ~m = Right ( ~t ; 5 ) ; ~x = Date ( Middle ( ~t ; 6 ; 2 ) ; Right ( ~t ; 2 ) ; Left ( ~t ; 4 ) ) ; ~w = Mod ( GetAsNumber ( ~x ) - 1 ; 7 ) + 1 ; ~ok = ~m = \"01-01\" or ~m = \"05-01\" or ~m = \"12-25\" or ~m = \"12-26\" or ( ~w = 5 and ~m > \"03-15\" and ~m < \"04-30\" ) or ( ~w = 1 and ~m > \"03-15\" and ~m < \"04-30\" ) ; ~r = ~r & If ( ~ok ; GetAsNumber ( ~x ) & \"|\" & ¶ ; \"\" ) ; ~i = ~i + 1 ] ; ~r ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.lines"
+          },
+          "type": "list"
+        },
+        {
+          "id": "free",
+          "title": "Bankowe dni świąteczne do wyszukiwania",
+          "calculate": "¶ & {steps.yearly} & ¶",
+          "type": "text"
+        },
+        {
+          "id": "earliest",
+          "title": "Najwcześniejszy termin pobrania",
+          "calculate": "GetAsDate ( While ( [ ~bd = {steps.today} ; ~bn = Max ( 0 ; Min ( 30 ; Int ( {params.lead} ) ) ) ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "date",
+          "title": "Termin pobrania w dniu roboczym banku",
+          "calculate": "GetAsDate ( While ( [ ~bd = Max ( {steps.wish} ; {steps.earliest} ) ; ~bn = 0 ; ~bl = {steps.free} ; ~bk = 0 ] ; ~bk < 400 and ( ~bn > 0 or not ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ) ; [ ~bn = ~bn - ( Mod ( GetAsNumber ( ~bd ) - 1 ; 7 ) + 1 < 6 and not ( PatternCount ( ~bl ; ¶ & ( GetAsNumber ( ~bd ) ) & \"|\" ) > 0 ) ) ; ~bd = ~bd + 1 ; ~bk = ~bk + 1 ] ; ~bd ) )",
+          "type": "date"
+        },
+        {
+          "id": "list",
+          "title": "Lista poleceń zapłaty",
+          "calculate": "Let ( ~ar = {params.debits} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "checked",
+          "title": "Sprawdź każde polecenie zapłaty",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "raw",
+              "title": "IBAN płatnika",
+              "calculate": "JSONGetElement ( {loop.item} ; \"iban\" )",
+              "type": "text"
+            },
+            {
+              "id": "iban",
+              "title": "Sprawdź IBAN",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.raw"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "signed",
+              "title": "Data podpisu",
+              "calculate": "Let ( ~d = JSONGetElement ( {loop.item} ; \"mandateDate\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+              "type": "date"
+            },
+            {
+              "id": "used",
+              "title": "Ostatnie pobranie",
+              "calculate": "Let ( ~d = JSONGetElement ( {loop.item} ; \"lastUsed\" ) ; If ( Length ( ~d ) < 10 ; \"\" ; Date ( GetAsNumber ( Middle ( ~d ; 6 ; 2 ) ) ; GetAsNumber ( Middle ( ~d ; 9 ; 2 ) ) ; GetAsNumber ( Left ( ~d ; 4 ) ) ) ) )",
+              "type": "date"
+            },
+            {
+              "id": "reason",
+              "title": "Powody odrzucenia",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~c = Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) ; ~i = {steps.iban} ] ; List ( If ( IsEmpty ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ) ; \"Brak nazwy.\" ; \"\" ) ; Case ( JSONGetElement ( ~i ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~i ; \"error\" ) = \"EMPTY\" ; \"Brak numeru IBAN.\" ; JSONGetElement ( ~i ; \"error\" ) = \"CHECKSUM\" ; \"Cyfry kontrolne numeru IBAN są nieprawidłowe.\" ; JSONGetElement ( ~i ; \"error\" ) = \"LENGTH\" ; \"IBAN ma nieprawidłową długość.\" ; JSONGetElement ( ~i ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"Kraj numeru IBAN jest nieznany.\" ; \"IBAN zawiera błędy.\" ) ; If ( JSONGetElement ( ~i ; \"valid\" ) and not JSONGetElement ( ~i ; \"sepa\" ) ; \"Kraj numeru IBAN nie należy do obszaru SEPA.\" ; \"\" ) ; If ( JSONGetElement ( ~i ; \"iban\" ) = {steps.own} ; \"To jest własne konto.\" ; \"\" ) ; If ( ~c < 1 ; \"Kwota musi być większa od 0.\" ; \"\" ) ; If ( not IsEmpty ( JSONGetElement ( ~e ; \"bic\" ) ) and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 8 and Length ( Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ) ≠ 11 ; \"BIC jest nieprawidłowy.\" ; \"\" ); If ( IsEmpty ( JSONGetElement ( ~e ; \"mandateId\" ) ) ; \"Brak referencji mandatu.\" ; If ( not Exact ( Filter ( JSONGetElement ( ~e ; \"mandateId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?/:().,' -\" ) ; JSONGetElement ( ~e ; \"mandateId\" ) ) or Length ( JSONGetElement ( ~e ; \"mandateId\" ) ) > 35 ; \"Referencja mandatu jest za długa lub zawiera niedozwolone znaki.\" ; \"\" ) ) ; If ( IsEmpty ( {steps.signed} ) ; \"Brak daty podpisu.\" ; If ( {steps.signed} > {steps.today} ; \"Data podpisu przypada w przyszłości.\" ; \"\" ) ) ; If ( not IsEmpty ( {steps.signed} ) and Date ( Month ( Max ( {steps.signed} ; {steps.used} ) ) + 36 ; Day ( Max ( {steps.signed} ; {steps.used} ) ) ; Year ( Max ( {steps.signed} ; {steps.used} ) ) ) < {steps.date} ; \"Mandat wygasł: nie był używany przez 36 miesięcy.\" ; \"\" ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "entry",
+              "title": "Przyjmij lub odrzuć polecenie zapłaty",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~x = Upper ( Substitute ( JSONGetElement ( ~e ; \"bic\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~sq = Upper ( JSONGetElement ( ~e ; \"sequence\" ) ) ; ~ee = Left ( Filter ( JSONGetElement ( ~e ; \"endToEndId\" ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+?:().,- \" ) ; 35 ) ; ~o = JSONSetElement ( \"{}\" ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"debtor.name\" ; Left ( Trim ( JSONGetElement ( ~e ; \"name\" ) ) ; 70 ) ; JSONString ] ; [ \"debtor.iban\" ; JSONGetElement ( {steps.iban} ; \"iban\" ) ; JSONString ] ; [ \"mandateId\" ; JSONGetElement ( ~e ; \"mandateId\" ) ; JSONString ] ; [ \"mandateDate\" ; JSONGetElement ( ~e ; \"mandateDate\" ) ; JSONString ] ; [ \"sequenceType\" ; Case ( not IsEmpty ( FilterValues ( ~sq ; List ( \"FRST\" ; \"RCUR\" ; \"OOFF\" ; \"FNAL\" ) ) ) ; ~sq ; IsEmpty ( {steps.used} ) ; \"FRST\" ; \"RCUR\" ) ; JSONString ] ) ; ~o = If ( IsEmpty ( ~x ) ; ~o ; JSONSetElement ( ~o ; \"debtor.bic\" ; ~x ; JSONString ) ) ; ~o = If ( IsEmpty ( ~ee ) ; ~o ; JSONSetElement ( ~o ; \"endToEndId\" ; ~ee ; JSONString ) ) ; ~o = If ( IsEmpty ( JSONGetElement ( ~e ; \"remittance\" ) ) ; ~o ; JSONSetElement ( ~o ; \"remittance\" ; Left ( Substitute ( JSONGetElement ( ~e ; \"remittance\" ) ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ; 120 ) ; JSONString ) ) ] ; If ( IsEmpty ( {steps.reason} ) ; JSONSetElement ( \"{}\" ; \"pay\" ; ~o ; JSONObject ) ; JSONSetElement ( \"{}\" ; \"bad\" ; JSONSetElement ( \"{}\" ; [ \"index\" ; {loop.index} ; JSONNumber ] ; [ \"id\" ; JSONGetElement ( ~e ; \"id\" ) ; JSONString ] ; [ \"name\" ; JSONGetElement ( ~e ; \"name\" ) ; JSONString ] ; [ \"amount\" ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~e ; \"amount\" ) ) ; 0 ) / 100 ; JSONNumber ] ; [ \"reason\" ; {steps.reason} ; JSONString ] ) ; JSONObject ) ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "sets",
+          "title": "Oddziel prawidłowe od błędnych",
+          "calculate": "Let ( [ ~l = {steps.checked} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ] ; While ( [ ~i = 0 ; ~g = \"\" ; ~b = \"\" ; ~s = 0 ; ~k = 0 ; ~seen = ¶ ; ~dop = \"\" ] ; ~i < ~n ; [ ~p = JSONGetElement ( ~l ; \"[\" & ~i & \"].pay\" ) ; ~q = JSONGetElement ( ~l ; \"[\" & ~i & \"].bad\" ) ; ~ok = Left ( ~p ; 1 ) = \"{\" ; ~c = If ( ~ok ; Round ( 100 * GetAsNumber ( JSONGetElement ( ~p ; \"amount\" ) ) ; 0 ) ; 0 ) ; ~h = If ( ~ok ; JSONGetElement ( ~p ; \"debtor.iban\" ) & \"|\" & ~c & \"|\" & Substitute ( JSONGetElement ( ~p ; \"remittance\" ) & JSONGetElement ( ~p ; \"reference\" ) ; ¶ ; \" \" ) ; \"\" ) ; ~dop = If ( ~ok and Position ( ~seen ; ¶ & ~h & ¶ ; 1 ; 1 ) ; ~dop & ( ~i + 1 ) & ¶ ; ~dop ) ; ~seen = ~seen & ~h & ¶ ; ~g = If ( ~ok ; ~g & ~p & \",\" ; ~g ) ; ~b = If ( ~ok ; ~b ; ~b & ~q & \",\" ) ; ~s = ~s + ~c ; ~k = ~k + ~ok ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"good\" ; \"[\" & Left ( ~g ; Length ( ~g ) - 1 ) & \"]\" ; JSONArray ] ; [ \"rejected\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ; [ \"sum\" ; ~s / 100 ; JSONNumber ] ; [ \"count\" ; ~k ; JSONNumber ] ; [ \"twice\" ; ~dop ; JSONString ] ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "first",
+          "title": "Pierwszy powód odrzucenia",
+          "calculate": "Let ( ~s = {steps.sets} ; If ( JSONGetElement ( ~s ; \"count\" ) > 0 ; \"\" ; Let ( ~g = JSONGetElement ( ~s ; \"rejected[0].reason\" ) ; If ( IsEmpty ( ~g ) ; \"Lista jest pusta.\" ; Substitute ( ~g ; ¶ ; \" \" ) ) ) ) )",
+          "type": "text"
+        },
+        {
+          "id": "nothing",
+          "title": "Przerwij, gdy nic nie zostaje",
+          "fail": {
+            "code": "NOTHING_TO_DO",
+            "message": {
+              "template": "Żadna płatność nie jest prawidłowa. Pierwszy powód: {steps.first}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.first"
+            }
+          }
+        },
+        {
+          "id": "message",
+          "title": "Identyfikator pliku",
+          "calculate": "\"GFM\" & Substitute ( Let ( [ ~isz = Int ( GetAsNumber ( Get ( CurrentTimestamp ) ) ) ; ~ist = Mod ( ~isz ; 86400 ) ] ; Let ( ~iso = GetAsDate ( Div ( ~isz ; 86400 ) + 1 ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) & \"T\" & Right ( \"0\" & Div ( ~ist ; 3600 ) ; 2 ) & \":\" & Right ( \"0\" & Div ( Mod ( ~ist ; 3600 ) ; 60 ) ; 2 ) & \":\" & Right ( \"0\" & Mod ( ~ist ; 60 ) ; 2 ) ) ; [ \"-\" ; \"\" ] ; [ \":\" ; \"\" ] ; [ \"T\" ; \"\" ] ) & \"-\" & Left ( Get ( UUID ) ; 8 )",
+          "type": "text"
+        },
+        {
+          "id": "data",
+          "title": "Zestaw zlecenie",
+          "calculate": "Let ( ~d = {params.creditor} ; JSONSetElement ( \"{}\" ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"creditor\" ; If ( IsEmpty ( JSONGetElement ( ~d ; \"bic\" ) ) ; JSONDeleteElement ( ~d ; \"bic\" ) ; ~d ) ; JSONObject ] ; [ \"creditor.iban\" ; {steps.own} ; JSONString ] ; [ \"collectionDate\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"localInstrument\" ; If ( {params.type} = \"B2B\" ; \"B2B\" ; \"CORE\" ) ; JSONString ] ; [ \"debits\" ; JSONGetElement ( {steps.sets} ; \"good\" ) ; JSONArray ] ) )",
+          "type": "json"
+        },
+        {
+          "id": "options",
+          "title": "Ustal wersję",
+          "calculate": "JSONSetElement ( \"{}\" ; \"version\" ; Right ( \"0\" & Filter ( Right ( {params.version} ; 2 ) ; \"0123456789\" ) ; 2 ) ; JSONString )",
+          "type": "json"
+        },
+        {
+          "id": "xml",
+          "title": "Utwórz plik SEPA",
+          "call": {
+            "provider": "gfm",
+            "function": "SEPA.DirectDebit",
+            "arguments": [
+              {
+                "ref": "steps.data"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "text"
+        },
+        {
+          "id": "write",
+          "title": "Zapisz plik",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Write",
+            "arguments": [
+              {
+                "ref": "params.path"
+              },
+              {
+                "ref": "steps.xml"
+              }
+            ]
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "params.path"
+            }
+          }
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~s = {steps.sets} ; ~o = JSONSetElement ( \"{}\" ; [ \"count\" ; JSONGetElement ( ~s ; \"count\" ) ; JSONNumber ] ; [ \"sum\" ; JSONGetElement ( ~s ; \"sum\" ) ; JSONNumber ] ; [ \"date\" ; Let ( ~iso = GetAsDate ( {steps.date} ) ; Year ( ~iso ) & \"-\" & Right ( \"0\" & Month ( ~iso ) ; 2 ) & \"-\" & Right ( \"0\" & Day ( ~iso ) ; 2 ) ) ; JSONString ] ; [ \"moved\" ; {steps.date} ≠ {steps.wish} ; JSONBoolean ] ; [ \"messageId\" ; {steps.message} ; JSONString ] ; [ \"rejected\" ; JSONGetElement ( ~s ; \"rejected\" ) ; JSONArray ] ; [ \"twice\" ; Substitute ( JSONGetElement ( ~s ; \"twice\" ) ; ¶ ; \" \" ) ; JSONString ] ; [ \"path\" ; {params.path} ; JSONString ] ) ] ; If ( IsEmpty ( {params.path} ) ; JSONSetElement ( ~o ; \"xml\" ; {steps.xml} ; JSONString ) ; ~o ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.DebitRun\" ; $lastschriften ; $meinKonto ; Date ( 2 ; 1 ; 2027 ) ; \"/Users/erika/Documents/Lastschriften.xml\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "7a88d2213d8ae2ac3c61c62cc049029089d7a8836e289ca6eff9cffb3998e3d8"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-checkmasterdata",
+      "name": "Custom.SEPA.CheckMasterData",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Sprawdź zapisane dane bankowe",
+      "description": "Sprawdza wszystkie numery IBAN i BIC w tabeli, podaje każdy błąd z powodem i pokazuje numery IBAN, które występują w kilku rekordach. Jeśli gFM Core zna kody banków Bundesbanku, workflow proponuje brakujące BIC.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "iban",
+        "bic",
+        "master-data"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "table",
+          "type": "text",
+          "description": "Wystąpienie tabeli z danymi bankowymi"
+        },
+        {
+          "name": "columns",
+          "type": "json",
+          "description": "Nazwy Twoich pól: id, iban i na życzenie bic",
+          "example": "{ \"id\" : \"ID\", \"iban\" : \"IBAN\", \"bic\" : \"BIC\" }"
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": false,
+          "default": 2000,
+          "description": "najwyżej tyle rekordów na wywołanie, do 4000"
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "description": "tyle rekordów pomiń, dla następnej porcji"
+        }
+      ],
+      "steps": [
+        {
+          "id": "query",
+          "title": "Przygotuj zapytanie",
+          "calculate": "Let ( [ ~c = {params.columns} ; ~b = JSONGetElement ( ~c ; \"bic\" ) ; ~i = \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"iban\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" ; ~k = \"\\\"\" & Substitute ( JSONGetElement ( ~c ; \"id\" ) ; \"\\\"\" ; \"\" ) & \"\\\"\" ] ; \"SELECT \" & ~k & \", \" & ~i & \", \" & If ( IsEmpty ( ~b ) ; \"''\" ; \"\\\"\" & Substitute ( ~b ; \"\\\"\" ; \"\" ) & \"\\\"\" ) & \" FROM \" & \"\\\"\" & Substitute ( {params.table} ; \"\\\"\" ; \"\" ) & \"\\\"\" & \" ORDER BY \" & ~k & \" OFFSET \" & Max ( 0 ; Int ( {params.offset} ) ) & \" ROWS FETCH FIRST \" & Max ( 1 ; Min ( 4000 ; Int ( {params.limit} ) ) ) & \" ROWS ONLY\" )",
+          "type": "text"
+        },
+        {
+          "id": "rows",
+          "title": "Odczytaj dane bankowe",
+          "call": {
+            "provider": "filemaker",
+            "function": "ExecuteSQL",
+            "arguments": [
+              {
+                "ref": "steps.query"
+              },
+              "\t",
+              "\r"
+            ]
+          },
+          "type": "text",
+          "onError": {
+            "value": "?"
+          }
+        },
+        {
+          "id": "rows_bad",
+          "title": "Przerwij, gdy tabela lub pole się nie zgadza",
+          "fail": {
+            "code": "SQL_ERROR",
+            "message": {
+              "template": "Zapytanie nie jest możliwe. Sprawdź tabelę, nazwy i typy pól: {steps.query}"
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.rows"
+            },
+            "right": "?"
+          }
+        },
+        {
+          "id": "ibans",
+          "title": "Każdy IBAN raz",
+          "calculate": "Let ( [ ~l = {steps.rows} ; ~n = If ( IsEmpty ( ~l ) ; 0 ; ValueCount ( ~l ) ) ] ; While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~x = Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~r = ~r & If ( IsEmpty ( ~x ) ; \"\" ; ~x & ¶ ) ; ~i = ~i + 1 ] ; UniqueValues ( ~r ) ) )",
+          "type": "list"
+        },
+        {
+          "id": "checks",
+          "title": "Sprawdź każdy IBAN",
+          "forEach": {
+            "ref": "steps.ibans"
+          },
+          "steps": [
+            {
+              "id": "check",
+              "title": "Sprawdź IBAN",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "loop.item"
+                  }
+                ]
+              },
+              "type": "json"
+            },
+            {
+              "id": "line",
+              "title": "Zapamiętaj wynik",
+              "calculate": "{loop.item} & \"|\" & JSONGetElement ( {steps.check} ; \"error\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"formatted\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"bank.bic\" ) & \"|\" & JSONGetElement ( {steps.check} ; \"bank.name\" ) & \"|\" & GetAsBoolean ( JSONGetElement ( {steps.check} ; \"bank.deleted\" ) )",
+              "type": "text"
+            }
+          ],
+          "collect": {
+            "ref": "steps.line"
+          },
+          "type": "list"
+        },
+        {
+          "id": "result",
+          "title": "Porównaj rekordy",
+          "calculate": "Let ( [ ~l = {steps.rows} ; ~n = If ( IsEmpty ( ~l ) ; 0 ; ValueCount ( ~l ) ) ; ~c = ¶ & {steps.checks} & ¶ ; ~alle = ¶ & While ( [ ~i = 1 ; ~r = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~r = ~r & Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) & ¶ & ¶ ; ~i = ~i + 1 ] ; ~r ) ] ; While ( [ ~i = 1 ; ~p = \"\" ; ~e = 0 ; ~g = 0 ; ~m = \"\" ; ~b = \"\" ] ; ~i ≤ ~n ; [ ~z = Substitute ( GetValue ( ~l ; ~i ) ; Char ( 9 ) ; ¶ ) ; ~k = GetValue ( ~z ; 1 ) ; ~x = Upper ( Substitute ( GetValue ( ~z ; 2 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~y = Upper ( Substitute ( GetValue ( ~z ; 3 ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~po = If ( IsEmpty ( ~x ) ; 0 ; Position ( ~c ; ¶ & ~x & \"|\" ; 1 ; 1 ) ) ; ~q = If ( ~po = 0 ; \"\" ; Substitute ( Middle ( ~c ; ~po + 1 ; Position ( ~c ; ¶ ; ~po + 1 ; 1 ) - ~po - 1 ) ; \"|\" ; ¶ ) ) ; ~f = GetValue ( ~q ; 2 ) ; ~bb = GetValue ( ~q ; 4 ) ; ~bf = not IsEmpty ( ~y ) and ( ( Length ( ~y ) ≠ 8 and Length ( ~y ) ≠ 11 ) or Filter ( Left ( ~y ; 6 ) ; \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\" ) ≠ Left ( ~y ; 6 ) ) ; ~grund = Case ( IsEmpty ( ~x ) ; \"\" ; List ( Case ( ~f = \"\" ; \"\" ; ~f = \"EMPTY\" ; \"Brak numeru IBAN.\" ; ~f = \"CHECKSUM\" ; \"Cyfry kontrolne numeru IBAN są nieprawidłowe.\" ; ~f = \"LENGTH\" ; \"IBAN ma nieprawidłową długość.\" ; ~f = \"COUNTRY_UNKNOWN\" ; \"Kraj numeru IBAN jest nieznany.\" ; \"IBAN zawiera błędy.\" ) ; Case ( ~bf ; \"BIC jest nieprawidłowy.\" ; not IsEmpty ( ~y ) and IsEmpty ( ~f ) and Middle ( ~y ; 5 ; 2 ) ≠ Left ( ~x ; 2 ) ; \"BIC i IBAN należą do różnych krajów.\" ; \"\" ) ; If ( GetValue ( ~q ; 6 ) = 1 ; \"Kod banku już nie istnieje.\" ; \"\" ) ) ) ; ~e = ~e + IsEmpty ( ~x ) ; ~g = ~g + ( not IsEmpty ( ~x ) and IsEmpty ( ~grund ) ) ; ~p = ~p & If ( IsEmpty ( ~grund ) ; \"\" ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"iban\" ; ~x ; JSONString ] ; [ \"bic\" ; ~y ; JSONString ] ; [ \"reason\" ; ~grund ; JSONString ] ) & \",\" ) ; ~m = ~m & If ( not IsEmpty ( ~x ) and PatternCount ( ~alle ; ¶ & ~x & ¶ ) > 1 ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"iban\" ; ~x ; JSONString ] ) & \",\" ; \"\" ) ; ~b = ~b & If ( IsEmpty ( ~y ) and not IsEmpty ( ~bb ) ; JSONSetElement ( \"{}\" ; [ \"id\" ; ~k ; JSONString ] ; [ \"bic\" ; ~bb ; JSONString ] ; [ \"bank\" ; GetValue ( ~q ; 5 ) ; JSONString ] ) & \",\" ; \"\" ) ; ~i = ~i + 1 ] ; JSONSetElement ( \"{}\" ; [ \"checked\" ; ~n ; JSONNumber ] ; [ \"good\" ; ~g ; JSONNumber ] ; [ \"empty\" ; ~e ; JSONNumber ] ; [ \"next\" ; If ( ~n < Max ( 1 ; Min ( 4000 ; Int ( {params.limit} ) ) ) ; 0 ; Max ( 0 ; Int ( {params.offset} ) ) + ~n ) ; JSONNumber ] ; [ \"problems\" ; \"[\" & Left ( ~p ; Length ( ~p ) - 1 ) & \"]\" ; JSONArray ] ; [ \"shared\" ; \"[\" & Left ( ~m ; Length ( ~m ) - 1 ) & \"]\" ; JSONArray ] ; [ \"missingBics\" ; \"[\" & Left ( ~b ; Length ( ~b ) - 1 ) & \"]\" ; JSONArray ] ) ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "JSONGetElement ( GFM ( \"Custom.SEPA.CheckMasterData\" ; \"Kunden\" ; $felder ) ; \"problems\" )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "aff4f4e7c2ec248d8d9b4dbb7b2a11a64981cf7b0f93a4ca1aa79ec758566dc7"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-convertoldaccounts",
+      "name": "Custom.SEPA.ConvertOldAccounts",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Przelicz stare numery kont",
+      "description": "Tworzy IBAN z kodu banku i numeru konta, sprawdza każdy wynik i podaje bank, jeśli jest znany. To, czego nie da się przeliczyć, jest na liście z podaniem powodu.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "iban",
+        "migration"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "accounts",
+          "type": "json",
+          "description": "Konta: lista z bankCode i account, na życzenie id i country",
+          "example": "[ { \"id\" : \"17\", \"bankCode\" : \"37040044\", \"account\" : \"532013000\" } ]"
+        },
+        {
+          "name": "country",
+          "type": "text",
+          "required": false,
+          "default": "DE",
+          "description": "Kraj, jeśli wpis go nie podaje"
+        }
+      ],
+      "steps": [
+        {
+          "id": "list",
+          "title": "Lista kont",
+          "calculate": "Let ( ~ar = {params.accounts} ; If ( Left ( ~ar ; 1 ) = \"[\" ; ~ar ; \"[]\" ) )",
+          "type": "json"
+        },
+        {
+          "id": "accounts",
+          "title": "Przelicz każde konto",
+          "forEach": {
+            "ref": "steps.list"
+          },
+          "steps": [
+            {
+              "id": "parts",
+              "title": "Dane konta",
+              "calculate": "Let ( [ ~e = {loop.item} ; ~l = Upper ( Trim ( JSONGetElement ( ~e ; \"country\" ) ) ) ] ; If ( IsEmpty ( ~l ) ; Upper ( Trim ( {params.country} ) ) ; ~l ) & \"|\" & Upper ( Substitute ( JSONGetElement ( ~e ; \"bankCode\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) & \"|\" & Upper ( Substitute ( JSONGetElement ( ~e ; \"account\" ) ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) )",
+              "type": "text"
+            },
+            {
+              "id": "land",
+              "title": "Kraj",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 1 )",
+              "type": "text"
+            },
+            {
+              "id": "bankcode",
+              "title": "Kod banku",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 2 )",
+              "type": "text"
+            },
+            {
+              "id": "account",
+              "title": "Numer konta",
+              "calculate": "GetValue ( Substitute ( {steps.parts} ; \"|\" ; ¶ ) ; 3 )",
+              "type": "text"
+            },
+            {
+              "id": "fits",
+              "title": "Długość prawidłowa?",
+              "calculate": "Let ( [ ~d = {steps.land} ; ~b = Length ( {steps.bankcode} ) ; ~k = {steps.account} ] ; ~b > 0 and not IsEmpty ( Substitute ( ~k ; \"0\" ; \"\" ) ) and Case ( ~d = \"DE\" ; ~b = 8 and Length ( ~k ) ≤ 10 ; ~d = \"AT\" ; ~b = 5 and Length ( ~k ) ≤ 11 ; ~d = \"CH\" or ~d = \"LI\" ; ~b ≤ 5 and Length ( ~k ) ≤ 12 ; True ) )",
+              "type": "boolean"
+            },
+            {
+              "id": "iban",
+              "title": "Utwórz IBAN",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Create",
+                "arguments": [
+                  {
+                    "ref": "steps.land"
+                  },
+                  {
+                    "ref": "steps.bankcode"
+                  },
+                  {
+                    "ref": "steps.account"
+                  }
+                ]
+              },
+              "type": "text",
+              "when": {
+                "op": "isTrue",
+                "left": {
+                  "ref": "steps.fits"
+                }
+              },
+              "onError": {
+                "value": ""
+              }
+            },
+            {
+              "id": "check",
+              "title": "Sprawdź IBAN i znajdź bank",
+              "call": {
+                "provider": "gfm",
+                "function": "IBAN.Check",
+                "arguments": [
+                  {
+                    "ref": "steps.iban"
+                  }
+                ]
+              },
+              "type": "json",
+              "when": {
+                "op": "isNotEmpty",
+                "left": {
+                  "ref": "steps.iban"
+                }
+              }
+            },
+            {
+              "id": "entry",
+              "title": "Zestaw wpis",
+              "calculate": "Let ( [ ~c = If ( IsEmpty ( {steps.iban} ) ; \"{}\" ; {steps.check} ) ; ~ok = not IsEmpty ( {steps.iban} ) ; ~alt = ~ok and GetAsBoolean ( JSONGetElement ( ~c ; \"bank.deleted\" ) ) ] ; JSONSetElement ( \"{}\" ; [ \"id\" ; JSONGetElement ( {loop.item} ; \"id\" ) ; JSONString ] ; [ \"iban\" ; {steps.iban} ; JSONString ] ; [ \"formatted\" ; JSONGetElement ( ~c ; \"formatted\" ) ; JSONString ] ; [ \"bic\" ; JSONGetElement ( ~c ; \"bank.bic\" ) ; JSONString ] ; [ \"bank\" ; JSONGetElement ( ~c ; \"bank.name\" ) ; JSONString ] ; [ \"ok\" ; ~ok and not ~alt ; JSONBoolean ] ; [ \"reason\" ; Case ( ~alt ; \"Kod banku już nie istnieje. Zapytaj o nowy IBAN.\" ; ~ok ; \"\" ; not {steps.fits} ; \"Brak kodu banku lub numeru konta albo mają one nieprawidłową długość.\" ; \"Nie da się z tego utworzyć prawidłowego numeru IBAN.\" ) ; JSONString ] ) )",
+              "type": "json"
+            }
+          ],
+          "collect": {
+            "ref": "steps.entry"
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~l = {steps.accounts} ; ~n = Let ( ~z = ~l ; If ( IsEmpty ( ~z ) ; 0 ; ValueCount ( JSONListKeys ( ~z ; \"\" ) ) ) ) ; ~k = While ( [ ~i = 0 ; ~r = 0 ] ; ~i < ~n ; [ ~r = ~r + GetAsBoolean ( JSONGetElement ( ~l ; \"[\" & ~i & \"].ok\" ) ) ; ~i = ~i + 1 ] ; ~r ) ] ; JSONSetElement ( \"{}\" ; [ \"converted\" ; ~k ; JSONNumber ] ; [ \"failed\" ; ~n - ~k ; JSONNumber ] ; [ \"accounts\" ; If ( ~n = 0 ; \"[]\" ; ~l ) ; JSONArray ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.SEPA.ConvertOldAccounts\" ; $konten )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "741e04c348a3fd0662db1b7fce2ebe3a75f775fcd951645b1c956fcf2dca21b4"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-girocode",
+      "name": "Custom.Payment.GiroCode",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "GiroCode na fakturę",
+      "description": "Tworzy kod QR, który aplikacje bankowe odczytują do zapłaty, sprawdza IBAN i kwotę i zwraca obraz w żądanym rozmiarze wydruku.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "girocode",
+        "qr"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.0"
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "text",
+          "description": "Odbiorca płatności"
+        },
+        {
+          "name": "iban",
+          "type": "text",
+          "description": "IBAN odbiorcy"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "description": "Kwota w euro"
+        },
+        {
+          "name": "remittance",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "Tytuł przelewu lub referencja RF, np. numer faktury"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": false,
+          "default": 30,
+          "description": "Długość boku na wydruku w mm, od 20 do 100"
+        },
+        {
+          "name": "dpi",
+          "type": "number",
+          "required": false,
+          "default": 300,
+          "description": "Rozdzielczość w dpi"
+        },
+        {
+          "name": "bic",
+          "type": "text",
+          "required": false,
+          "default": "",
+          "description": "BIC, potrzebny tylko dla kont poza EOG"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check",
+          "title": "Sprawdź IBAN",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "params.iban"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "why",
+          "title": "Powód opisany słowami",
+          "calculate": "Let ( [ ~c = {steps.check} ; ~b = Round ( {params.amount} ; 2 ) ] ; Case ( IsEmpty ( Trim ( {params.name} ) ) ; \"Brak nazwy.\" ; not JSONGetElement ( ~c ; \"valid\" ) ; Case ( JSONGetElement ( ~c ; \"error\" ) = \"\" ; \"\" ; JSONGetElement ( ~c ; \"error\" ) = \"EMPTY\" ; \"Brak numeru IBAN.\" ; JSONGetElement ( ~c ; \"error\" ) = \"CHECKSUM\" ; \"Cyfry kontrolne numeru IBAN są nieprawidłowe.\" ; JSONGetElement ( ~c ; \"error\" ) = \"LENGTH\" ; \"IBAN ma nieprawidłową długość.\" ; JSONGetElement ( ~c ; \"error\" ) = \"COUNTRY_UNKNOWN\" ; \"Kraj numeru IBAN jest nieznany.\" ; \"IBAN zawiera błędy.\" ) ; not JSONGetElement ( ~c ; \"sepa\" ) ; \"Kraj numeru IBAN nie należy do obszaru SEPA.\" ; ~b < 1 / 100 ; \"Kwota musi być większa od 0.\" ; \"\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "bad",
+          "title": "Przerwij przy błędnych danych",
+          "fail": {
+            "code": "PAYMENT_INVALID",
+            "message": {
+              "template": "{steps.why}"
+            }
+          },
+          "when": {
+            "op": "isNotEmpty",
+            "left": {
+              "ref": "steps.why"
+            }
+          }
+        },
+        {
+          "id": "payee",
+          "title": "Odbiorca, najwyżej 70 znaków",
+          "calculate": "Left ( Trim ( {params.name} ) ; 70 )",
+          "type": "text"
+        },
+        {
+          "id": "amount",
+          "title": "Kwota z dokładnością do centa",
+          "calculate": "Round ( {params.amount} ; 2 )",
+          "type": "number"
+        },
+        {
+          "id": "purpose",
+          "title": "Tytuł przelewu w jednym wierszu, najwyżej 140 znaków",
+          "calculate": "Left ( Trim ( Substitute ( {params.remittance} ; [ Char ( 13 ) ; \" \" ] ; [ Char ( 10 ) ; \" \" ] ) ) ; 140 )",
+          "type": "text"
+        },
+        {
+          "id": "options",
+          "title": "Ustawienia kodu",
+          "calculate": "Let ( [ ~b = Upper ( Substitute ( {params.bic} ; [ \" \" ; \"\" ] ; [ \".\" ; \"\" ] ; [ \"/\" ; \"\" ] ; [ \"-\" ; \"\" ] ) ) ; ~o = JSONSetElement ( \"{}\" ; [ \"scale\" ; 10 ; JSONNumber ] ; [ \"filename\" ; \"girocode.png\" ; JSONString ] ) ] ; If ( IsEmpty ( ~b ) ; ~o ; JSONSetElement ( ~o ; \"bic\" ; ~b ; JSONString ) ) )",
+          "type": "json"
+        },
+        {
+          "id": "code",
+          "title": "Narysuj kod QR",
+          "call": {
+            "provider": "gfm",
+            "function": "Barcode.GiroCode",
+            "arguments": [
+              {
+                "ref": "steps.payee"
+              },
+              {
+                "ref": "params.iban"
+              },
+              {
+                "ref": "steps.amount"
+              },
+              {
+                "ref": "steps.purpose"
+              },
+              {
+                "ref": "steps.options"
+              }
+            ]
+          },
+          "type": "container"
+        },
+        {
+          "id": "pixels",
+          "title": "Długość boku w pikselach",
+          "calculate": "Let ( ~k = Round ( Max ( 20 ; Min ( 100 ; {params.size} ) ) / 25.4 * Max ( 72 ; Min ( 1200 ; {params.dpi} ) ) ; 0 ) ; ~k & \"x\" & ~k & \"!\" )",
+          "type": "text"
+        },
+        {
+          "id": "scaled",
+          "title": "Dopasuj do rozmiaru wydruku",
+          "call": {
+            "provider": "gfm",
+            "function": "Image.Scale",
+            "arguments": [
+              {
+                "ref": "steps.code"
+              },
+              {
+                "ref": "steps.pixels"
+              },
+              "girocode.png"
+            ]
+          },
+          "type": "container",
+          "onError": "continue"
+        },
+        {
+          "id": "result",
+          "title": "Przygotuj obraz",
+          "calculate": "If ( IsEmpty ( {steps.scaled} ) ; {steps.code} ; {steps.scaled} )",
+          "type": "container"
+        }
+      ],
+      "return": {
+        "type": "container",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Payment.GiroCode\" ; \"Muster GmbH\" ; \"DE89370400440532013000\" ; Rechnung::Brutto ; Rechnung::Nummer )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "6d12ca854b8e00509d5ee3907cff821079561a713f36d101e30a4c8019526afc"
+      }
+    },
+    {
+      "$schema": "https://gofilemaker.de/schemas/gfm-workflow-1.0.json",
+      "format": "gfm-workflow",
+      "schemaVersion": "1.0",
+      "id": "sepa-bank-readgirocode",
+      "name": "Custom.Payment.ReadGiroCode",
+      "version": "1.0.0",
+      "author": "M.Schall IT-Services",
+      "title": "Odczytaj GiroCode ze zdjęcia",
+      "description": "Odczytuje kod QR z faktury i zwraca osobno odbiorcę, IBAN, kwotę i tytuł przelewu, ze sprawdzonym numerem IBAN. Wymaga FileMaker 19.5 lub nowszego.",
+      "categories": [
+        "Płatności i bank"
+      ],
+      "tags": [
+        "payment",
+        "girocode",
+        "qr",
+        "scan"
+      ],
+      "requires": {
+        "gfmCore": "0.20.0",
+        "fileMaker": "19.5"
+      },
+      "parameters": [
+        {
+          "name": "image",
+          "type": "any",
+          "description": "Zdjęcie lub skan jako kontener lub ścieżka"
+        }
+      ],
+      "steps": [
+        {
+          "id": "ispath",
+          "title": "Ścieżka czy kontener?",
+          "calculate": "GetContainerAttribute ( {params.image} ; \"storageType\" ) = \"Text\"",
+          "type": "boolean"
+        },
+        {
+          "id": "read",
+          "title": "Odczytaj obraz",
+          "call": {
+            "provider": "gfm",
+            "function": "File.Read",
+            "arguments": [
+              {
+                "ref": "params.image"
+              },
+              "container"
+            ]
+          },
+          "type": "container",
+          "when": {
+            "op": "isTrue",
+            "left": {
+              "ref": "steps.ispath"
+            }
+          }
+        },
+        {
+          "id": "picture",
+          "title": "Przygotuj obraz",
+          "calculate": "Let ( [ ~c = If ( {steps.ispath} ; {steps.read} ; {params.image} ) ; ~n = GetContainerAttribute ( ~c ; \"filename\" ) ] ; Base64Decode ( Base64Encode ( ~c ) ; If ( IsEmpty ( ~n ) or ~n = \"?\" ; \"bild.png\" ; ~n ) ) )",
+          "type": "container",
+          "onError": {
+            "value": {
+              "ref": "params.image"
+            }
+          }
+        },
+        {
+          "id": "raw",
+          "title": "Odczytaj kod QR",
+          "calculate": "ReadQRCode ( {steps.picture} )",
+          "type": "text",
+          "onError": {
+            "value": ""
+          }
+        },
+        {
+          "id": "text",
+          "title": "Poprawić polskie i inne znaki diakrytyczne w Windows",
+          "calculate": "Let ( [ ~q = Substitute ( {steps.raw} ; [ Char ( 13 ) & Char ( 10 ) ; ¶ ] ; [ Char ( 10 ) ; ¶ ] ) ; ~m = Char ( 57344 ) ; ~l = Substitute ( ~q ; [ ¶ ; \"¶\" & ~m & \"¶\" ] ; [ \" \" ; \"¶ ¶\" ] ; [ \"0\" ; \"¶0¶\" ] ; [ \"1\" ; \"¶1¶\" ] ; [ \"2\" ; \"¶2¶\" ] ; [ \"3\" ; \"¶3¶\" ] ; [ \"4\" ; \"¶4¶\" ] ; [ \"5\" ; \"¶5¶\" ] ; [ \"6\" ; \"¶6¶\" ] ; [ \"7\" ; \"¶7¶\" ] ; [ \"8\" ; \"¶8¶\" ] ; [ \"9\" ; \"¶9¶\" ] ; [ \"$\" ; \"¶$¶\" ] ; [ \"%\" ; \"¶%¶\" ] ; [ \"*\" ; \"¶*¶\" ] ; [ \"+\" ; \"¶+¶\" ] ; [ \"-\" ; \"¶-¶\" ] ; [ \".\" ; \"¶.¶\" ] ; [ \"/\" ; \"¶/¶\" ] ; [ \":\" ; \"¶:¶\" ] ) ; ~n = ValueCount ( ~l ) ; ~z = Char ( 160 ) & Char ( 173 ) & \"¡¢£¤¥¦§¨©ª¬®¯°±²³´µ·¸¹º¼½¾¿\" & Char ( 171 ) & Char ( 182 ) & Char ( 187 ) ] ; While ( [ ~i = 0 ; ~r = \"\" ] ; ~i < ~n ; [ ~i = ~i + 1 ; ~w = GetValue ( ~l ; ~i ) ; ~e = Case ( not IsEmpty ( Filter ( ~w ; \"ﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝﾞﾟ窶ｬ\" ) ) ; \"shift_jis\" ; not IsEmpty ( Filter ( ~w ; \"癒瞽瞿瞻瞼礎禮穡穢穠竄竅簫簧簪簞簣簡糧織繕繞繚繡繒繙罈翹翻職聶獺璽瓊瓣疇疆癟癡矇礙禱穫穩簾簿簸簽簷籀繫繭繹繩繪羅繳羶羹羸臘藩纂罌耀臚艦藻藹蘑藺蘆蘋蘇蘊蠔蠕襤覺觸議譬警譯譟譫贏贍躉躁躅躂醴禳籠籟聾聽臟襲襯觼讀贖贗躑躓轡酈鑄鑑鑒霽霾韃韁顫饕驕驍髒鬚鱉鰱峞峚峉峇峊峖峓峔峏峈峆峎峟峸巹帡帢帣帠帤庰庤庢庛庣庥弇弮彖徆怷洁洘洷洃洏浀洇洠洬洈洢洉洐炷炟炾炱炰炡炴炵炩牁牉牊牬牰牳牮狊狤苤苠苺苳苭虷虴虼虳衁衎衧衪衩觓訄訇赲迣迡迮迠郱邽邿郕郅邾郇郋郈恁悢悈悀悒悁悝悃悕悛悗悇悜悎戙扆拲挐捖挬捄捅挶捃揤挹捋捊挼挩捁\" ) ) ; \"big5\" ; not IsEmpty ( Filter ( ~w ; \"ÂÃÄÅ\" ) ) and Length ( Filter ( ~w ; \"ÂÃÄÅ\" ) ) = Length ( Filter ( ~w ; ~z ) ) ; \"iso-8859-1\" ) ; ~s = If ( ~e = \"shift_jis\" ; Substitute ( ~w ; [ \"¥\" ; \"\\\\\" ] ; [ \"‾\" ; \"~\" ] ) ; ~w ) ; ~r = ~r & Case ( Exact ( ~w ; ~m ) ; ¶ ; IsEmpty ( ~e ) ; ~w ; Let ( ~k = TextEncode ( ~s ; ~e ; 1 ) ; If ( Exact ( If ( ~e = \"shift_jis\" ; Substitute ( TextDecode ( ~k ; ~e ) ; [ \"¥\" ; \"\\\\\" ] ; [ \"‾\" ; \"~\" ] ) ; TextDecode ( ~k ; ~e ) ) ; ~s ) ; TextDecode ( ~k ; \"utf-8\" ) ; ~w ) ) ) ] ; ~r ) )",
+          "type": "text",
+          "onError": {
+            "value": {
+              "ref": "steps.raw"
+            }
+          }
+        },
+        {
+          "id": "nocode",
+          "title": "Przerwij bez kodu QR",
+          "fail": {
+            "code": "NO_CODE",
+            "message": {
+              "template": "Na obrazie nie widać kodu QR. Zrób zdjęcie prosto, ostro i bez cieni."
+            }
+          },
+          "when": {
+            "or": [
+              {
+                "op": "isEmpty",
+                "left": {
+                  "ref": "steps.text"
+                }
+              },
+              {
+                "op": "eq",
+                "left": {
+                  "ref": "steps.text"
+                },
+                "right": "?"
+              }
+            ]
+          }
+        },
+        {
+          "id": "kind",
+          "title": "Rodzaj kodu",
+          "calculate": "Let ( ~z = GetValue ( {steps.text} ; 1 ) ; Case ( ~z = \"BCD\" and GetValue ( {steps.text} ; 4 ) = \"SCT\" ; \"giro\" ; ~z = \"SPC\" ; \"swiss\" ; \"other\" ) )",
+          "type": "text"
+        },
+        {
+          "id": "swiss",
+          "title": "Przerwij przy szwajcarskiej fakturze QR",
+          "fail": {
+            "code": "SWISS_QR",
+            "message": {
+              "template": "To szwajcarska faktura QR, a nie GiroCode. Odczytuje ją GFM ( SwissQR.Read )."
+            }
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "ref": "steps.kind"
+            },
+            "right": "swiss"
+          }
+        },
+        {
+          "id": "other",
+          "title": "Przerwij przy innym kodzie",
+          "fail": {
+            "code": "NO_GIROCODE",
+            "message": {
+              "template": "Kod QR nie zawiera danych płatności."
+            }
+          },
+          "when": {
+            "op": "ne",
+            "left": {
+              "ref": "steps.kind"
+            },
+            "right": "giro"
+          }
+        },
+        {
+          "id": "iban",
+          "title": "IBAN z kodu",
+          "calculate": "GetValue ( {steps.text} ; 7 )",
+          "type": "text"
+        },
+        {
+          "id": "check",
+          "title": "Sprawdź IBAN",
+          "call": {
+            "provider": "gfm",
+            "function": "IBAN.Check",
+            "arguments": [
+              {
+                "ref": "steps.iban"
+              }
+            ]
+          },
+          "type": "json"
+        },
+        {
+          "id": "result",
+          "title": "Zestaw wynik",
+          "calculate": "Let ( [ ~t = {steps.text} ; ~b = GetValue ( ~t ; 8 ) ; ~z = Middle ( ~b ; 4 ; 20 ) ; ~p = Position ( ~z & \".\" ; \".\" ; 1 ; 1 ) ; ~c = 100 * GetAsNumber ( \"0\" & Left ( ~z ; ~p - 1 ) ) + GetAsNumber ( Left ( Middle ( ~z ; ~p + 1 ; 2 ) & \"00\" ; 2 ) ) ] ; JSONSetElement ( \"{}\" ; [ \"name\" ; GetValue ( ~t ; 6 ) ; JSONString ] ; [ \"iban\" ; JSONGetElement ( {steps.check} ; \"iban\" ) ; JSONString ] ; [ \"formatted\" ; JSONGetElement ( {steps.check} ; \"formatted\" ) ; JSONString ] ; [ \"bic\" ; GetValue ( ~t ; 5 ) ; JSONString ] ; [ \"bank\" ; JSONGetElement ( {steps.check} ; \"bank.name\" ) ; JSONString ] ; [ \"valid\" ; JSONGetElement ( {steps.check} ; \"valid\" ) ; JSONBoolean ] ; [ \"amount\" ; If ( IsEmpty ( ~b ) ; \"null\" ; ~c / 100 ) ; If ( IsEmpty ( ~b ) ; JSONRaw ; JSONNumber ) ] ; [ \"currency\" ; If ( IsEmpty ( ~b ) ; \"EUR\" ; Left ( ~b ; 3 ) ) ; JSONString ] ; [ \"purpose\" ; GetValue ( ~t ; 9 ) ; JSONString ] ; [ \"reference\" ; GetValue ( ~t ; 10 ) ; JSONString ] ; [ \"remittance\" ; GetValue ( ~t ; 11 ) ; JSONString ] ; [ \"info\" ; GetValue ( ~t ; 12 ) ; JSONString ] ) )",
+          "type": "json"
+        }
+      ],
+      "return": {
+        "type": "json",
+        "value": {
+          "ref": "steps.result"
+        }
+      },
+      "documentation": {
+        "usage": "GFM ( \"Custom.Payment.ReadGiroCode\" ; Eingang::Foto )"
+      },
+      "x-pack": {
+        "id": "sepa-bank",
+        "version": "1.0.0",
+        "sha256": "735b75e01afb31b8ad430cc6c3ab5f8bd40508daa7b9d9948c1cc018345714c4"
+      }
+    }
+  ]
+}

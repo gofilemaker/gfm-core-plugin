@@ -106,6 +106,10 @@ fmx::errcode run(const fmx::ExprEnv& env, const fmx::DataVect& parms, fmx::Data&
             gfm::workflow_value(parms, result);
             return 0;
         }
+        if (!fixedName && name == "~env") {  // SQL-Anweisung, die nur innerhalb einer Formel gelingt (file_sql); ebenso ohne Protokoll
+            gfm::nested_env_call(env, parms);
+            return 0;
+        }
         trace("GFM " + name);
         if (!fixedName && !gfm::find_function(name)) {  // eigene Komfortfunktion? Eingebaute Namen gehen immer vor
             gfm::clear_session(session);

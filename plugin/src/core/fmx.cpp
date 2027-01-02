@@ -2,8 +2,12 @@
 #include "core/fmx.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
+#include <functional>
 #include <map>
+#include <mutex>
+#include <random>
 
 #if !defined(_WIN32)
 #include <sys/stat.h>
@@ -194,6 +198,56 @@ std::string current_file_name(const fmx::ExprEnv& env) {
     fmx::DataUniquePtr d;
     if (env.EvaluateGetFunction(fmx::ExprEnv::kGet_FileName, *d) != 0) return {};
     return to_utf8(d->GetAsText());
+}
+
+namespace {
+constexpr fmx::errcode kStaleEnv = 825;
+constexpr fmx::errcode kStaleEnvServer = 5;  // FileMaker Server meldet dieselbe Lage so (gemessen 02.01.2027 in Data API und Script-Engine)
+using EnvCall = std::function<fmx::errcode(const fmx::ExprEnv&)>;
+struct Nested {
+    const EnvCall* run;
+    fmx::errcode result;
+};
+std::mutex g_nestedMutex;
+std::map<std::string, Nested*> g_nested;
+
+fmx::errcode with_live_env(const fmx::ExprEnv& env, const EnvCall& run) {
+    const fmx::errcode e = run(env);
+    if (e != kStaleEnv && (e != kStaleEnvServer || has_user_interface())) return e;
+    static std::atomic<unsigned long long> counter{0};
+    static const unsigned long long seed = (static_cast<unsigned long long>(std::random_device{}()) << 32) | std::random_device{}();
+    const std::string token = std::to_string(seed) + "-" + std::to_string(++counter);
+    Nested n{&run, e};
+    {
+        const std::lock_guard<std::mutex> l(g_nestedMutex);
+        g_nested[token] = &n;
+    }
+    fmx::TextUniquePtr formula;
+    fmx::DataUniquePtr ignored;
+    assign_utf8(*formula, "GFM ( \"~env\" ; \"" + token + "\" )");
+    (void)env.Evaluate(*formula, *ignored);
+    const std::lock_guard<std::mutex> l(g_nestedMutex);
+    g_nested.erase(token);
+    return n.result;
+}
+}  // namespace
+
+// Innerer Aufruf von with_live_env; die Kennung gilt nur, solange der äußere wartet.
+void nested_env_call(const fmx::ExprEnv& env, const fmx::DataVect& parms) {
+    Nested* n = nullptr;
+    if (parms.Size() == 2) {
+        const std::lock_guard<std::mutex> l(g_nestedMutex);
+        if (const auto it = g_nested.find(to_utf8(parms.AtAsText(1))); it != g_nested.end()) n = it->second;
+    }
+    if (!n) throw Error(err::UnknownFunction, "Interner Aufruf außerhalb einer laufenden Anweisung");
+    n->result = (*n->run)(env);
+}
+
+fmx::errcode file_sql(const fmx::ExprEnv& env, const fmx::Text& sql, const fmx::Text& file, const fmx::DataVect& params, fmx::RowVect& rows) {
+    return with_live_env(env, [&](const fmx::ExprEnv& e) { return e.ExecuteFileSQL(sql, file, params, rows); });
+}
+fmx::errcode file_sql_text(const fmx::ExprEnv& env, const fmx::Text& sql, const fmx::Text& file, const fmx::DataVect& params, fmx::Data& out, uint16_t colSep, uint16_t rowSep) {
+    return with_live_env(env, [&](const fmx::ExprEnv& e) { return e.ExecuteFileSQLTextResult(sql, file, params, out, colSep, rowSep); });
 }
 
 namespace {

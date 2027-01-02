@@ -1,0 +1,51 @@
+[
+  {
+    "id": "1",
+    "number": "RE-2027-0001",
+    "amount": 1322.43,
+    "name": "Beispiel AG",
+    "iban": "DE02120300000000202051"
+  },
+  {
+    "id": "3",
+    "number": "RE-2027-0003",
+    "amount": 295.7,
+    "name": "Büro & Technik Beispiel GmbH",
+    "iban": "DE75512108001245126199"
+  },
+  {
+    "id": "4",
+    "number": "RE-2027-0004",
+    "amount": 200,
+    "name": "Beispiel AG",
+    "iban": "DE02120300000000202051"
+  },
+  {
+    "id": "5",
+    "number": "RE-2027-0005",
+    "amount": 300,
+    "name": "Beispiel AG",
+    "iban": "DE02120300000000202051"
+  },
+  {
+    "id": "6",
+    "number": "RE-2027-0006",
+    "amount": 250,
+    "name": "Bert Beispiel",
+    "iban": ""
+  },
+  {
+    "id": "7",
+    "number": "RE-2027-0007",
+    "amount": 119,
+    "name": "Erika Mustermann",
+    "iban": "AT611904300234573201"
+  },
+  {
+    "id": "8",
+    "number": "RE-2027-0008",
+    "amount": 119,
+    "name": "Beispiel AG",
+    "iban": "DE02120300000000202051"
+  }
+]

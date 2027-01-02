@@ -1,6 +1,7 @@
 // gFM Core – SDK-unabhängige Hilfsfunktionen
 #include "util/util.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <cstdio>
@@ -608,6 +609,36 @@ uint16_t separator(const std::string& utf8, uint16_t fallback) {
     if (utf8.empty()) return fallback;
     const std::u16string u = utf::utf8_to_utf16(utf8);
     return u.empty() ? fallback : static_cast<uint16_t>(u[0]);
+}
+
+WideLiterals bind_wide_literals(const std::string& sql) {
+    WideLiterals r;
+    size_t marks = 0;
+    for (size_t i = 0; i < sql.size();) {
+        const char c = sql[i];
+        if (c != '\'' && c != '"') {
+            marks += c == '?';
+            r.sql += c;
+            ++i;
+            continue;
+        }
+        std::string value;
+        size_t e = i + 1;
+        for (;; ++e) {
+            if (e >= sql.size()) return {sql, {}};  // Anführungszeichen bleibt offen: nichts ändern
+            if (sql[e] == c && (e + 1 >= sql.size() || sql[e + 1] != c)) break;
+            if (sql[e] == c) ++e;
+            value += sql[e];
+        }
+        if (c == '\'' && std::any_of(value.begin(), value.end(), [](char x) { return static_cast<unsigned char>(x) >= 0xF0; })) {
+            r.values.emplace_back(marks++, value);
+            r.sql += '?';
+        } else {
+            r.sql.append(sql, i, e + 1 - i);
+        }
+        i = e + 1;
+    }
+    return r;
 }
 
 }  // namespace sql

@@ -130,6 +130,14 @@ const char* platform_id();
 // Name der aktuellen Datei (Get(FileName)).
 std::string current_file_name(const fmx::ExprEnv& env);
 
+// SQL in einer geöffneten Datei, als Zeilen oder als Text. Ruft eine mit ExprEnv::Evaluate ausgewertete Formel ihrerseits
+// das Plugin auf, lehnt FileMaker danach jedes SQL über die Umgebung des äußeren Aufrufs mit 825 ab (gemessen 02.01.2027 in
+// FileMaker 26, auf FileMaker Server mit 5). Die Workflow Engine holt so jedes Zwischenergebnis. Ausgeführt ist dann nichts. Eine eigene Umgebung mit
+// FMX_SetToCurrentEnv erbt den Fehler, innerhalb einer Formel gelingt dieselbe Anweisung: dort wird sie wiederholt.
+fmx::errcode file_sql(const fmx::ExprEnv& env, const fmx::Text& sql, const fmx::Text& file, const fmx::DataVect& params, fmx::RowVect& rows);
+fmx::errcode file_sql_text(const fmx::ExprEnv& env, const fmx::Text& sql, const fmx::Text& file, const fmx::DataVect& params, fmx::Data& out, uint16_t colSep, uint16_t rowSep);
+void nested_env_call(const fmx::ExprEnv& env, const fmx::DataVect& parms);  // GFM ( "~env" ; kennung ), nur für file_sql
+
 // ---- Funktionsregister ------------------------------------------------------------
 using Handler = void (*)(Context&);
 
