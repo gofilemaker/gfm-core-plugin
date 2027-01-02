@@ -1,9 +1,9 @@
 ---
-title: "gFM Core 0.20.2 – function reference for AI agents"
+title: "gFM Core 0.20.3 – function reference for AI agents"
 product: gFM Core, plug-in for Claris FileMaker
-version: 0.20.2
+version: 0.20.3
 language: en
-date: 2026-12-31
+date: 2027-01-02
 functions: 276
 modules: 35
 documentation: https://gofilemaker.de/en/plugins/gfm-core/dokumentation/
@@ -11,13 +11,13 @@ repository: https://github.com/gofilemaker/gfm-core-plugin
 plugin_license: Apache-2.0
 ---
 
-# gFM Core 0.20.2 – function reference for AI agents
+# gFM Core 0.20.3 – function reference for AI agents
 
 gFM Core is a free, open-source plug-in for Claris FileMaker Pro and FileMaker Server (Apache License 2.0). It adds one external function, `GFM`, with 276 functions in 35 modules: e-invoices (ZUGFeRD, XRechnung), PDF, mail, payments (SEPA, Swiss QR bill, IBAN), barcodes, OCR, scanners, files, XML, CSV, SQL and MySQL, processes and more.
 
 This file is meant for AI agents and developers who write FileMaker calculations and scripts with gFM Core. It contains the complete function reference with signatures, parameters, return values, error codes and examples, the chapters on installation, security and fundamentals, and the FileMaker basics needed around the calls. It is generated from the same sources as the manual and the website (https://gofilemaker.de/en/plugins/gfm-core/dokumentation/); the PDF manual in ten languages is available there.
 
-**Platforms (0.20.2):** Tested and confirmed: macOS, Windows 10 x64 with FileMaker Pro 21, and FileMaker Server on Linux (Ubuntu 22.04), arm64 and x86_64 (x86_64 with an emulated processor).
+**Platforms (0.20.3):** Tested and confirmed: macOS, Windows 10 x64 with FileMaker Pro 21, and FileMaker Server on Linux (Ubuntu 22.04), arm64 and x86_64 (x86_64 with an emulated processor).
 
 **Conventions:** Code blocks marked `fm` are FileMaker calculations; scripts use English script step names. Each function starts with its signature and one line with platforms, FileMaker Server support, status and the number of parameters. If an example is followed by "Result:", exactly that result is run as an automated test.
 
@@ -12520,6 +12520,8 @@ Returns empty text if FileMaker has executed the statement.
 Unlike `ExecuteSQL`, the function does not return “?” on an error but the error JSON with the error number and message from FileMaker.
 
 An UPDATE or DELETE statement without WHERE changes or deletes all records of the table. For changes via a key, `SQL.Update` and `SQL.Delete` are safer: they check the number of matches beforehand.
+
+In a workflow, you can call `SQL.Execute` at any point from version 0.20.3 on. In 0.20.0 to 0.20.2, FileMaker rejected the statement if the workflow had calculated something before (error 825, or error 5 on FileMaker Server); nothing was written in that case.
 
 #### Replaces
 
